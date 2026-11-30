@@ -6,6 +6,7 @@ await db.exec(`create role anon;create role authenticated;create role service_ro
 create table ai_usage_events(id uuid default gen_random_uuid(),item_id uuid,created_at timestamptz default now(),provider text,model text,task text,status text,cost_known boolean default false,estimated_cost_usd numeric,raw_usage jsonb default '{}');
 grant select,insert,update on ai_usage_events to service_role;`);
 await db.exec(readFileSync(new URL('../supabase/ai-cost-report.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/ai-cost-ledger.sql',import.meta.url),'utf8'));
 const report=async()=> (await db.query("select ai_cost_report(now()-interval '1 day',now()+interval '1 day') r")).rows[0].r;
 const add=(provider,model,task,status,cost=null,usage={})=>db.query('insert into ai_usage_events(provider,model,task,status,cost_known,estimated_cost_usd,raw_usage) values($1,$2,$3,$4,$5,$6,$7)',[provider,model,task,status,cost!==null,cost,usage]);
 await db.exec('set role service_role');
@@ -22,4 +23,10 @@ r=await report();assert.equal(r.rows.find(x=>x.task==='poster_artwork').toman,14
 await assert.rejects(db.query('select update_ai_cost_settings(-1,\'[]\')'));
 await assert.rejects(db.query("select ai_cost_report(now(),now()-interval '1 day')"));
 for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(report());await assert.rejects(db.query('select * from ai_cost_settings'));}
+await db.exec('reset role;set role service_role');
+let ledger=(await db.query("select ai_cost_report(null,now()+interval '1 second') r")).rows[0].r;
+assert.equal(ledger.topups.length,1);assert.equal(ledger.topups[0].toman,1818000);assert.ok(ledger.history.length>0);assert.ok(ledger.history.every(x=>x.report_basis!=='not_billable'));
+await db.exec("insert into ai_cost_topups(amount_usd,actor) values(2,'test')");
+ledger=(await db.query("select ai_cost_report(null,now()+interval '1 second') r")).rows[0].r;
+assert.equal(ledger.topups.length,2);assert.equal(ledger.credit.reported_topups_usd,8);assert.equal(ledger.credit.reported_topups_toman,2618000);assert.equal(ledger.topups.find(t=>t.amount_usd===6).fx_toman,303000);
 await db.close();console.log('PASS: per-work prices, FX snapshots, reservation exclusion, unpriced web, failed-before-provider exclusion, credit estimate and private roles');

@@ -411,16 +411,16 @@ body{background:#f2f6f8}
           <div class="login-error" id="botSettingsError" style="display:none"></div>
         </div>
         <div class="panel ai-cost-section">
-          <h3>💳 هزینهٔ کارهای AI</h3>
+          <h3>💳 حافظهٔ هزینه‌های AI</h3>
           <p class="sub">هزینهٔ هر کار با دلار، تومان و ریال؛ نرخ مرجع از گزارش تخمینی ۲۹ نوامبر گرفته شده است. هزینهٔ usage در صورت ثبت، اولویت دارد. رزروها دوباره حساب نمی‌شوند. این گزارش صورتحساب یا موجودی رسمی OpenAI نیست؛ بدهی قبلی و مصرف سایر پروژه‌ها را پوشش نمی‌دهد.</p>
-          <div class="ai-cost-controls"><label>از تاریخ (UTC)<input type="date" id="aiCostFrom"></label><label>تا تاریخ (UTC)<input type="date" id="aiCostUntil"></label><button id="aiCostRefresh" class="btn-primary" data-ai-cost-action>به‌روزرسانی هزینه‌ها</button></div>
+          <div class="ai-cost-controls"><label>بازهٔ گزارش<select id="aiCostPeriod"><option value="charge">از شروع شارژ ثبت‌شده</option><option value="custom">بازهٔ دلخواه</option></select></label><label>از تاریخ (UTC)<input type="date" id="aiCostFrom"></label><label>تا تاریخ (UTC)<input type="date" id="aiCostUntil"></label><button id="aiCostRefresh" class="btn-primary" data-ai-cost-action>به‌روزرسانی هزینه‌ها</button></div>
           <p id="aiCostStatus" role="status" aria-live="polite"></p><div id="aiCostReport">گزارش هنوز بارگذاری نشده است.</div>
           <details><summary>ویرایش نرخ دلار و تعرفه‌های تخمینی</summary>
             <p class="sub">تغییر نرخ فقط روی کارهای بعدی اثر می‌گذارد. نرخ خالی یعنی هزینه نامشخص است. تعرفهٔ عملیات مشابه، تخمین اولیه است؛ تعرفهٔ رسمی مدل نیست.</p>
             <label>نرخ دلار به تومان <input type="number" id="aiCostFx" min="1" max="1000000000" step="1" required value="303000"></label>
             <div id="aiCostRates" class="ai-cost-rates"></div><button id="aiCostSave" class="btn-primary" data-ai-cost-action>ذخیره نرخ برای کارهای بعدی</button>
           </details>
-          <details><summary>ثبت شارژ جدید</summary><p class="sub">شارژ ۶ دلاری اعلام‌شده یک‌بار ثبت شده است؛ دوباره وارد نکنید. این قسمت پرداخت انجام نمی‌دهد؛ فقط گزارش شارژ اعلام‌شدهٔ شماست.</p>
+          <details><summary>ثبت شارژ جدید</summary><p class="sub">شارژ ۶ دلاری در ۹ آذر ۱۴۰۵ ساعت ۱۹:۰۲ به وقت ایران ثبت شده است؛ دوباره وارد نکنید. تاریخچهٔ قبلی با شارژ جدید حفظ می‌شود. این قسمت پرداخت انجام نمی‌دهد؛ فقط گزارش شارژ اعلام‌شدهٔ شماست.</p>
             <div class="ai-cost-controls"><label>مبلغ شارژ جدید (دلار)<input id="aiCostTopupAmount" type="number" min="0.01" max="10000" step="0.01" required></label><button id="aiCostTopup" class="btn-secondary" data-ai-cost-action>ثبت شارژ اعلام‌شده</button></div>
           </details>
           <a href="https://platform.openai.com/analytics/spend" target="_blank" rel="noopener">مشاهده صورتحساب واقعی OpenAI ↗</a>

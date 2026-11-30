@@ -22,7 +22,7 @@ Deno.serve(async req=>{
    const {error}=await db.from('ai_cost_topups').upsert({id:body.request_id,amount_usd:body.amount_usd,actor:auth.actor},{onConflict:'id',ignoreDuplicates:true});
    if(error)return json({error:'topup_save_failed'},503);
   }else if(body.action&&body.action!=='report')return json({error:'invalid_action'},400);
-  let range=aiCostRange(body.period==='today'?'today':'month');
+  let range=aiCostRange(body.period==='today'?'today':body.period==='month'?'month':'charge');
   if(body.from||body.until){if(!body.from||!body.until||!Number.isFinite(Date.parse(body.from))||!Number.isFinite(Date.parse(body.until)))return json({error:'invalid_range'},400);range={p_from:new Date(body.from).toISOString(),p_until:new Date(body.until).toISOString()};}
   const {data,error}=await db.rpc('ai_cost_report',range);
   return error?json({error:'report_failed'},503):json(data);

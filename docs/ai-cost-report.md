@@ -25,3 +25,7 @@ UI tested in Chromium at widths 360, 390, 430, 768, 1440 with a mocked authorize
 ## Deployment status
 
 SQL/report API, web-search call logging, web admin panel and Telegram webhook v88 are deployed. The webhook was released after explicit user approval on 2026-11-30. Verification: fetched deployed source equals the tested bundle; unsigned requests return HTTP 401; 116 regression tests and database cost-report tests pass. Prior webhook v87 is retained in `/tmp/cost-hook-baseline.ts` in this workspace for rollback. No paid AI generation or public Telegram message was sent during verification.
+
+## Persistent charge memory
+
+The initial USD 6 top-up is dated 1405/09/09 19:02 Asia/Tehran (2026-11-30T15:32:00Z), at 303,000 toman/USD: 1,818,000 toman / 18,180,000 rial. The default bot/panel report starts at this timestamp. All top-ups and per-operation costs persist; adding a top-up never clears prior costs. Top-ups also snapshot their FX rate. The panel shows all top-ups and the latest 100 priced/unpriced operations in the selected range, with the full count and retained aggregate. Date filters can inspect earlier operations. Estimated balance subtracts all tracked costs since the first funding entry, not only visible rows; unknown costs and other-project usage remain outside it. Webhook v89 and report API v2 implement the charge-memory view.
