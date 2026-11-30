@@ -24,4 +24,4 @@ UI tested in Chromium at widths 360, 390, 430, 768, 1440 with a mocked authorize
 
 ## Deployment status
 
-SQL/report API and web-search call logging deployed. Production Telegram webhook replacement was blocked twice by automatic approval review because the deployment tool replaces its large bundled file; the scoped diff and reverse-byte-identity proof are in `/tmp/cost-hook-scoped.diff` and `/tmp/cost-hook-baseline.ts` during this workspace session. Do not retry via other credentials/tools without explicit approval. The current webhook remains v87 until approved.
+SQL/report API, web-search call logging, web admin panel and Telegram webhook v88 are deployed. The webhook was released after explicit user approval on 2026-11-30. Verification: fetched deployed source equals the tested bundle; unsigned requests return HTTP 401; 116 regression tests and database cost-report tests pass. Prior webhook v87 is retained in `/tmp/cost-hook-baseline.ts` in this workspace for rollback. No paid AI generation or public Telegram message was sent during verification.
