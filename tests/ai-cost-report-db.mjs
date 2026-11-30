@@ -1,0 +1,25 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const db=new PGlite();
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create table ai_usage_events(id uuid default gen_random_uuid(),item_id uuid,created_at timestamptz default now(),provider text,model text,task text,status text,cost_known boolean default false,estimated_cost_usd numeric,raw_usage jsonb default '{}');
+grant select,insert,update on ai_usage_events to service_role;`);
+await db.exec(readFileSync(new URL('../supabase/ai-cost-report.sql',import.meta.url),'utf8'));
+const report=async()=> (await db.query("select ai_cost_report(now()-interval '1 day',now()+interval '1 day') r")).rows[0].r;
+const add=(provider,model,task,status,cost=null,usage={})=>db.query('insert into ai_usage_events(provider,model,task,status,cost_known,estimated_cost_usd,raw_usage) values($1,$2,$3,$4,$5,$6,$7)',[provider,model,task,status,cost!==null,cost,usage]);
+await db.exec('set role service_role');
+await add('unknown','reserved','image','started');
+await add('openai','image','poster_artwork','succeeded',0.02);
+await add('openai','model','infographic_web_research','failed',null,{failure_kind:'budget'});
+await add('openai','model','infographic_web_research','succeeded',null,{total_tokens:100,web_search_calls:2});
+await add('openai','other','unknown_task','succeeded');
+let r=await report();assert.equal(r.rows.find(x=>x.task==='poster_artwork').requests,1);assert.equal(r.total_usd,0.105);assert.equal(r.total_rial,318150);assert.equal(r.credit.estimated_spend_usd,0.105);assert.equal(r.credit.unpriced_events,2);assert.equal(r.rows.find(x=>x.task==='web_search').unpriced,1);
+await db.query('select update_ai_cost_settings($1,$2)',[400000,[{task:'web_search',unit_usd:0.01}]]);
+await add('openai','image','poster_artwork','succeeded',0.02);
+await add('openai','model','infographic_web_research','succeeded',null,{total_tokens:100,web_search_calls:2});
+r=await report();assert.equal(r.rows.find(x=>x.task==='poster_artwork').toman,14060,'historical FX snapshot must remain unchanged');assert.equal(r.rows.find(x=>x.task==='web_search').usd,0.02);assert.equal(r.rows.find(x=>x.task==='web_search').requests,4);
+await assert.rejects(db.query('select update_ai_cost_settings(-1,\'[]\')'));
+await assert.rejects(db.query("select ai_cost_report(now(),now()-interval '1 day')"));
+for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(report());await assert.rejects(db.query('select * from ai_cost_settings'));}
+await db.close();console.log('PASS: per-work prices, FX snapshots, reservation exclusion, unpriced web, failed-before-provider exclusion, credit estimate and private roles');
