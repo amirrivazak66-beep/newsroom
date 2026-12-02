@@ -1,3 +1,6 @@
+import {deliverBudgetAlerts} from "../_shared/budget-controls.mjs";
+import { activeAssistantIds } from "../_shared/assistant-access.mjs";
+import { previewFailureMessage } from "../_shared/ai-failures.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -17,6 +20,11 @@ Deno.serve(async (req: Request) => {
   }
   if (!authorized) return json({ error: "Unauthorized" }, 401);
   const adminIds = [...new Set([...(Deno.env.get("ADMIN_USER_IDS") || "").split(",").map(x => x.trim()).filter(x => /^\d+$/.test(x)), "9129058355", "269401462"])];
+  const budgetOwners=[...adminIds];
+  EdgeRuntime.waitUntil(deliverBudgetAlerts(db,async(method,body)=>{const response=await fetch('https://api.telegram.org/bot'+(Deno.env.get('BOT_TOKEN')||'')+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});return {response,result:await response.json().catch(()=>({}))};},budgetOwners));
+  const {data:budgetPolicy,error:budgetPolicyError}=await db.from('ai_budget_policy').select('max_retries').eq('id',true).single();
+  if(budgetPolicyError||!budgetPolicy)return json({error:'Budget policy unavailable'},503);
+  adminIds.push(...await activeAssistantIds(db));
   const { error: fillError } = await db.rpc("fill_radin_publish_queue", { p_admin_chat_ids: adminIds });
   if (fillError) console.error("Publish queue refill failed", fillError.code || "database_error");
   const { data: jobs, error } = await db.rpc("claim_radin_preview");
@@ -54,11 +62,11 @@ Deno.serve(async (req: Request) => {
     } else {
       await db.from("bot_activity").insert({ event_type: "graphic_failed", item_id: job.item_id,
         actor: "preview_queue", details: { reason: failure, attempt: job.attempts } });
-      if (job.attempts >= 3) {
+      if (job.attempts >= budgetPolicy.max_retries+1 || /^ai_budget_/.test(failure)) {
         const token = Deno.env.get("BOT_TOKEN") || "";
         if (token) await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
           method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({ chat_id: job.chat_id, text: "آماده‌سازی این خبر پس از سه تلاش کامل نشد. خبر ذخیره شده و منتشر نشده است.",
+          body: JSON.stringify({ chat_id: job.chat_id, text: previewFailureMessage(failure),
             reply_markup: { inline_keyboard: [[{ text: "🔄 تلاش دوباره", callback_data: "designposter:" + job.item_id }, { text: "لغو خبر", callback_data: "botqueue:discard:" + job.item_id }]] } }),
         }).catch(() => console.error("Preview failure notice was not delivered"));
       }

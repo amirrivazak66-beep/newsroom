@@ -1,4 +1,4 @@
-export type EditorialPayload = { title: string; body: string; category: string; source_name: string; source_type: string; pub_date: string | null; graphic_url: string; original_image_url: string; video_file_id: string | null };
+export type EditorialPayload = { title: string; body: string; category: string; source_name: string; source_type: string; pub_date: string | null; graphic_url: string; original_image_url: string; video_file_id: string | null; instagram_mode?: string; instagram_media?: any[] };
 export function editorialText(value: unknown): string { return String(value ?? '').normalize('NFKC').replace(/\u0000/g,'').trim(); }
 export function cleanEditorialBody(value: unknown, sourceType: string): string {
   const text=editorialText(value);

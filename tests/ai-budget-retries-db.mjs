@@ -1,0 +1,14 @@
+import {PGlite} from '@electric-sql/pglite';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+const db=new PGlite();await db.exec(`create table ai_budget_policy(id boolean primary key,max_retries integer);insert into ai_budget_policy values(true,1);
+create table news_items(id uuid primary key,published boolean,review_status text);
+create table radin_preview_jobs(item_id uuid primary key,state text,attempts integer,requested_at timestamptz,available_at timestamptz,locked_at timestamptz,lease_token uuid,last_error text,updated_at timestamptz);
+insert into news_items values('c8a5effe-74a7-4354-8084-1f323bd9cfaf',false,'pending');
+insert into radin_preview_jobs values('c8a5effe-74a7-4354-8084-1f323bd9cfaf','queued',0,now(),now(),null,null,null,now());`);
+await db.exec(readFileSync(new URL('../supabase/ai-budget-retries.sql',import.meta.url),'utf8'));
+const claim=async()=> (await db.query('select * from claim_radin_preview()')).rows[0];
+const finish=(j,reason)=>db.query('select finish_radin_preview($1,$2,$3)',[j.item_id,j.lease_token,reason]);
+let j=await claim();assert.equal(j.attempts,1);await finish(j,'temporary network failure');assert.equal((await db.query('select state from radin_preview_jobs')).rows[0].state,'queued');
+await db.exec('update radin_preview_jobs set available_at=now()');j=await claim();assert.equal(j.attempts,2);await finish(j,'temporary network failure');assert.equal((await db.query('select state from radin_preview_jobs')).rows[0].state,'failed');
+await db.exec("update radin_preview_jobs set state='queued',attempts=0,available_at=now()");j=await claim();await finish(j,'ai_budget_daily_limit');assert.equal((await db.query('select state from radin_preview_jobs')).rows[0].state,'failed');
+await db.exec("update ai_budget_policy set max_retries=0;update radin_preview_jobs set state='queued',attempts=0,available_at=now()");j=await claim();await finish(j,'temporary network failure');assert.equal((await db.query('select state from radin_preview_jobs')).rows[0].state,'failed');
+await db.close();console.log('PASS: one initial attempt plus one retry, policy edits, immediate budget-stop without retry');

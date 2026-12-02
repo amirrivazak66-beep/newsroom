@@ -19,6 +19,7 @@ export async function publicSourceFetch(value:string,init:RequestInit={},resolve
   if(!ips.length||ips.some(ip=>!isPublicAddress(ip)))throw new Error('private_or_unresolved_source');
   const response=await fetch(url,{...init,redirect:'manual'});
   if(![301,302,303,307,308].includes(response.status))return response;
+  if(init.redirect==='error'){await response.body?.cancel();throw new Error('source_redirect_disallowed');}
   const location=response.headers.get('location');await response.body?.cancel();if(!location)throw new Error('invalid_source_redirect');url=publicHttpUrl(new URL(location,url).href);
  }
  throw new Error('source_redirect_limit');

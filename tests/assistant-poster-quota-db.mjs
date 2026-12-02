@@ -1,0 +1,17 @@
+import {PGlite} from '@electric-sql/pglite';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+const db=new PGlite();await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create table news_items(id uuid primary key,telegram_chat_id bigint,poster_style text);create table telegram_assistants(telegram_user_id bigint primary key,active boolean);create table bot_activity(event_type text,actor text,details jsonb);
+create table ai_usage_events(item_id uuid,provider text,task text,status text,raw_usage jsonb default '{}',created_at timestamptz default now());grant all on news_items,telegram_assistants,bot_activity,ai_usage_events to service_role;`);
+await db.exec(readFileSync(new URL('../supabase/assistant-poster-quota.sql',import.meta.url),'utf8'));
+const item='c8a5effe-74a7-4354-8084-1f323bd9cfaf',other='c8a5effe-74a7-4354-8084-1f323bd9cfae';await db.query("insert into news_items values($1,123,'creative'),($2,456,'creative')",[item,other]);await db.exec('insert into telegram_assistants values(123,true),(456,true);set role service_role');
+const reserve=async(id=item)=>(await db.query('select reserve_assistant_poster($1) r',[id])).rows[0].r;
+await db.query("insert into ai_usage_events(item_id,provider,task,status) select $1,'openai','poster_artwork','succeeded' from generate_series(1,29)",[item]);
+const pair=await Promise.all([reserve(),reserve()]);assert.equal(pair.filter(x=>x.allowed).length,1);const slot=pair.find(x=>x.allowed).id;
+assert.equal((await reserve()).reason,'ai_budget_assistant_poster_limit');assert.equal((await reserve(other)).allowed,true,'quotas independent for each assistant');
+await db.query("select finish_assistant_poster($1,'failed')",[slot]);const r=await reserve();assert.equal(r.allowed,true,'failed requests do not consume output allowance');await db.query("select finish_assistant_poster($1,'succeeded')",[r.id]);
+await db.query("insert into ai_usage_events(item_id,provider,task,status,raw_usage) values($1,'openai','poster_artwork','succeeded',$2)",[item,{_radin_poster_slot:r.id}]);
+let status=(await db.query('select assistant_poster_quota_status() r')).rows[0].r;assert.equal(status.daily_limit,30);assert.equal(status.assistants.find(x=>x.id===123).used,30,'slot+usage counted once');
+await db.query("insert into ai_usage_events(item_id,provider,task,status,created_at) values($1,'openai','poster_artwork','succeeded',(date_trunc('day',now() at time zone 'Asia/Tehran') at time zone 'Asia/Tehran')-interval '1 second')",[item]);assert.equal((await reserve()).allowed,false,'prior Iran day excluded');
+await db.query("update news_items set poster_style='economic' where id=$1",[item]);assert.equal((await reserve()).allowed,false,'a captured paid-image call cannot bypass quota by racing the item style');await db.query("update telegram_assistants set active=false where telegram_user_id=456");assert.equal((await reserve(other)).id,null,'no active assistant quota applied to owners/trials');
+for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(reserve());await assert.rejects(db.query('select * from assistant_poster_slots'));}
+await db.close();console.log('PASS: 30/day, atomic concurrent slot cap, failed release, separate assistant scopes, legacy counting, no double count, economic exclusion, Iran-day boundary and role denial');

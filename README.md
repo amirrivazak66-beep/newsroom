@@ -96,3 +96,12 @@ never call `fetch` directly; all network access goes through
 - Backend/API integration (`api.js` endpoints are placeholders)
 - Article, category, and search result pages
 - Real market data feed
+
+
+## News source policy
+
+The owner prohibits Radio Farda, Voice of America (VOA), Iran International, and Manoto as infographic research sources. See [the source policy](docs/news-source-policy.md) and the shared server policy in `supabase/functions/_shared/news-source-policy.mjs`.
+
+## Production release archive
+
+The verified December 2 backend snapshots and applied schema history are documented in [supabase/deployments/README.md](supabase/deployments/README.md). Use that archive when comparing production with modular development sources. Secrets and runtime data are intentionally excluded.

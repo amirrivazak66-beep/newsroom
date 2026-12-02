@@ -1,0 +1,8 @@
+import {PGlite} from '@electric-sql/pglite';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+const db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role bypassrls;create table bot_activity(event_type text,actor text,details jsonb);grant all on bot_activity to service_role;');await db.exec(readFileSync(new URL('../supabase/economic-template.sql',import.meta.url),'utf8'));
+await db.exec(`insert into economic_template_drafts(actor_id,token,state,spec,base_revision,expires_at) values(1,'abcdef123456','review','{"primary":"#001122"}',0,now()+interval '30 minutes'),(2,'112233445566','review','{"primary":"#334455"}',0,now()+interval '30 minutes');set role service_role;`);
+const activate=async(actor,token)=>(await db.query('select activate_economic_template($1,$2) r',[actor,token])).rows[0].r;
+assert.equal((await activate(3,'abcdef123456')).applied,false);assert.equal((await activate(1,'000000000000')).applied,false);
+const results=await Promise.all([activate(1,'abcdef123456'),activate(2,'112233445566')]);assert.equal(results.filter(x=>x.applied).length,1);assert.equal((await db.query('select revision from economic_poster_template')).rows[0].revision,1);assert.equal((await activate(1,'abcdef123456')).applied,false);
+for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(activate(1,'abcdef123456'));await assert.rejects(db.query('select * from economic_poster_template'));await assert.rejects(db.query('select * from economic_template_drafts'));}
+await db.close();console.log('PASS: shared template CAS activation, no cross-user/replay/stale overwrite, service-only tables and RPC');

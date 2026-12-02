@@ -1,3 +1,17 @@
+import {handleAssistantAiDashboard} from '../_shared/assistant-ai-dashboard.mjs';
+import {canManageEconomicTemplate} from '../_shared/economic-template-access.mjs';
+import { isVideoCoverItem, posterChoiceText } from '../_shared/poster-choice.mjs';
+import {handleInstagramBot} from "../_shared/instagram-bot.mjs";
+import {handleEconomicTemplate} from "../_shared/economic-template.mjs";
+import {guardedAiRequest} from "../_shared/ai-budget-guard.mjs";
+import {posterChoiceMarkup,parsePosterChoice} from "../_shared/poster-choice.mjs";
+import {handleBudgetControls} from "../_shared/budget-controls.mjs";
+import {aiCostRange,formatAiCostReport} from "../_shared/ai-cost-report.mjs";
+import {prepareInfographicPublication,publishInfographic} from "../_shared/infographic-publication.mjs";
+import {canonicalEditorial,editorialCaption} from "../_shared/editorial.ts";
+import { handleTrialBrandSetup, loadTrialBrand, buildTrialBrandSvg } from "../_shared/trial-branding.mjs";
+import { activeAssistantIds, assistantCallbackAllowed, handleAssistantFlow } from "../_shared/assistant-access.mjs";
+import { buildNewsroomMenu } from "../_shared/bot-menu.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { publicSourceFetch, limitedBody } from "../_shared/public-fetch.ts";
 import { deliverEditorialPreview } from "../_shared/telegram-preview.ts";
@@ -19,7 +33,8 @@ Deno.serve(async (req: Request) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   const configuredAdminIds = (Deno.env.get("ADMIN_USER_IDS") ?? "")
     .split(",").map((x) => x.trim()).filter(Boolean);
-  const adminIds = [...new Set([...configuredAdminIds, "9129058355", "269401462"])];
+  const ownerIds = [...new Set([...configuredAdminIds, "9129058355", "269401462"])];
+  let adminIds = [...ownerIds];
 
   if (!botToken || !webhookSecret || !supabaseUrl || !serviceKey || !anonKey) {
     console.error("Telegram workflow server configuration is incomplete");
@@ -41,6 +56,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(method === "answerCallbackQuery" ? 3000 : 25000),
     });
     let result: any = {};
     try { result = await response.json(); } catch {}
@@ -49,27 +65,22 @@ Deno.serve(async (req: Request) => {
     }
     return { response, result };
   };
+  let requestIsOwner = false;
+  let requestCanManageEconomicTemplate = false;
   const mainMenuReplyMarkup = (isAdmin: boolean, trialActive = false) => {
-    const canSubmit = isAdmin || trialActive;
-    const keyboard: any[][] = [
-      [canSubmit
-        ? { text: "📨 ثبت خبر", style: "primary" }
-        : { text: "🔐 ثبت‌نام و شروع آزمایشی", style: "primary" }],
-    ];
-    if (isAdmin) {
-      keyboard.push(
-        [{ text: "🗓️ صف انتشار", style: "success" }, { text: "📚 تاریخچه خبرها", style: "success" }],
-        [{ text: "🤖 مصرف AI", style: "primary" }, { text: "⚙️ تنظیمات ربات", style: "success" }],
-      );
-    }
-    keyboard.push(
-      [{ text: "👤 حساب کاربری", style: "primary" }, { text: "ℹ️ راهنما و قوانین", style: "success" }],
-      [{ text: "💬 پشتیبانی", style: "danger" }],
-    );
-    return { keyboard, resize_keyboard: true, is_persistent: true };
+    const menu = buildNewsroomMenu(isAdmin,trialActive);
+    if(!isAdmin && trialActive)menu.keyboard.push([{text:"🎨 برند من"}]);
+    if(isAdmin && !requestIsOwner) menu.keyboard = menu.keyboard.map((row:any[])=>row.filter(button=>!["⚙️ تنظیمات ربات"].includes(button.text))).filter((row:any[])=>row.length);
+    if(requestIsOwner) menu.keyboard.push([{text:"👥 مدیریت دستیارها"}]);
+    if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
+    if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
+    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
+    if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
+    return menu;
   };
   const answerCallback = async (id: string, text?: string) => {
-    await telegram("answerCallbackQuery", { callback_query_id: id, text: text || "", show_alert: Boolean(text) });
+    try { await telegram("answerCallbackQuery", { callback_query_id: id, text: text || "", show_alert: Boolean(text) }); }
+    catch { console.warn("callback_ack_timeout"); }
   };
   const getTrialAccount = async (userId: string) => {
     if (!/^\d+$/.test(userId)) return null;
@@ -156,7 +167,16 @@ Deno.serve(async (req: Request) => {
     const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(phone));
     return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
+  const offerPosterChoice = async (itemId:string,chatId:number|string,token:string) => {
+    const {data:item,error}=await db.from('news_items').select('video_file_id,image_url,original_image_url,instagram_mode,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).eq('published',false).neq('review_status','rejected').maybeSingle();
+    if(error||!item)throw new Error('poster_choice_story_unavailable');
+    return telegram('sendMessage',{chat_id:chatId,text:posterChoiceText(item),reply_markup:posterChoiceMarkup(itemId,token,isVideoCoverItem(item))});
+  };
   const processStoryPreview = async (itemId: string, chatId: number | string) => {
+    const {data:choiceItem,error:choiceReadError}=await db.from("news_items").select("poster_style,poster_choice_token").eq("id",itemId).maybeSingle();
+    if(choiceReadError||!choiceItem){await telegram("sendMessage",{chat_id:chatId,text:"خواندن وضعیت انتخاب پوستر انجام نشد."});return;}
+    if(choiceItem.poster_style==='pending'){await offerPosterChoice(itemId,chatId,choiceItem.poster_choice_token);return;}
+
     const { data: queued, error } = await db.rpc("enqueue_radin_preview", { p_item_id: itemId, p_chat_id: chatId });
     if (error || queued !== true) {
       await telegram("sendMessage", { chat_id: chatId, text: "ثبت در صف آماده‌سازی ناموفق بود؛ خبر ذخیره شده است.",
@@ -188,44 +208,9 @@ Deno.serve(async (req: Request) => {
   };
 
   const showAiUsage = async (chatId: number | string, messageId: number) => {
-    const now = new Date();
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const { data: events, error } = await db.from("ai_usage_events")
-      .select("provider,model,task,status,estimated_cost_usd,cost_known,created_at")
-      .gte("created_at", monthStart).order("created_at", { ascending: false }).limit(1000);
-    if (error) {
-      await telegram("editMessageText", { chat_id: chatId, message_id: messageId, text: "خواندن گزارش مصرف AI ناموفق بود." });
-      return;
-    }
-    const rows = events || [];
-    const total = rows.filter((row: any) => row.cost_known).reduce((sum: number, row: any) => sum + Number(row.estimated_cost_usd || 0), 0);
-    const unknown = rows.filter((row: any) => !row.cost_known).length;
-    const openAiCalls = rows.filter((row: any) => row.provider === "openai").length;
-    const geminiCalls = rows.filter((row: any) => row.provider === "gemini").length;
-    const groups = new Map<string, { calls: number; cost: number }>();
-    for (const row of rows) {
-      const key = String(row.provider) + " / " + String(row.task);
-      const current = groups.get(key) || { calls: 0, cost: 0 };
-      current.calls++;
-      if (row.cost_known) current.cost += Number(row.estimated_cost_usd || 0);
-      groups.set(key, current);
-    }
-    const breakdown = [...groups.entries()].sort((a, b) => b[1].cost - a[1].cost).slice(0, 8)
-      .map(([key, value]) => "• " + key + ": " + value.calls + " درخواست — $" + value.cost.toFixed(6));
-    const text = [
-      "💳 مصرف AI از ابتدای ماه جاری (UTC)",
-      "",
-      "برآورد هزینهٔ OpenAI: $" + total.toFixed(6),
-      "درخواست‌ها: OpenAI " + openAiCalls + " | Gemini " + geminiCalls + " (رایگان)",
-      unknown ? "هزینهٔ نامشخص: " + unknown + " درخواست" : "",
-      "",
-      ...breakdown,
-      "",
-      "این رقم از usage واقعی هر درخواست و نرخ ذخیره‌شدهٔ همان زمان محاسبه شده؛ ممکن است به‌علت گردکردن با صورتحساب اختلاف جزئی داشته باشد.",
-    ].filter(Boolean).join("\n").slice(0, 3900);
-    await telegram("editMessageText", { chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: [
-      [{ text: "🔄 تازه‌سازی", callback_data: "botusage:month" }, { text: "↩️ تنظیمات ربات", callback_data: "botsettings:refresh" }],
-    ] }, disable_web_page_preview: true });
+    const {data:report,error}=await db.rpc('ai_cost_report',aiCostRange());
+    const text=error||!report?'خواندن گزارش هزینه‌ها انجام نشد؛ دوباره تلاش کنید.':formatAiCostReport(report);
+    await telegram('editMessageText',{chat_id:chatId,message_id:messageId,text:text.slice(0,3900),reply_markup:{inline_keyboard:[[{text:'🔄 تازه‌سازی هزینه‌ها',callback_data:'botusage:month'},{text:'↩️ تنظیمات ربات',callback_data:'botsettings:refresh'}]]},disable_web_page_preview:true});
   };
 
   const botEventLabels: Record<string,string> = {
@@ -306,7 +291,8 @@ Deno.serve(async (req: Request) => {
       [{ text: "🕒 تنظیم فاصلهٔ زمان‌بندی", callback_data: "botsettings:schedule" }],
       [{ text: "📦 تنظیم تعداد صف", callback_data: "botsettings:queue" }],
       [{ text: "📋 مشاهده و مدیریت صف زمان‌بندی", callback_data: "botqueue:refresh" }],
-      [{ text: "💳 گزارش مصرف AI", callback_data: "botusage:month" }],
+      [{ text: "💳 هزینهٔ کارهای AI", callback_data: "botusage:month" }],
+      [{text:"💰 بودجه و سهمیه دستیارها",callback_data:"botbudget:show"}],
       [{ text: "🚨 خطاهای اخیر", callback_data: "boterrors:refresh" }, { text: "📜 گزارش فعالیت", callback_data: "botactivity:refresh" }],
       [{ text: "📨 چیدن صف خبرهای آماده", callback_data: "botsettings:fill_queue" }],
       [{ text: "📣 راهنمای تغییر کانال", callback_data: "botsettings:channel" }],
@@ -368,10 +354,22 @@ Deno.serve(async (req: Request) => {
   };
 
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
-    const { data: items, error } = await db.from("news_items")
+    const [{data:items,error},{data:waiting},{data:readyWaiting}] = await Promise.all([
+db.from("news_items")
       .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state")
       .eq("published", false).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
-      .order("scheduled_at", { ascending: true }).limit(8);
+      .order("scheduled_at", { ascending: true }).limit(8),
+db.from("radin_preview_jobs")
+      .select("item_id,state,news_items!inner(title,rewritten_title,published,publication_state)").in("state", ["queued", "processing", "failed"])
+      .eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
+      .order("requested_at", { ascending: false }).limit(8),
+db.from("news_items")
+      .select("id,title,rewritten_title,editorial_revision").eq("published", false).is("telegram_message_id", null).eq("review_status", "pending").is("scheduled_at", null)
+      .eq("publication_state", "idle")
+      .in("source_type", ["telegram", "website"]).in("telegram_chat_id", adminIds)
+      .not("graphic_image_url", "is", null).not("telegram_preview_message_id", "is", null)
+      .order("created_at", { ascending: false }).limit(5)
+    ]);
     if (error) {
       await telegram("sendMessage", { chat_id: chatId, text: "خواندن صف زمان‌بندی ناموفق بود." });
       return;
@@ -390,10 +388,7 @@ Deno.serve(async (req: Request) => {
       keyboard.push(actions);
     });
     if (!list.length) lines.push("صف زمان‌بندی‌شده خالی است.");
-    const { data: waiting } = await db.from("radin_preview_jobs")
-      .select("item_id,state,news_items!inner(title,rewritten_title,published,publication_state)").in("state", ["queued", "processing", "failed"])
-      .eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
-      .order("requested_at", { ascending: false }).limit(8);
+
     if (waiting?.length) {
       lines.push("", "⏳ صف آماده‌سازی — جدیدترین خبر اول:");
       for (const job of waiting) {
@@ -402,12 +397,7 @@ Deno.serve(async (req: Request) => {
         if (job.state === "failed") { const retryLabel=String(job.news_items?.rewritten_title || job.news_items?.title || "خبر").replace(/\s+/g," ").slice(0,42); keyboard.push([{ text: "🔄 تلاش دوباره: " + retryLabel, callback_data: "designposter:" + job.item_id }, { text: "لغو: " + retryLabel, callback_data: "botqueue:discard:" + job.item_id }]); }
       }
     }
-    const { data: readyWaiting } = await db.from("news_items")
-      .select("id,title,rewritten_title,editorial_revision").eq("published", false).is("telegram_message_id", null).eq("review_status", "pending").is("scheduled_at", null)
-      .eq("publication_state", "idle")
-      .in("source_type", ["telegram", "website"]).in("telegram_chat_id", adminIds)
-      .not("graphic_image_url", "is", null).not("telegram_preview_message_id", "is", null)
-      .order("created_at", { ascending: false }).limit(5);
+
     if (readyWaiting?.length) {
       lines.push("", "✅ آماده و منتظر روشن‌شدن صف یا ظرفیت:");
       for (const item of readyWaiting) {
@@ -433,6 +423,26 @@ Deno.serve(async (req: Request) => {
         : "خبر آمادهٔ تازه‌ای وارد صف نشد؛ خبرهای در حال آماده‌سازی پس از تکمیل وارد صف می‌شوند." };
   };
 
+  // Signed Telegram identity only; group messages cannot acquire staff privileges.
+  const staffActor = String(update.callback_query?.from?.id ?? (update.message ?? update.edited_message)?.from?.id ?? "");
+  const staffChat = update.callback_query?.message?.chat ?? (update.message ?? update.edited_message)?.chat;
+  requestIsOwner = ownerIds.includes(staffActor) && staffChat?.type === "private" && String(staffChat?.id) === staffActor;
+  if(await handleBudgetControls({db,telegram,answerCallback,update,ownerIds}))return json({ok:true});
+  const assistantFlow = await handleAssistantFlow({db,telegram,answerCallback,update,ownerIds,invitationSecret:serviceKey});
+  if(assistantFlow) return json({ok:true});
+  let assistants: string[] = [];
+  try { assistants = await activeAssistantIds(db); }
+  catch { return json({ok:false,error:"staff_access_unavailable"},503); }
+  adminIds = [...new Set([...ownerIds,...assistants])];
+  const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
+  if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
+  if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  if(await handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds,isAssistant:requestIsAssistant}))return json({ok:true});
+  if(requestIsAssistant && update.callback_query && !assistantCallbackAllowed(String(update.callback_query.data||""))){
+    await answerCallback(String(update.callback_query.id),"این بخش فقط برای ادمین اصلی فعال است.");return json({ok:true});
+  }
+  if(await handleEconomicTemplate({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,geminiKey:Deno.env.get("GEMINI_API_KEY")||"",aiFetch:guardedAiRequest,waitUntil:p=>EdgeRuntime.waitUntil(p)}))return json({ok:true});
+  if(await handleInstagramBot({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,providerKey:Deno.env.get("APIFY_API_TOKEN")||"",waitUntil:p=>EdgeRuntime.waitUntil(p),offerPosterChoice,deliverPreview:deliverEditorialPreview}))return json({ok:true});
   const callback = update.callback_query;
   if (callback) {
     const userId = String(callback.from?.id ?? "");
@@ -480,22 +490,48 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true });
     }
     const isAdminCallback = adminIds.includes(userId);
+    if(data.startsWith("infopub:")){
+      const publicationId=data.slice("infopub:".length),chat=callback.message?.chat;
+      if(!isAdminCallback||chat?.type!=="private"||String(chat.id)!==userId||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(publicationId)){
+        await answerCallback(String(callback.id),"انتشار اینفوگرافیک فقط برای ادمین مجاز در گفت‌وگوی خصوصی فعال است.");return json({ok:true});
+      }
+      await answerCallback(String(callback.id),"در حال بررسی و انتشار اینفوگرافیک...");
+      const publishTask=(async()=>{
+        const result=await publishInfographic({db,telegram,publicationId,projectUrl:supabaseUrl});
+        await telegram("sendMessage",{chat_id:chat.id,text:result.message});
+        if(result.status==="sent")await telegram("editMessageReplyMarkup",{chat_id:chat.id,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
+      })().catch(()=>console.error("infographic_publication_task_failed"));
+      if(typeof EdgeRuntime!=="undefined"&&typeof EdgeRuntime.waitUntil==="function"){EdgeRuntime.waitUntil(publishTask);return json({ok:true,accepted:true});}
+      await publishTask;return json({ok:true});
+    }
     const callbackAccount = isAdminCallback ? null : await getTrialAccount(userId);
     const callbackTrialActive = trialIsActive(callbackAccount, callback.message?.chat?.id);
     if (!isAdminCallback) {
       const chat = callback.message?.chat;
-      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|insta:export:([0-9a-f-]{36})|regenerate:([0-9a-f-]{36})|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
+      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|pstyle:([0-9a-f-]{36}):[ec]:[a-f0-9]{12}|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
       const itemId = itemMatch?.slice(1).find(Boolean);
       if (!callbackTrialActive || chat?.type !== "private" || String(chat?.id || "") !== userId || !itemId) {
         await answerCallback(String(callback.id), "این عملیات فقط برای کاربر ثبت‌نام‌شده و در دورهٔ آزمایشی فعال است.");
         return json({ ok: true });
       }
+      try{await loadTrialBrand(db,String(chat.id),[]);}catch{await answerCallback(String(callback.id),"ابتدا برند اختصاصی خود را با /brand تنظیم کنید.");return json({ok:true});}
       const { data: ownedItem, error: ownershipError } = await db.from("news_items")
         .select("id").eq("id", itemId).eq("telegram_chat_id", Number(chat.id)).maybeSingle();
       if (ownershipError || !ownedItem) {
         await answerCallback(String(callback.id), "این خبر به حساب شما تعلق ندارد.");
         return json({ ok: true });
       }
+    }
+    const posterChoice=parsePosterChoice(data);
+    if(posterChoice){
+      const chat=callback.message?.chat;
+      if(chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"انتخاب پوستر فقط در گفت‌وگوی خصوصی خودتان مجاز است.");return json({ok:true});}
+      const {data:chosen,error:choiceError}=await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
+      if(choiceError||chosen?.selected!==true){await answerCallback(String(callback.id),"این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return json({ok:true});}
+      await answerCallback(String(callback.id),posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
+      await telegram("editMessageReplyMarkup",{chat_id:chat.id,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
+      EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Selected poster wake-up failed; cron will process it")));
+      return json({ok:true});
     }
     const processChoice=data.match(/^processnews:([0-9a-f-]{36}):(ar|en|none)$/i);
     if(processChoice){
@@ -513,14 +549,16 @@ Deno.serve(async (req: Request) => {
       const itemId=designChoice[1],chatId=callback.message?.chat?.id,messageId=callback.message?.message_id;
       const {data:item,error}=await db.from("news_items").select("id,published,review_status,telegram_chat_id").eq("id",itemId).maybeSingle();
       if(error||!item||item.published||item.review_status==="rejected"){await answerCallback(String(callback.id),"این خبر دیگر قابل طراحی نیست.");return json({ok:true});}
-      await answerCallback(String(callback.id),"درخواست طراحی ثبت شد.");
+      await answerCallback(String(callback.id),"روش طراحی را انتخاب کنید.");
+      const choiceToken=crypto.randomUUID().replace(/-/g,"").slice(0,12);
       await telegram("editMessageReplyMarkup",{chat_id:chatId,message_id:messageId,reply_markup:{inline_keyboard:[]}});
-      await db.from("news_items").update({telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
-      await processStoryPreview(itemId,chatId);
+      const {error:resetChoiceError}=await db.from("news_items").update({poster_style:"pending",poster_choice_token:choiceToken,telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
+      if(resetChoiceError){await telegram("sendMessage",{chat_id:chatId,text:"ثبت انتخاب طراحی انجام نشد؛ دوباره تلاش کنید."});return json({ok:true});}
+      await offerPosterChoice(itemId,chatId,choiceToken);
       return json({ok:true});
     }
     if (data.startsWith("insta:export:")) {
-      const itemMatch = data.match(/^insta:export:([0-9a-f-]{36})$/i);
+      const itemMatch = data.match(/^insta:export:([0-9a-f-]{36})(?::([012ci]))?$/i);
       const chatId = callback.message?.chat?.id;
       if (!itemMatch || !chatId) {
         await answerCallback(String(callback.id), "درخواست بسته اینستاگرام معتبر نیست.");
@@ -528,13 +566,32 @@ Deno.serve(async (req: Request) => {
       }
 
       const itemId = itemMatch[1];
-      await answerCallback(String(callback.id), "در حال آماده‌سازی فایل‌های اینستاگرام...");
+      if(!itemMatch[2]) {
+        await answerCallback(String(callback.id), "روش طراحی کاور را انتخاب کنید.");
+        await telegram("sendMessage",{chat_id:chatId,
+          text:"کاور ریلز را چطور طراحی کنیم؟\n\nکاور قالبی: عکس خبر و چیدمان‌های آماده.\nکاور خلاقانه AI: طراحی کامل تصویر و تایپوگرافی با OpenAI؛ مصرف اعتبار طراحی دارد. تا انتخاب شما طراحی شروع نمی‌شود.",
+          reply_markup:{inline_keyboard:[[{text:"کاور قالبی",callback_data:"insta:export:"+itemId+":0"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"}]]}});
+        return json({ok:true});
+      }
+      const infographic = itemMatch[2] === "i";
+      const creative = itemMatch[2] === "c";
+      // A deterministic primary-key insert makes repeated delivery of one Telegram callback harmless.
+      // This runs after the existing authorization and item-ownership checks.
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("instagram/"+userId+"/"+callback.id+"/"+itemId+"/"+itemMatch[2])))).map(x=>x.toString(16).padStart(2,"0")).join("");
+      const operationId = hash.slice(0,8)+"-"+hash.slice(8,12)+"-"+hash.slice(12,16)+"-"+hash.slice(16,20)+"-"+hash.slice(20,32);
+      const {error: claimError} = await db.from("bot_activity").insert({id:operationId,event_type:"instagram_export_started",item_id:itemId,actor:"telegram:"+userId,details:{mode:infographic?"infographic":creative?"creative":"template",variant:creative||infographic?0:Number(itemMatch[2])}});
+      if(claimError){
+        if(claimError.code === "23505")return json({ok:true,duplicate:true});
+        console.error("instagram_request_claim_failed");return json({ok:false,error:"request_not_recorded"},503);
+      }
+      await answerCallback(String(callback.id), infographic ? "در حال استخراج نکات و طراحی اینفوگرافیک..." : creative ? "در حال طراحی کاور خلاقانه AI..." : "در حال ساخت کاور ریلز ۹:۱۶...");
+      const exportTask = (async () => {
       try {
-        const exportResponse = await fetch(supabaseUrl + "/functions/v1/radin-instagram-export", {
+        const exportResponse = await fetch(supabaseUrl + (infographic ? "/functions/v1/radin-infographic-export" : "/functions/v1/radin-instagram-export"), {
           method: "POST",
           headers: { "content-type": "application/json", "x-radin-telegram-secret": webhookSecret },
-          body: JSON.stringify({ id: itemId }),
-          signal: AbortSignal.timeout(90000),
+          body: JSON.stringify({ id: itemId, variant: creative || infographic ? 0 : Number(itemMatch[2]), mode: infographic ? "infographic" : creative ? "creative" : "template" }),
+          signal: AbortSignal.timeout(180000),
         });
         const exported: any = await exportResponse.json().catch(() => ({}));
         if (!exportResponse.ok || !exported.ok) {
@@ -574,31 +631,52 @@ Deno.serve(async (req: Request) => {
           }
         };
 
-        await sendAssetDocument(exported.feed_image_url, "radin-instagram-feed-1080x1350", "پست فید اینستاگرام • 1080×1350 • نسبت 4:5");
-        await sendAssetDocument(exported.story_image_url, "radin-instagram-story-1080x1920", "استوری اینستاگرام • 1080×1920 • نسبت 9:16");
+        if(infographic)await sendAssetDocument(exported.infographic_url,"newsroom-infographic-1024x1536","اینفوگرافیک خلاقانه AI • 1024×1536 • طراحی مستقل از قالب ثابت");
+        else await sendAssetDocument(exported.reel_cover_url, "newsroom-reels-cover-1080x1920", "کاور ریلز اینستاگرام • 1080×1920 • نسبت 9:16 • " + (creative ? "کاور خلاقانه AI" : ["ادیتوریال","قاب طلایی","تأکید تیتر"][Number(itemMatch[2])]));
+        const infographicPublishRows:any[]=[];
+        let infographicPublicationCaption:string|null=null;
+        if(infographic && isAdminCallback){
+          try{
+            const publication=await prepareInfographicPublication({db,itemId,imageUrl:exported.infographic_url,projectUrl:supabaseUrl,actorId:userId,research:exported.research||null,captionBuilder:(item:any,channel:string)=>editorialCaption(canonicalEditorial(item),channel)});
+            infographicPublicationCaption=publication.caption;
+            infographicPublishRows.push([{text:publication.state==="sent"?"✅ اینفوگرافیک قبلاً منتشر شده":"📣 انتشار اینفوگرافیک در "+publication.channel_id,callback_data:"infopub:"+publication.id}]);
+          }catch{await telegram("sendMessage",{chat_id:chatId,text:"فایل اینفوگرافیک آماده است، اما ثبت دکمهٔ انتشار انجام نشد؛ تنظیمات کانال را بررسی کنید و همین گزینهٔ ساخت اینفوگرافیک را دوباره بزنید؛ فایل ذخیره‌شده استفاده خواهد شد."});}
+        }
         const captionSent = await telegram("sendMessage", {
           chat_id: chatId,
-          text: "کپشن آماده اینستاگرام؛ برای کپی:\n\n" + String(exported.caption).slice(0, 3000),
+          text: (infographic?"متن همراه اینفوگرافیک؛ برای کپی:\n\n":"کپشن آماده ریلز؛ برای کپی:\n\n") + (infographicPublicationCaption||String(exported.caption).slice(0, 3000)),
+          parse_mode:infographicPublicationCaption?"HTML":undefined,
           disable_web_page_preview: true,
+          reply_markup: { inline_keyboard: [...infographicPublishRows,[
+            {text:"قالب ادیتوریال",callback_data:"insta:export:"+itemId+":0"},
+            {text:"قاب طلایی",callback_data:"insta:export:"+itemId+":1"},
+            {text:"تأکید تیتر",callback_data:"insta:export:"+itemId+":2"},
+          ],[{text:"📊 اینفوگرافیک خلاقانه AI",callback_data:"insta:export:"+itemId+":i"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"},{text:"انتخاب روش طراحی",callback_data:"insta:export:"+itemId}]] },
         });
         if (!captionSent.response.ok || !captionSent.result.ok) {
           throw new Error("ارسال کپشن به تلگرام ناموفق بود.");
         }
         await db.from("bot_activity").insert({
-          event_type: "instagram_assets_prepared",
+          event_type: infographic ? "infographic_prepared" : "instagram_assets_prepared",
           item_id: itemId,
           actor: "telegram:" + userId,
-          details: { feed: "1080x1350", story: "1080x1920" },
+          details: { reel: infographic?"1024x1536":"1080x1920", template: infographic?"infographic_ai":creative ? "creative_ai" : Number(itemMatch[2]) },
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "خطای نامشخص";
         console.error("Manual Instagram export failed", { itemId, error: message });
         await telegram("sendMessage", {
           chat_id: chatId,
-          text: "❌ آماده‌سازی یا ارسال بسته اینستاگرام ناموفق بود: " + message.slice(0, 300),
+          text: (infographic?"❌ ساخت یا ارسال اینفوگرافیک انجام نشد: ":"❌ آماده‌سازی یا ارسال بسته اینستاگرام ناموفق بود: ") + message.slice(0, 300),
           disable_web_page_preview: true,
         });
       }
+      })();
+      if(typeof EdgeRuntime !== "undefined" && typeof EdgeRuntime.waitUntil === "function") {
+        EdgeRuntime.waitUntil(exportTask);
+        return json({ok:true,accepted:true});
+      }
+      await exportTask;
       return json({ ok: true });
     }
     if (data.startsWith("boterrors:")) {
@@ -716,10 +794,13 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true });
     }
     if (data.startsWith("regenerate:")) {
-      const itemId=data.split(":")[1],chat=callback.message?.chat?.id;
-      const {data:item,error}=await db.from("news_items").select("id,published,review_status,telegram_chat_id").eq("id",itemId).maybeSingle();
+      const styleMatch=data.match(/^regenerate:([0-9a-f-]{36})(?::(economic|creative))?$/i);
+      if(!styleMatch){await answerCallback(String(callback.id),"روش طراحی معتبر نیست.");return json({ok:true});}
+      const itemId=styleMatch[1],style=styleMatch[2],chat=callback.message?.chat?.id;
+      const {data:item,error}=await db.from("news_items").select("id,published,review_status,telegram_chat_id,poster_style,poster_choice_token").eq("id",itemId).maybeSingle();
       if(error||!item||item.published||item.review_status==="rejected"){await answerCallback(String(callback.id),"خبر قابل بازتولید نیست.");return json({ok:true});}
-      const reset=await db.from("news_items").update({graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null}).eq("id",itemId).eq("published",false);
+      if(item.poster_style==='pending'){await answerCallback(String(callback.id),"ابتدا روش طراحی را انتخاب کنید.");await offerPosterChoice(itemId,chat,item.poster_choice_token);return json({ok:true});}
+      const reset=await db.from("news_items").update({...(style?{poster_style:style,pending_graphic_prompt:null}:{}),graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null}).eq("id",itemId).eq("published",false);
       if(reset.error){await answerCallback(String(callback.id),"خبر در حال انتشار است؛ پس از بررسی دوباره تلاش کنید.");return json({ok:true});}
       await answerCallback(String(callback.id),"بازتولید در صف قرار گرفت.");await processStoryPreview(itemId,chat);return json({ok:true});
     }
@@ -838,7 +919,7 @@ Deno.serve(async (req: Request) => {
         ? "تیتر جایگزین را در پاسخ به همین پیام بفرستید (حداکثر ۵۲ نویسه). پوستر با تیتر تازه دوباره ساخته می‌شود."
         : editType === "caption"
         ? "متن کپشن خبر را در پاسخ به همین پیام بفرستید. متن جدید هنگام انتشار جایگزین متن فعلی می‌شود."
-        : "تغییرات تصویری موردنظر را دقیق و کوتاه بنویسید؛ مثلاً سوژه را بزرگ‌تر کن، نور را گرم‌تر کن یا پس‌زمینه را عوض کن. تیتر و کپشن خبر حفظ می‌شوند و نسخهٔ تازه برای بازبینی می‌آید.";
+        : "این ویرایش با AI پولی انجام می‌شود؛ با ارسال توضیح، طراحی پولی را انتخاب می‌کنید. تغییرات تصویری موردنظر را دقیق و کوتاه بنویسید؛ مثلاً سوژه را بزرگ‌تر کن، نور را گرم‌تر کن یا پس‌زمینه را عوض کن. تیتر و کپشن خبر حفظ می‌شوند و نسخهٔ تازه برای بازبینی می‌آید.";
       const sentPrompt = await telegram("sendMessage", {
         chat_id: chatId, text: prompt,
         reply_markup: { force_reply: true, selective: true, input_field_placeholder: editType === "headline" ? "تیتر جدید..." : editType === "caption" ? "کپشن جدید..." : "تغییر تصویری..." },
@@ -946,6 +1027,12 @@ Deno.serve(async (req: Request) => {
   const videoMedia = message.video || null;
   const command = messageText.split(/\s+/, 1)[0].split("@", 1)[0];
 
+  if(requestIsAssistant && (["/settings","/channel","/testpublish"].includes(command) || ["⚙️ تنظیمات ربات","تنظیمات ربات","💳 هزینه کارهای AI","🤖 مصرف AI"].includes(messageText))){
+    await telegram("sendMessage",{chat_id:chatId,text:"تغییر تنظیمات و گزارش مصرف فقط در اختیار ادمین اصلی است."});return json({ok:true});
+  }
+  if(!isAdmin && trialActive && !message.contact){
+    if(await handleTrialBrandSetup({db,telegram,message,userId,botToken}))return json({ok:true});
+  }
   const replyConsentSource = messageText === "✅ موافقم و ادامه می‌دهم (سایت)" ? "site"
     : messageText === "✅ موافقم و ادامه می‌دهم" ? "telegram" : null;
   if (replyConsentSource) {
@@ -1047,6 +1134,7 @@ Deno.serve(async (req: Request) => {
       reply_markup: { ...mainMenuReplyMarkup(false, true), input_field_placeholder: "لینک یا خبر را بفرستید" },
       disable_web_page_preview: true,
     });
+    await handleTrialBrandSetup({db,telegram,message:{...message,text:"/brand"},userId,botToken});
     await sendWebAccountPanel(chatId);
     return json({ ok: true });
   }
@@ -1063,7 +1151,7 @@ Deno.serve(async (req: Request) => {
         await telegram("sendMessage",{chat_id:chatId,text:"طول متن معتبر نیست: کپشن تا ۹۰۰، تیتر ۸ تا ۵۲ و توضیح تصویر ۴ تا ۶۰۰ نویسه."});return json({ok:true});
       }
       const clear={telegram_edit_type:null,telegram_edit_user_id:null,telegram_edit_prompt_message_id:null,telegram_edit_requested_at:null,updated_at:new Date().toISOString()};
-      const patch=type==="caption"?{...clear,rewritten_text:value,telegram_caption_edited:true}:type==="headline"?{...clear,rewritten_title:value,telegram_headline_edited:true,graphic_image_url:null}:{...clear,pending_graphic_prompt:value,graphic_image_url:null};
+      const patch=type==="caption"?{...clear,rewritten_text:value,telegram_caption_edited:true}:type==="headline"?{...clear,rewritten_title:value,telegram_headline_edited:true,graphic_image_url:null}:{...clear,poster_style:"creative",pending_graphic_prompt:value,graphic_image_url:null};
       const saved=await db.from("news_items").update(patch).eq("id",editing.id).eq("published",false);
       if(saved.error){await telegram("sendMessage",{chat_id:chatId,text:"خبر در حال انتشار یا نیازمند بررسی نتیجهٔ ارسال است؛ ویرایش ذخیره نشد."});return json({ok:true});}
       if(type==="caption")await deliverEditorialPreview(db,editing.id,chatId,botToken,isAdmin,editing.telegram_preview_message_id||null);
@@ -1124,7 +1212,7 @@ Deno.serve(async (req: Request) => {
     }
     return json({ ok: true });
   }
-  if (messageText === "📚 تاریخچه خبرها" || messageText === "🤖 مصرف AI") {
+  if (messageText === "📚 تاریخچه خبرها" || messageText === "💳 هزینه کارهای AI" || messageText === "🤖 مصرف AI") {
     if (!isAdmin) {
       await telegram("sendMessage", { chat_id: chatId, text: "این گزارش فقط برای مدیر ربات در دسترس است.", reply_markup: mainMenuReplyMarkup(isAdmin, trialActive) });
       return json({ ok: true });
@@ -1144,7 +1232,7 @@ Deno.serve(async (req: Request) => {
     }
     const hasTrial = trialIsActive(trialAccount, chatId);
     const hasTimedAccess = accessGrantIsActive(accessGrant, chatId);
-    const accountStatus = isAdmin ? "مدیر ربات"
+    const accountStatus = isAdmin ? (requestIsOwner ? "ادمین اصلی" : "ادمین دستیار")
       : hasTrial ? "دورهٔ آزمایشی فعال تا " + trialExpiryLabel(String(trialAccount?.trial_expires_at))
       : hasTimedAccess ? "دسترسی یک‌ساعته فعال تا " + trialExpiryLabel(String(accessGrant?.expires_at))
       : trialAccount?.phone_verified_at ? "دورهٔ آزمایشی پایان یافته"
@@ -1192,9 +1280,10 @@ Deno.serve(async (req: Request) => {
     ];
     const commands = await telegram("setMyCommands", { commands: defaultCommands });
     if (!commands.response.ok || !commands.result?.ok) console.error("Could not set Telegram commands", commands.result?.description || "");
-    if (isAdmin && message.chat.type === "private") {
+    if (requestIsOwner) {
       const adminCommands = [
         ...defaultCommands,
+        { command: "assistants", description: "👥 مدیریت دستیارها" },
         { command: "settings", description: "⚙️ تنظیمات ربات" },
         { command: "status", description: "📊 وضعیت ربات" },
       ];
@@ -1581,10 +1670,12 @@ Deno.serve(async (req: Request) => {
     ? new Date(Number(message.date || Date.now() / 1000) * 1000).toISOString()
     : Number.isFinite(Date.parse(metaDate)) ? new Date(metaDate).toISOString()
     : new Date(Number(message.date || Date.now() / 1000) * 1000).toISOString();
+  const posterChoiceToken=crypto.randomUUID().replace(/-/g,"").slice(0,12);
   let itemId = existing?.id;
   if (!itemId) {
     const { data: inserted, error } = await db.from("news_items").insert({
       category: "عمومی",
+      poster_style:"pending",poster_choice_token:posterChoiceToken,
       title,
       summary: summary || null,
       original_title: title,
@@ -1608,6 +1699,7 @@ Deno.serve(async (req: Request) => {
     itemId = inserted.id;
   } else {
     const { error } = await db.from("news_items").update({
+      poster_style:"pending",poster_choice_token:posterChoiceToken,telegram_preview_message_id:null,
       title, summary: summary || null, image_url: imageUrl || null, telegram_chat_id: Number(chatId), video_file_id: videoFileId || null, source_name: sourceName,
       original_title: title, original_summary: summary || null, source_type: forwardedFromTelegram ? "telegram" : (sourceUrl ? "website" : "telegram"),
       pub_date: publishedAt, review_status: "pending", graphic_image_url: null, original_image_url: null, updated_at: new Date().toISOString(),
@@ -1619,6 +1711,7 @@ Deno.serve(async (req: Request) => {
   }
 
   await db.from("bot_activity").insert({event_type:"received",item_id:itemId,actor:"telegram",details:{title,source:sourceName}});
+  if(forwardedFromTelegram)try{await telegram("sendMessage",{chat_id:chatId,text:"برای ساخت اینفوگرافیک مستقل از محتوای همین خبر، دکمهٔ زیر را بزنید؛ خروجی جداگانه ساخته می‌شود و در کانال منتشر نمی‌شود. این گزینه مصرف اعتبار طراحی دارد.",reply_markup:{inline_keyboard:[[{text:"📊 اینفوگرافیک خلاقانه AI",callback_data:"insta:export:"+itemId+":i"}]]}});}catch{console.warn("infographic_offer_not_delivered");}
   const languageSample=[manualText,title,summary].filter(Boolean).join(" ").normalize("NFKC");
   const normalizedLanguageSample=languageSample.toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[ۀة]/g,"ه");
   const languageTokens=normalizedLanguageSample.match(/[\p{L}]+/gu)||[];
@@ -1636,8 +1729,7 @@ Deno.serve(async (req: Request) => {
       return json({ok:true});
     }
     await db.from("bot_activity").insert({event_type:"language_detected",item_id:itemId,actor:"telegram",details:{language:"fa",translation_skipped:true}});
-    await telegram("sendMessage",{chat_id:chatId,text:"کپشن فارسی تشخیص داده شد؛ بدون ترجمه در حال آماده‌سازی پیش‌نمایش گرافیکی است."});
-    await processStoryPreview(itemId,chatId);
+    await offerPosterChoice(itemId,chatId,posterChoiceToken);
     return json({ok:true});
   }
   const optionKeyboard={inline_keyboard:[

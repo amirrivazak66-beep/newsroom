@@ -1,3 +1,7 @@
+import { watermarkAsset } from '../_shared/media-watermark.mjs';
+import {publishInstagramAlbum,publishInstagramSiteThumbnail} from "../_shared/instagram-album-publication.mjs";
+import {instagramPublicationPlan} from "../_shared/instagram-media.mjs";
+import {blockedNewsSource} from "../_shared/news-source-policy.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { authorizeWorkflow } from "../_shared/auth.ts";
@@ -33,17 +37,31 @@ Deno.serve(async(req:Request)=>{
  const invalid=editorialPublishError(validationPayload,claim.destination);
  const token=Deno.env.get('BOT_TOKEN')||'';
  if(invalid||!token){await finish('blocked',invalid||'bot_token_missing');return publishJson({error:invalid||'bot_token_missing',trace_id:trace,retryable:false},invalid==='caption_too_long'?413:409);}
+ if(claim.payload.source_type==='instagram'&&blockedNewsSource({title:claim.payload.source_name,text:claim.payload.body})){await finish('blocked','blocked_source_policy');return publishJson({error:'blocked_source_policy',retryable:false},409);}
+ if(claim.payload.instagram_mode==='original'&&claim.payload.instagram_media){try{instagramPublicationPlan(claim.payload,claim.destination);}catch{await finish('blocked','instagram_manifest_invalid');return publishJson({error:'instagram_manifest_invalid',retryable:false},422);}}
+ let watermarkedPublicationPhoto:string|null=null,publicationCover:string|null=null,publicationClaim=claim;
+ try{
+  if(claim.payload.instagram_mode==='original'&&Array.isArray(claim.payload.instagram_media)){
+   const media=[],covers=new Map<string,string>();for(const m of claim.payload.instagram_media){if(m.type==='video'&&m.cover){if(!covers.has(m.cover))covers.set(m.cover,await watermarkAsset(body.id,m.cover));media.push({...m,cover:covers.get(m.cover)});}else media.push(m);}
+   publicationClaim={...claim,payload:{...claim.payload,instagram_media:media}};
+  }else if(claim.payload.video_file_id){publicationCover=textOnly?claim.payload.original_image_url:await watermarkAsset(body.id,claim.payload.graphic_url);}
+  else watermarkedPublicationPhoto=await watermarkAsset(body.id,textOnly?claim.payload.original_image_url:claim.payload.graphic_url);
+ }catch{await finish('blocked','template_image_not_ready');return publishJson({error:'template_image_not_ready',retryable:false},409);}
  const {data:started,error:startError}=await db.rpc('start_publication_send',{p_attempt:attempt});
  if(startError||started!==true)return publishJson({error:'publication_start_uncertain',trace_id:trace,retryable:false},409);
+ if(claim.payload.instagram_mode==='original'&&claim.payload.instagram_media){
+  try{const sent=await publishInstagramAlbum(db,publicationClaim,token);const saved=await finish(sent.state,sent.error||null,sent.message_id||null,sent.retryable===true,sent.retry_seconds||60);if(saved.error||saved.data!==true)return publishJson({ok:false,state:'unknown',error:'receipt_commit_uncertain',retryable:false},202);if(sent.state==='sent'){try{await publishInstagramSiteThumbnail(db,body.id,claim.payload);}catch{await db.from('news_items').update({image_url:null}).eq('id',body.id).eq('published',true);await recordDiagnostic(db,{trace_id:trace,item_id:body.id,component:'publication',operation:'site_thumbnail',error_code:'instagram_thumbnail_unavailable'});}}return publishJson({ok:sent.state==='sent',state:sent.state,error:sent.error,message_id:sent.message_id,trace_id:trace,retryable:sent.retryable===true},sent.state==='sent'?200:sent.state==='unknown'?202:sent.retryable?429:422);}catch{await finish('unknown','instagram_send_uncertain');return publishJson({error:'instagram_send_uncertain',state:'unknown',retryable:false},202);}
+ }
  const caption=editorialCaption(validationPayload,claim.destination);
  try{
   const video=claim.payload.video_file_id;const method=video?'sendVideo':'sendPhoto';
-  const telegramBody=video?{chat_id:claim.destination,video,cover:textOnly?claim.payload.original_image_url:claim.payload.graphic_url,caption,parse_mode:'HTML',supports_streaming:true}:{chat_id:claim.destination,photo:textOnly?claim.payload.original_image_url:claim.payload.graphic_url,caption,parse_mode:'HTML'};
+  const telegramBody=video?{chat_id:claim.destination,video,cover:publicationCover,caption,parse_mode:'HTML',supports_streaming:true}:{chat_id:claim.destination,photo:watermarkedPublicationPhoto,caption,parse_mode:'HTML'};
   const response=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(telegramBody),signal:AbortSignal.timeout(45000)});
   const result=await response.json().catch(()=>null);
   if(response.ok&&result?.ok===true&&Number.isSafeInteger(result.result?.message_id)){
    const messageId=result.result.message_id;const completed=await finish('sent',null,messageId);
    if(completed.error||completed.data!==true){await recordDiagnostic(db,{trace_id:trace,item_id:body.id,component:'publication',operation:'persist_receipt',error_code:'receipt_commit_uncertain'});return publishJson({ok:false,state:'unknown',error:'receipt_commit_uncertain',message_id:messageId,trace_id:trace,retryable:false},202);}
+   if(claim.payload.source_type==='instagram'){try{await publishInstagramSiteThumbnail(db,body.id,claim.payload);}catch{await db.from('news_items').update({image_url:null}).eq('id',body.id).eq('published',true);}}
    await db.from('bot_activity').insert({event_type:'published',item_id:body.id,actor:auth.actor,details:{message_id:messageId,revision:claim.revision,trace_id:trace}});
    await recordDiagnostic(db,{trace_id:trace,item_id:body.id,component:'publication',operation:'send',severity:'info',outcome:'success',metadata:{revision:claim.revision}});
    return publishJson({ok:true,message_id:messageId,trace_id:trace,revision:claim.revision});

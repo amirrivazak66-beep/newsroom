@@ -1,0 +1,33 @@
+import {PGlite} from '@electric-sql/pglite';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+const db=new PGlite();await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create table news_items(id uuid primary key,telegram_chat_id bigint);create table telegram_assistants(telegram_user_id bigint primary key,active boolean);create table bot_activity(id uuid default gen_random_uuid(),item_id uuid,event_type text,actor text,details jsonb);
+create table ai_usage_events(id uuid default gen_random_uuid(),item_id uuid,provider text,model text,task text,status text,cost_known boolean,estimated_cost_usd numeric,created_at timestamptz default now(),raw_usage jsonb default '{}');grant all on news_items,telegram_assistants,bot_activity,ai_usage_events to service_role;`);
+for(const file of ['hardening/ai-budget.sql','ai-cost-report.sql','ai-cost-ledger.sql','ai-budget-policy.sql'])await db.exec(readFileSync(new URL('../supabase/'+file,import.meta.url),'utf8'));
+await db.exec('create table radin_preview_jobs(item_id uuid primary key,requested_at timestamptz);grant all on radin_preview_jobs to service_role');
+await db.exec(readFileSync(new URL('../supabase/ai-budget-manual-retry.sql',import.meta.url),'utf8'));
+await db.exec('grant select,insert,update on ai_daily_budgets to service_role');
+const id='c8a5effe-74a7-4354-8084-1f323bd9cfaf';await db.query('insert into news_items values($1,12345)',[id]);await db.exec('insert into telegram_assistants values(12345,true);set role service_role');
+const reserve=async(kind='image',provider='openai')=>(await db.query('select reserve_ai_budget($1,$2,$3) r',[id,kind,provider])).rows[0].r;
+const set=async(key,value,actor=null)=>db.query('select update_ai_budget_policy($1,$2,$3,$4)',[key,value,'test-owner',actor]);
+let r=await reserve();assert.equal(r.allowed,true);assert.equal(r.estimate_usd,.1);
+await db.query("insert into ai_usage_events(item_id,provider,model,task,status,cost_known,estimated_cost_usd,raw_usage) values($1,'openai','image','poster_artwork','succeeded',true,.02,$2)",[id,{_radin_budget_id:r.id,total_tokens:100}]);
+let status=(await db.query('select ai_budget_status() r')).rows[0].r;assert.equal(status.daily_spent,.02,'reservation/result counted once');
+await db.exec('begin');for(let i=0;i<3;i++)await reserve();await db.query('select queue_ai_budget_alerts()');assert.equal((await db.query('select count(*) n from ai_budget_alerts')).rows[0].n,0,'unspent reservations must not produce usage warnings');await db.exec('rollback');
+await set('daily',.11);assert.equal((await reserve()).reason,'ai_budget_daily_limit');await set('daily',1);await set('monthly',.11);assert.equal((await reserve()).reason,'ai_budget_monthly_limit');await set('monthly',30);
+await set('assistant',.11,12345);assert.equal((await reserve()).reason,'ai_budget_assistant_limit');await set('assistant',1,12345);
+await set('minimum',5.95);assert.equal((await reserve()).reason,'ai_budget_minimum_balance');await set('minimum',1);
+for(let i=0;i<2;i++){r=await reserve();assert.equal(r.allowed,true);await db.query("select finish_ai_budget($1,'failed')",[r.id]);}assert.equal((await reserve()).reason,'ai_budget_retry_limit');
+await db.exec('begin');
+// A new deliberate request starts a new retry window; old usage and monetary holds stay intact.
+const before=(await db.query('select ai_budget_status() r')).rows[0].r;
+await db.query('insert into radin_preview_jobs values($1,clock_timestamp())',[id]);
+r=await reserve();assert.equal(r.allowed,true,'explicit fresh enqueue may retry an exhausted story');
+await db.query("update ai_budget_reservations set created_at=clock_timestamp() where id=$1",[r.id]);await db.query("select finish_ai_budget($1,'failed')",[r.id]);r=await reserve();assert.equal(r.allowed,true);await db.query("update ai_budget_reservations set created_at=clock_timestamp() where id=$1",[r.id]);await db.query("select finish_ai_budget($1,'failed')",[r.id]);assert.equal((await reserve()).reason,'ai_budget_retry_limit','scheduler cannot bypass current-window retries');
+const gemini=await reserve('image','gemini');assert.equal(gemini.allowed,true,'one provider cannot consume another provider retry allowance');
+await set('daily',.01);assert.equal((await reserve('text','gemini')).reason,'ai_budget_daily_limit','new retry window cannot bypass monetary controls');
+await db.exec('rollback');
+await set('retries',2);r=await reserve();assert.equal(r.allowed,true);await db.query("insert into ai_usage_events(item_id,provider,model,task,status,cost_known,estimated_cost_usd,raw_usage) values($1,'openai','image','poster_artwork','succeeded',true,.25,$2)",[id,{_radin_budget_id:r.id,total_tokens:100}]);
+assert.equal((await db.query("select count(*) n from ai_budget_alerts where scope='daily'")).rows[0].n,1);await db.query('select queue_ai_budget_alerts()');assert.equal((await db.query("select count(*) n from ai_budget_alerts where scope='daily'")).rows[0].n,1);
+await set('daily',.42);const batch=await Promise.all([reserve(),reserve()]);assert.equal(batch.filter(x=>x.allowed).length,1,'concurrent reservations cannot overspend');
+for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(reserve());await assert.rejects(set('daily',100));}
+await db.close();console.log('PASS: daily/monthly/assistant/minimum limits, one retry, serialized holds, usage reconciliation, warning dedupe and private roles');

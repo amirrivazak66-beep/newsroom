@@ -1,0 +1,15 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';import {stripTypeScriptTypes} from 'node:module';
+import {editorialCaption,editorialPublishError} from '../supabase/functions/_shared/editorial.ts';
+const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/radin-publish-news/index.ts',import.meta.url),'utf8').replace(/^import .*;\n/gm,''));
+async function run(action='publish',failure=false,video=false){
+ let handler;const steps=[],sent=[];const id='10000000-0000-4000-8000-000000000001';
+ const payload={title:'تیتر',body:'متن کامل خبر آزمایشی',source_type:'telegram',graphic_url:'https://test/poster.png',original_image_url:'https://test/original.jpg'};
+ if(video)payload.video_file_id='unchanged_watermarked_video';
+ const db={rpc:async(n,a)=>{steps.push(n);return n==='claim_editorial_publication_v2'?{data:{attempt_id:id,trace_id:id,revision:1,payload,destination:'@Test'}}:{data:true}},from:()=>({insert:async()=>({})})};
+ vm.runInNewContext(source,{createClient:()=>db,authorizeWorkflow:async()=>({ok:true,mode:'telegram',actor:'test'}),editorialCaption,editorialPublishError,blockedNewsSource:()=>false,watermarkAsset:async(id,url)=>{steps.push('watermark:'+url);if(failure)throw Error('failed');return 'https://test/watermarked.png'},recordDiagnostic:async()=>{},fetch:async(url,o)=>{sent.push(JSON.parse(o.body));return new Response(JSON.stringify({ok:true,result:{message_id:123}}))},Deno:{serve:fn=>handler=fn,env:{get:k=>({SUPABASE_URL:'https://test',SUPABASE_SERVICE_ROLE_KEY:'server',BOT_TOKEN:'test'})[k]}},Request,Response,AbortSignal,console});
+ const r=await handler(new Request('https://test',{method:'POST',body:JSON.stringify({id,action,immediate:true,expected_revision:1})}));return {status:r.status,result:await r.json(),steps,sent,payload};
+}
+test('poster and original-photo publication both use derived watermark before sending',async()=>{for(const action of ['publish','publish_text']){const r=await run(action);assert.equal(r.result.ok,true);assert.equal(r.sent[0].photo,'https://test/watermarked.png');const source=action==='publish'?'poster.png':'original.jpg';assert.ok(r.steps.includes('watermark:https://test/'+source));assert.ok(r.steps.indexOf('watermark:https://test/'+source)<r.steps.indexOf('start_publication_send'));assert.match(r.sent[0].caption,/متن کامل خبر/);}});
+test('failed watermark blocks before Telegram send and before start receipt',async()=>{const r=await run('publish',true);assert.equal(r.status,409);assert.equal(r.result.error,'template_image_not_ready');assert.equal(r.sent.length,0);assert.ok(!r.steps.includes('start_publication_send'));});
+
+test('video publication uses the clean generated cover without altering video or caption',async()=>{const r=await run('publish',false,true);assert.equal(r.result.ok,true);assert.equal(r.sent[0].video,'unchanged_watermarked_video');assert.equal(r.sent[0].cover,'https://test/watermarked.png');assert.match(r.sent[0].caption,/متن کامل خبر/);});

@@ -1,0 +1,60 @@
+{
+  "status": "completed",
+  "messages": [
+    {
+      "text": "زمینه: واشنگتن‌پست در ۲۸ نوامبر ۲۰۲۶ ادعای استفاده ایران از استارلینک در حملات به نیروهای آمریکایی را به نقل از دو فرد آگاه از گفت‌وگوهای داخلی اسپیس‌ایکس منتشر کرد. ([apple.news](https://apple.news/A0rueNr0zTUupbElvBzuSZg?utm_source=openai))\nزمینه: رویترز در اکتبر ۲۰۲۶ به نقل از دو منبع گزارش داد که دولت آمریکا با اسپیس‌ایکس درباره فرستادن پایانه‌های استارلینک به ایران و فعال‌سازی آن‌ها گفت‌وگو کرده بود. ([investing.com](https://www.investing.com/news/world-news/exclusiveus-has-for-years-asked-mu[redacted]?utm_source=openai))",
+      "annotations": [
+        {
+          "url": "https://apple.news/A0rueNr0zTUupbElvBzuSZg?utm_source=openai",
+          "type": "url_citation",
+          "title": "Iran used Elon Musk’s Starlink internet satellite system to attack U.S. - The Washington Post",
+          "end_index": 242,
+          "start_index": 166
+        },
+        {
+          "url": "https://www.investing.com/news/world-news/exclusiveus-has-for-years-asked-musk-to-alter-starlink-service-in-ukraine-middle-east-sources-say-4970529?utm_source=openai",
+          "type": "url_citation",
+          "title": "Exclusive-US has for years asked Musk to alter Starlink service in Ukraine, Middle East, sources say By Reuters",
+          "end_index": 593,
+          "start_index": 409
+        }
+      ]
+    }
+  ],
+  "web_calls": [
+    {
+      "action": "search",
+      "status": "completed",
+      "sources": [
+        {
+          "url": "https://apnews.com/article/ea8437e0d7d1017838713ef11c984f82",
+          "title": ""
+        },
+        {
+          "url": "https://apnews.com/article/088cd858cd7def5c2c2296882e6e5be4",
+          "title": ""
+        },
+        {
+          "url": "https://www.theatlantic.com/ideas/2026/11/houthis-future-warfare-technology/689559/?utm_source=openai",
+          "title": ""
+        },
+        {
+          "url": "https://www.thedailybeast.com/confused-trump-tells-fox-host-shannon-bream-the-sec-is-watching-her-use-of-super-intelligence",
+          "title": ""
+        },
+        {
+          "url": "https://apnews.com/article/89678e61440def22506dff48bcdee301",
+          "title": ""
+        },
+        {
+          "url": "https://apnews.com/article/5f2b57cdfd67d92b8eb6b810ca2607a0",
+          "title": ""
+        }
+      ]
+    }
+  ],
+  "output_types": [
+    "web_search_call",
+    "message"
+  ]
+}

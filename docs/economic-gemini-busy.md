@@ -1,0 +1,9 @@
+# Assistant economic-poster failure — 2026-12-02
+
+Production evidence: an assistant request, economic mode with a source image. Gemini headline requests at 12:02:19 and 12:02:24 UTC returned HTTP 503 with “currently experiencing high demand”. The first worker invocation consumed its two internal Gemini attempts; the second durable-queue attempt then hit the reservation retry limit and hid the original provider failure. This was not an assistant permission or monetary budget denial. No OpenAI image fallback ran for the economic job.
+
+Fix: scheduled economic jobs make one Gemini attempt per durable queue attempt. Queue retry count and the reservation limit are unchanged; two permitted attempts now mean two provider requests, rather than nested retries followed by a misleading denial. Non-queued/creative attempts retain their two-request behavior. No needless sleep follows the final in-worker attempt. HTTP 5xx overload gets `economic_gemini_busy`, timeout gets `economic_gemini_timeout`, with specific Persian guidance. Existing error handling remains for other failures.
+
+15 relevant tests passed: actual headline loop exercised with mocked 503/success and a two-reservation guard; no paid fallback; correct error messages; existing budget and economic-rendering regressions. Live logs were read, but no real provider request, automatic retry, budget change, failed-job reset or publication was performed. Provider overload remains an external condition; no claim that Gemini recovered.
+
+Fresh production baselines and reversible diffs proved unrelated code byte-identical. Automatic review initially rejected full-file deployment; the same tools accepted after displaying the scoped diffs and matching reversed-patch hashes for each function individually. Worker v104 and preview queue v16 were read back with exact matches. No Git commit.

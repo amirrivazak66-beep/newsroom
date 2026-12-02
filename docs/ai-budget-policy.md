@@ -1,0 +1,13 @@
+# Owner-managed AI budget policy
+
+Active defaults: global $1/day, $30/month; each active assistant $1/day inside the global caps; one retry after the first attempt; preserve a minimum estimated $1 balance; warn once at 25% of recorded expenditure per scope/period. Budget day/month boundaries use Asia/Tehran; the OpenAI reconciliation cost view retains UTC filters.
+
+Owner UI: Telegram Settings → Budget and assistant quotas, or `/budget`. Protected private-owner commands support `/budget set daily 2`, `/budget set monthly 30`, `/budget set assistant 1`, `/budget set retries 1`, `/budget set minimum 1`, `/budget set warning 25`, `/budget assistant USER_ID 2`. Only already-active assistants can receive an override. Changes are audit-logged; assistants cannot read/change the policy.
+
+The shared provider wrapper atomically reserves before network calls, tags provider usage with its reservation ID, and the database settles against the usage record in the same transaction. Reservations and results are counted once. Assistant identity is derived from the stored story and active-assistant table, never client input. Locks serialize overlapping reservations. Initial conservative reservations are $0.10/image, $0.02/text, $0.30/research, and $0/Gemini. These are internal estimates, not official provider charges or guaranteed provider-side billing caps. Unknown transport outcomes keep their reservation; explicit rejections release it. Existing unlinked cost rows are included once as legacy expenditure.
+
+Budget stops are terminal for the current automatic preview attempt. They do not consume additional provider calls and do not silently keep retrying old stories. A manual retry after changing limits is an explicit new instruction. Existing cancelled-news markers remain intact. Reservation retry counters enforce one retry for failed provider work; queued rendering also gets at most two attempts by default. Records with valid paid token usage still count when their semantic output is rejected.
+
+Usage warnings exclude pending/unknown reservations and are deduplicated by scope, period, assistant, threshold. The existing per-minute preview processor sends them privately to primary owners, under the existing internal authentication; no new public bot endpoint or cron credential is introduced. No paid calls or public Telegram posts were used in verification.
+
+Validation: 125 Node tests plus isolated PostgreSQL tests for daily/monthly/assistant/minimum limits, concurrency, reservation/usage reconciliation, retry counts, warning dedupe, and public-role denial. Production reservation smoke test was rolled back. Five deployed bundles were read back and matched byte-for-byte. Existing publication, login and source-policy code was retained.
