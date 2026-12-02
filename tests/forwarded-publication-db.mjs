@@ -2,7 +2,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const db=new PGlite();
-const fixture=readFileSync(new URL('./hardening-db.mjs',import.meta.url),'utf8').match(/await db.exec\(`([\s\S]*?)`\);/)[1].replace("source_url text unique,source_type text default 'rss',",'source_url text unique,');
+const fixture=readFileSync(new URL('./hardening-db.mjs',import.meta.url),'utf8').match(/await db.exec\(`([\s\S]*?)`\);/)[1];
 await db.exec(fixture);
 await db.exec(`create function public.editorial_policy_allows(p_item_id uuid) returns boolean language sql as $$select exists(select 1 from public.news_items n cross join public.bot_settings s where n.id=p_item_id and not n.published and n.publication_state='idle' and (n.approved_revision=n.editorial_revision or (not s.review_required and n.sensitivity='normal' and n.graphic_quality_status is distinct from 'review')))$$;`);
 await db.exec(readFileSync(new URL('../supabase/hardening/forwarded-publication-repair.sql',import.meta.url),'utf8'));
