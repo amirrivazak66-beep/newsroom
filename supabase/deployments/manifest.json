@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 113,
+      "version": 114,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "82d5aa02b3d65e7084a639d2a44cb3a31548d4eb1d2ac705dee2f87a4949effb",
+      "ezbr_sha256": "ff3224232e2cd4c5f462837f583da71dd23e494d750c3d5d1c3ca77b0e895907",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "67d05be0fda1eb74910cd47ea608e258975e3b21fc4e5530fa36271ba535689c"
+          "sha256": "bd553173d0dc7c8109f8ff76e7c0c37e861a35e1d8a8f448fd50272bfb94ad00"
         },
         {
           "name": "deno.json",
