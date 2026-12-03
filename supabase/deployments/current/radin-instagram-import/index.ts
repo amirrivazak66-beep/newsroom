@@ -1,3 +1,4 @@
+function videoPersianMarkup(itemId){return {text:'🎬 زیرنویس و ترجمه فارسی',callback_data:'ig:fa:start:'+itemId};}
 async function cloudSignature(params,secret){
  const input=Object.keys(params).sort().map(k=>k+'='+params[k]).join('&')+secret;
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -192,7 +193,7 @@ async function instagramSignedImage(db,item){
 async function offerInstagramMode(db,telegram,itemId,chatId){
  const {data:item,error}=await db.from('news_items').select('id,title,telegram_chat_id,published,review_status,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected'){await telegram('sendMessage',{chat_id:chatId,text:'این خبر دیگر قابل آماده‌سازی نیست، قبلاً منتشر شده یا خواندن آن انجام نشد.'});return false;}
- await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:igMode(itemId)});
+ await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard,...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
 }
 async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  const download=async(url,limit)=>{const checked=instagramCdnUrl(url);const response=await publicSourceFetch(checked,{redirect:'error',signal:AbortSignal.timeout(20000)});

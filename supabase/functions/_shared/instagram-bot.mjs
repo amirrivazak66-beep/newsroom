@@ -1,3 +1,4 @@
+import {handleVideoPersian} from './video-persian-bot.mjs';
 import {instagramUrl,cleanInstagramCaption} from './instagram-media.mjs';
 import {processInstagramImport,offerInstagramMode,instagramSignedImage} from './instagram-import.mjs';
 export async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ownerIds,botToken,providerKey,waitUntil,offerPosterChoice,deliverPreview}){
@@ -8,7 +9,8 @@ export async function handleInstagramBot({db,telegram,answerCallback,update,staf
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
- const wake=id=>waitUntil(processInstagramImport({db,jobId:id,telegram,botToken,providerKey}));
+ if(await handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}))return true;
+ const wake=id=>waitUntil(fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-import',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify({job_id:id}),redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.body?.cancel()).catch(()=>console.error('instagram_wake_failed')));
  if(command==='/cover'){
   const {data:items,error}=await db.from('news_items').select('id,video_file_id,instagram_mode,instagram_media,instagram_selected_index').eq('telegram_chat_id',actor).eq('published',false).neq('review_status','rejected').order('created_at',{ascending:false}).limit(20);
   const item=items?.find(i=>i.video_file_id||(i.instagram_mode==='original'&&Array.isArray(i.instagram_media)&&i.instagram_media.some(m=>m.type==='video')));

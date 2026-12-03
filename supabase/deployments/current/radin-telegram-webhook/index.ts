@@ -1,3 +1,38 @@
+function videoPersianMarkup(itemId){return {text:'🎬 زیرنویس و ترجمه فارسی',callback_data:'ig:fa:start:'+itemId};}
+function videoPersianState(state){return ({confirm:'منتظر تأیید هزینه',queued:'در صف',transcribing:'در حال استخراج گفتار',transcribed:'گفتار آماده؛ منتظر ترجمه',translating:'در حال ترجمه',translated:'ترجمه آماده؛ منتظر ساخت ویدیو',rendering:'در حال ساخت ویدیوی زیرنویس‌دار',rendered:'خروجی آماده؛ منتظر پیش‌نمایش',delivering:'در حال ارسال پیش‌نمایش',review:'آمادهٔ بازبینی و تأیید',applied:'ترجمه تأیید شده؛ انتخاب کاور',unknown:'نتیجهٔ مرحله نامشخص است؛ برای جلوگیری از هزینه یا ارسال تکراری خودکار تکرار نمی‌شود',failed:'این مرحله ناموفق بود؛ خودکار تکرار نمی‌شود',cancelled:'خبر تغییر کرده یا دسترسی لغو شده؛ پردازش متوقف شد'})[state]||'وضعیت نامشخص';}
+async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}){
+ const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
+ const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
+ if(!match){await answerCallback(String(cb.id),'گزینه معتبر نیست.');return true;}
+ const [_,action,id,indexText]=match,send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra}),owner=ownerIds.includes(actor);
+ await answerCallback(String(cb.id));
+ if(action==='start'||action==='pick'){
+  const r=await db.from('news_items').select('id,instagram_media,published,review_status').eq('id',id).eq('telegram_chat_id',actor).maybeSingle(),item=r.data;
+  if(r.error||!item||item.published||item.review_status==='rejected'){await send('ویدیوی قابل پردازش متعلق به شما پیدا نشد.');return true;}
+  const videos=(item.instagram_media||[]).filter(m=>m.type==='video');if(!videos.length){await send('این خبر ویدیو ندارد.');return true;}
+  if(action==='start'&&videos.length>1){await send('کدام ویدیوی این پست زیرنویس و ترجمه شود؟',{reply_markup:{inline_keyboard:videos.map(m=>[{text:'ویدیوی اسلاید '+(m.index+1),callback_data:'ig:fa:pick:'+id+':'+m.index}])}});return true;}
+  const index=action==='pick'?Number(indexText):videos[0].index;if(!videos.some(m=>m.index===index)){await send('اسلاید معتبر نیست.');return true;}
+  const result=await db.rpc('enqueue_video_persian',{p_actor:Number(actor),p_item:id,p_index:index,p_owner:owner}),job=result.data;
+  if(result.error||job?.error||!job?.id){await send('ثبت ترجمه انجام نشد؛ خبر در حال انتشار، تغییرکرده یا خارج از دسترسی است.');return true;}
+  if(job.state!=='confirm'){await send('وضعیت همان درخواست: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+job.id}]]}});return true;}
+  await send('🎬 ترجمه و زیرنویس فارسی\nبرای یک ویدیوی انگلیسی، حداکثر ۹۰ ثانیه؛ صدای اصلی حفظ می‌شود.\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف مصرف OpenAI این مرحله: $0.02؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ Gemini و پردازش Cloudinary نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.02',callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
+ }
+ const lookup=await db.from('video_persian_jobs').select('id,state,translation,error_code,item_id').eq('id',id).eq('actor_id',actor).maybeSingle(),job=lookup.data;
+ if(lookup.error||!job){await send('درخواست متعلق به این حساب پیدا نشد.');return true;}
+ if(action==='confirm'){
+  const r=await db.rpc('confirm_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});await send(r.error?'ثبت تأیید انجام نشد.':r.data===true?'ترجمه در صف قرار گرفت؛ پیش‌نمایش پس از آماده‌شدن ارسال می‌شود.':'همان درخواست قبلاً ثبت شده: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]]}});return true;
+ }
+ if(action==='caption'){
+  if(!job.translation?.caption_fa){await send('ترجمهٔ کپشن هنوز آماده نیست.');return true;}await send('📝 کپشن فارسی\n\n'+job.translation.caption_fa);return true;
+ }
+ if(action==='apply'){
+  const r=await db.rpc('apply_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||r.data?.ok!==true){await send('اعمال ترجمه انجام نشد؛ خبر تغییر کرده، در حال انتشار است یا نتیجه قبلاً اعمال شده است.');return true;}
+  await send('ویدیو و کپشن فارسی ثبت شد. تیتر کاور از گفتار همین ویدیو گرفته شده است؛ روش ساخت کاور را انتخاب کنید.');await offerPosterChoice(r.data.item_id,chat.id,r.data.token);return true;
+ }
+ const keyboard=job.state==='review'?[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+id}]]:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]];
+ await send('🎬 وضعیت ترجمه: '+videoPersianState(job.state)+(job.error_code?'\nکد پیگیری: '+job.error_code:'')+'\nخبر منتشر نشده است.',{reply_markup:{inline_keyboard:keyboard}});return true;
+}
+
 const assistantFa=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n);
 const assistantUsd=n=>'$'+Number(n).toFixed(3);
 function validateAssistantAiStatus(status,actor){
@@ -158,7 +193,7 @@ async function instagramSignedImage(db,item){
 async function offerInstagramMode(db,telegram,itemId,chatId){
  const {data:item,error}=await db.from('news_items').select('id,title,telegram_chat_id,published,review_status,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected'){await telegram('sendMessage',{chat_id:chatId,text:'این خبر دیگر قابل آماده‌سازی نیست، قبلاً منتشر شده یا خواندن آن انجام نشد.'});return false;}
- await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:igMode(itemId)});
+ await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard,...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
 }
 async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  const download=async(url,limit)=>{const checked=instagramCdnUrl(url);const response=await publicSourceFetch(checked,{redirect:'error',signal:AbortSignal.timeout(20000)});
@@ -222,7 +257,8 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
- const wake=id=>waitUntil(processInstagramImport({db,jobId:id,telegram,botToken,providerKey}));
+ if(await handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}))return true;
+ const wake=id=>waitUntil(fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-import',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify({job_id:id}),redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.body?.cancel()).catch(()=>console.error('instagram_wake_failed')));
  if(command==='/cover'){
   const {data:items,error}=await db.from('news_items').select('id,video_file_id,instagram_mode,instagram_media,instagram_selected_index').eq('telegram_chat_id',actor).eq('published',false).neq('review_status','rejected').order('created_at',{ascending:false}).limit(20);
   const item=items?.find(i=>i.video_file_id||(i.instagram_mode==='original'&&Array.isArray(i.instagram_media)&&i.instagram_media.some(m=>m.type==='video')));

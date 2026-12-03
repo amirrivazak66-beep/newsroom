@@ -123,27 +123,6 @@
       ]
     },
     {
-      "slug": "radin-telegram-webhook",
-      "name": "radin-telegram-webhook",
-      "status": "ACTIVE",
-      "version": 109,
-      "verify_jwt": false,
-      "import_map": true,
-      "ezbr_sha256": "572003cca2746e16013e5645abeb0a287d3fa8f281eb69c061c663492189b767",
-      "files": [
-        {
-          "name": "index.ts",
-          "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "d295e7090fef3232fb08175d4414884b5489fc6f9e33cfae1ca50d1f872eef53"
-        },
-        {
-          "name": "deno.json",
-          "path": "current/radin-telegram-webhook/deno.json",
-          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-        }
-      ]
-    },
-    {
       "slug": "radin-scheduled-publisher",
       "name": "radin-scheduled-publisher",
       "status": "ACTIVE",
@@ -275,27 +254,6 @@
       ]
     },
     {
-      "slug": "radin-instagram-import",
-      "name": "radin-instagram-import",
-      "status": "ACTIVE",
-      "version": 14,
-      "verify_jwt": false,
-      "import_map": true,
-      "ezbr_sha256": "03ef71e2bb03481ac3499e4057c0985c7e28479a3fa84056226deb80848bec51",
-      "files": [
-        {
-          "name": "index.ts",
-          "path": "current/radin-instagram-import/index.ts",
-          "sha256": "a8c1183c3cecc2a3fd65ad2e18223cb2187d67d3df6d965f26b80ff6511f9791"
-        },
-        {
-          "name": "deno.json",
-          "path": "current/radin-instagram-import/deno.json",
-          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-        }
-      ]
-    },
-    {
       "slug": "radin-subtitle-pilot",
       "name": "radin-subtitle-pilot",
       "status": "ACTIVE",
@@ -312,6 +270,69 @@
         {
           "name": "deno.json",
           "path": "current/radin-subtitle-pilot/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-video-persian",
+      "name": "radin-video-persian",
+      "status": "ACTIVE",
+      "version": 6,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "25bdfdf4919d58fabde8df0734916e9b592697b808ff5ac25387f56af0bcfa2e",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-video-persian/index.ts",
+          "sha256": "f29f406995592574be46700a5f9c57fc5ea74d59788c577279a163af5255bf24"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-video-persian/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-telegram-webhook",
+      "name": "radin-telegram-webhook",
+      "status": "ACTIVE",
+      "version": 110,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "5b0bcfc572fd7289579bcd58d777f9e8aaedc8ea952eb5b83068cc7369867d67",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-telegram-webhook/index.ts",
+          "sha256": "d86f0fc56b940afb961db3165a0d92ddd0439a3c4284ce29e528f962506af2d0"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-telegram-webhook/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-instagram-import",
+      "name": "radin-instagram-import",
+      "status": "ACTIVE",
+      "version": 15,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "580d8a1dda59e4931db20d7c6d677ccc6ca83555028cbe1b277f65de83802cab",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-instagram-import/index.ts",
+          "sha256": "aa9a242b27e04e75dc82120effe67f44910ef6d828befb7c57975132807a292d"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-instagram-import/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       ]
