@@ -6,7 +6,7 @@ export function subtitleStyle(input={}){
 }
 export function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
- if(!Array.isArray(lines)||!Array.isArray(segments)||lines.length!==segments.length||!lines.length||lines.length>80)throw Error('subtitle_segments_invalid');
- let end=0;segments.forEach((s,i)=>{if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||s.end>Math.min(91,Number(job.duration)||91)||typeof lines[i]!=='string'||!lines[i].trim()||lines[i].length>240||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(lines[i]))throw Error('subtitle_segments_invalid');end=s.end;});return {lines:lines.map(s=>s.trim().replace(/\s+/g,' ')),segments};
+ if(!Array.isArray(lines)||!Array.isArray(segments)||lines.length!==segments.length||!lines.length||lines.length>160)throw Error('subtitle_segments_invalid');
+ let end=0;segments.forEach((s,i)=>{if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||s.end>Math.min(181,Number(job.duration)||181)||typeof lines[i]!=='string'||!lines[i].trim()||lines[i].length>240||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(lines[i]))throw Error('subtitle_segments_invalid');end=s.end;});return {lines:lines.map(s=>s.trim().replace(/\s+/g,' ')),segments};
 }
 export function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
