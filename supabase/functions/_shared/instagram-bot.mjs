@@ -1,3 +1,4 @@
+import {handleSubtitleSettings} from './subtitle-settings-bot.mjs';
 import {handleVideoPersian} from './video-persian-bot.mjs';
 import {instagramUrl,cleanInstagramCaption} from './instagram-media.mjs';
 import {processInstagramImport,offerInstagramMode,instagramSignedImage} from './instagram-import.mjs';
@@ -9,6 +10,7 @@ export async function handleInstagramBot({db,telegram,answerCallback,update,staf
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
+ if(await handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}))return true;
  if(await handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}))return true;
  const wake=id=>waitUntil(fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-import',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify({job_id:id}),redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.body?.cancel()).catch(()=>console.error('instagram_wake_failed')));
  if(command==='/cover'){

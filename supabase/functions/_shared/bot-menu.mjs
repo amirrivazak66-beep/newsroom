@@ -15,6 +15,7 @@ export function buildNewsroomMenu(isAdmin,trialActive=false,{customEmojiEnabled=
    [button('queue','🗓️ صف انتشار','success')],
    [button('history','📚 تاریخچه خبرها'),button('ai','💳 هزینه کارهای AI','primary')],
    [button('settings','⚙️ تنظیمات ربات'),button('account','👤 حساب کاربری')],
+   [button('subtitles','🎨 تنظیمات زیرنویس')],
   );
  }else keyboard.push([button('account','👤 حساب کاربری')]);
  keyboard.push([button('help','ℹ️ راهنما و قوانین'),button('support','💬 پشتیبانی','primary')]);

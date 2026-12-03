@@ -18,3 +18,5 @@ Stages:
 Migration order for a fresh compatible baseline: `video-persian.sql`, `video-persian-labels-retry.sql`, `video-persian-idempotency.sql`, then `video-persian-scheduler.sql`. Applied historical migration statements and exact deployed function snapshots are archived under `supabase/deployments/`.
 
 Verification includes actor privacy, consent before claim, exclusive claims, revision and publication checks, idempotency, multi-slide preservation, no automatic publication, strict translation shapes, timestamp/markup rejection, bounded fallback cost, known busy versus uncertain network handling, and anonymous/authenticated denial. Live sample reused its single prior transcription; translation, private video preview, user approval and creative-cover preparation all completed. The sample remained unpublished. No other old requests were replayed.
+
+تنظیمات ظاهر، اصلاح متن/زمان و پیش‌نمایش مجدد: [راهنما](subtitle-settings.md).

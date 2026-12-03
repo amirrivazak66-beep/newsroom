@@ -1,3 +1,15 @@
+const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:65,size:32,font:'bold',position:'bottom'});
+function subtitleStyle(input={}){
+ const s={...SUBTITLE_STYLE_DEFAULT,...input};
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');return s;
+}
+function subtitleEditedContent(job){
+ const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
+ if(!Array.isArray(lines)||!Array.isArray(segments)||lines.length!==segments.length||!lines.length||lines.length>80)throw Error('subtitle_segments_invalid');
+ let end=0;segments.forEach((s,i)=>{if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||s.end>Math.min(91,Number(job.duration)||91)||typeof lines[i]!=='string'||!lines[i].trim()||lines[i].length>240||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(lines[i]))throw Error('subtitle_segments_invalid');end=s.end;});return {lines:lines.map(s=>s.trim().replace(/\s+/g,' ')),segments};
+}
+function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
+
 const SUBTITLE_LAYOUT_VERSION='fa-layout-v2';
 const SUBTITLE_WATERMARK_VERSION='radin-subtitle-layout-v2';
 const VIDEO_LAYOUT=Object.freeze({logo:Object.freeze({width:.10,top:.05,right:.05}),subtitles:Object.freeze({width:.90,bottom:.20,maxLines:2})});
@@ -8,10 +20,10 @@ function subtitleOutputPath(jobId){if(!/^[a-f0-9-]{36}$/i.test(jobId))throw Erro
 
 async function cleanSubtitleVideo(db,item,source){
  const m=item.instagram_media?.find(m=>m.type==='video'&&m.file_id===source&&/^[a-f0-9-]{36}$/i.test(String(m.subtitle_job_id||'')));if(!m)return null;
- const r=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,output_path').eq('id',m.subtitle_job_id).eq('item_id',item.id).eq('actor_id',item.telegram_chat_id).maybeSingle();
+ const r=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,output_path,style_revision').eq('id',m.subtitle_job_id).eq('item_id',item.id).eq('actor_id',item.telegram_chat_id).maybeSingle();
  const job=r.data;if(r.error||!job||!['review','applied'].includes(job.state))throw Error('watermark_subtitle_source_unavailable');
- const current=subtitleOutputPath(job.id),legacy='subtitles/'+job.id+'/persian.mp4';if(![current,legacy].includes(job.output_path))throw Error('watermark_subtitle_source_invalid');
- const bucket=db.storage.from('instagram-imports');let path=current,file=await bucket.download(current);if(!file.data&&job.output_path!==current){path=legacy;file=await bucket.download(legacy);}
+ const current=subtitleStyledPath(job),legacy='subtitles/'+job.id+'/persian.mp4';if(![current,legacy].includes(job.output_path))throw Error('watermark_subtitle_source_invalid');
+ const bucket=db.storage.from('instagram-imports');let path=current,file=await bucket.download(current);if(!file.data&&job.output_path!==current&&!(job.style_revision>0)){path=legacy;file=await bucket.download(legacy);}
  if(file.error||!file.data||file.data.size>20*1024*1024)throw Error('watermark_subtitle_source_unavailable');
  return {jobId:job.id,identity:'subtitle:'+job.id+':'+path,response:new Response(file.data,{headers:{'content-type':'video/mp4'}})};
 }

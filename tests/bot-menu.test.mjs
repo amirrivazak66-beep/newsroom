@@ -18,3 +18,9 @@ test('Premium icons stay disabled by default and require an explicit opt-in and 
  assert.equal(buildNewsroomMenu(true,false,{icons,customEmojiEnabled:true}).keyboard[0][0].icon_custom_emoji_id,icons.submit);
  assert.equal(buildNewsroomMenu(true,false,{icons:{submit:'<bad>'},customEmojiEnabled:true}).keyboard[0][0].icon_custom_emoji_id,undefined);
 });
+import {readFileSync} from 'node:fs';import vm from 'node:vm';import {stripTypeScriptTypes} from 'node:module';
+test('deployed owner and assistant menus both expose subtitle settings; public users do not',()=>{
+ const source=readFileSync(new URL('../supabase/deployments/current/radin-telegram-webhook/index.ts',import.meta.url),'utf8'),start=source.indexOf('  const mainMenuReplyMarkup ='),end=source.indexOf('  const answerCallback =',start);
+ assert.ok(start>0&&end>start);const code=stripTypeScriptTypes(source.slice(start,end)+'\nresult=mainMenuReplyMarkup(isStaff);');
+ for(const role of ['owner','assistant','public']){const c={buildNewsroomMenu,requestIsOwner:role==='owner',requestCanManageEconomicTemplate:false,isStaff:role!=='public',result:null};vm.runInNewContext(code,c);assert.equal(c.result.keyboard.flat().some(b=>b.text==='🎨 تنظیمات زیرنویس'),role!=='public');}
+});
