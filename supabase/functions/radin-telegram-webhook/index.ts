@@ -1254,11 +1254,12 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   }
   if (messageText === "💬 پشتیبانی") {
     const supportTargets = adminIds.filter((id) => id !== userId).slice(0, 5);
-    const supportKeyboard = supportTargets.map((id, index) => [{
+    const supportKeyboard: any[] = supportTargets.map((id, index) => [{
       text: "💬 تماس با مدیر " + (index + 1),
       url: "tg://user?id=" + id,
       style: "primary",
     }]);
+    if (isAdmin) supportKeyboard.unshift([{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
     await telegram("sendMessage", {
       chat_id: chatId,
       text: supportTargets.length

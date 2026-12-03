@@ -6,10 +6,15 @@ export async function handleInstagramBot({db,telegram,answerCallback,update,staf
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text??m?.caption??'').trim();
  const command=text.split(/\s+/)[0].split('@')[0],link=(m?.entities||m?.caption_entities||[]).find(e=>e.type==='text_link')?.url||text.match(/https?:\/\/[^\s<>]+/)?.[0]?.replace(/[)\],.!؟،]+$/g,'');
  let instagram=false;try{instagram=['instagram.com','www.instagram.com','m.instagram.com'].includes(new URL(link).hostname.toLowerCase());}catch{}
- const request=command==='/cover'||command==='/instagram'||text==='📥 دریافت از اینستاگرام'||data.startsWith('ig:')||instagram;
+ const request=command==='/support_errors'||data==='ig:errors'||command==='/cover'||command==='/instagram'||text==='📥 دریافت از اینستاگرام'||data.startsWith('ig:')||instagram;
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
+ if(command==='/support_errors'||data==='ig:errors'){
+  if(cb)await answerCallback(String(cb.id));
+  const r=await db.from('video_persian_jobs').select('id,state,error_code').eq('actor_id',actor).in('state',['failed','unknown','cancelled']).order('updated_at',{ascending:false}).limit(10);
+  await send(r.error?'دریافت خطاها انجام نشد؛ دوباره امتحان کنید.':'🛠 خطاهای زیرنویس همین حساب\n'+(r.data?.length?'برای دیدن علت و راه رفع، درخواست را انتخاب کنید.':'خطای متوقف‌شده‌ای برای حساب شما وجود ندارد.'),{reply_markup:{inline_keyboard:r.error?[[{text:'🔄 تلاش برای دریافت فهرست',callback_data:'ig:errors'}]]:(r.data||[]).map((j,i)=>[{text:(i+1)+' — '+String(j.error_code||j.state).slice(0,45),callback_data:'ig:fa:help:'+j.id}])}});return true;
+ }
  if(await handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}))return true;
  if(await handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}))return true;
  const wake=id=>waitUntil(fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-import',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify({job_id:id}),redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.body?.cancel()).catch(()=>console.error('instagram_wake_failed')));

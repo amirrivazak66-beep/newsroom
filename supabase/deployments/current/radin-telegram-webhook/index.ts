@@ -97,11 +97,22 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
  await show(scope==='g'?'پیش‌فرض مشترک برای درخواست‌های بعدی ذخیره شد.':'تنظیمات ذخیره شد؛ برای اعمال روی خروجی، پیش‌نمایش جدید بسازید.');return true;
 }
 
+function videoErrorHelp(job){
+ const code=String(job.error_code||''),state=job.state;
+ if(code==='worker_interrupted_no_automatic_retry')return 'پردازش بیش از پنج دقیقه بدون ثبت نتیجه مانده است. ممکن است سرویس نتیجه را ساخته باشد ولی رسید آن ذخیره نشده باشد؛ این کد به‌تنهایی نشانهٔ تمام‌شدن بودجه نیست.\nبرای جلوگیری از هزینه و ارسال تکراری، شروع دوباره قفل است. مدیر باید رسید مرحله و فایل ذخیره‌شده را بررسی کند؛ این دکمه فقط وضعیت را می‌خواند.';
+ if(/^video_duration_limit_/.test(code))return 'مدت ویدیو از سقف تأییدشده بیشتر است. برای درخواست قدیمی ۹۰ثانیه‌ای، دکمهٔ افزایش تا ۱۸۰ ثانیه را بزنید و هزینه را دوباره تأیید کنید. برای ویدیوی بیشتر از ۱۸۰ ثانیه، نسخهٔ کوتاه‌تر بفرستید.';
+ if(/budget|cap_exceeded/.test(code))return 'بودجه یا سقف هزینهٔ تأییدشده اجازهٔ ادامه نداده است. هزینه‌های AI همین حساب را بررسی کنید؛ مدیر از /budget سقف‌ها و مانده را بررسی می‌کند. افزایش بودجه، درخواست نامشخص را خودکار شروع نمی‌کند.';
+ if(/audio|silent/.test(code))return 'صدای قابل استفاده در فایل تأیید نشده است. صدای فایل اصلی را بررسی کنید و در صورت بی‌صدا بودن، نسخهٔ اصلی دارای صدا را بفرستید.';
+ if(/not_configured|upgrade_required/.test(code))return 'تنظیم سرویس پردازش به بررسی مدیر نیاز دارد. مدیر کلید و وضعیت سرویس را در تنظیمات امن بررسی کند؛ کلید محرمانه را در ربات نفرستید.';
+ if(/source|download|file|media/.test(code))return 'فایل ورودی در دسترس یا معتبر نیست. فایل اصلی MP4 تا ۲۰ مگابایت و ۱۸۰ ثانیه را بررسی کنید. اگر نتیجهٔ قبلی نامشخص است، پیش از درخواست جدید رسید آن باید بررسی شود.';
+ return state==='unknown'?'نتیجهٔ این مرحله قطعی ثبت نشده است. مدیر باید رسید سرویس و فایل خروجی را بررسی کند؛ تکرار خودکار یا حذف سابقه انجام نمی‌شود.':'این مرحله کامل نشده است. وضعیت فعلی و کد پیگیری را برای مدیر ارسال کنید تا سرویس، فایل و بودجهٔ همین درخواست بررسی شود.';
+}
+function videoSupportButton(id){return {text:'💬 پشتیبانی و رفع خطا',callback_data:'ig:fa:help:'+id};}
 function videoPersianMarkup(itemId){return {text:'🎬 زیرنویس و ترجمه فارسی',callback_data:'ig:fa:start:'+itemId};}
 function videoPersianState(state){return ({confirm:'منتظر تأیید هزینه',queued:'در صف',transcribing:'در حال استخراج گفتار',transcribed:'گفتار آماده؛ منتظر ترجمه',translating:'در حال ترجمه',translated:'ترجمه آماده؛ منتظر ساخت ویدیو',rendering:'در حال ساخت ویدیوی زیرنویس‌دار',rendered:'خروجی آماده؛ منتظر پیش‌نمایش',delivering:'در حال ارسال پیش‌نمایش',review:'آمادهٔ بازبینی و تأیید',applied:'ترجمه تأیید شده؛ انتخاب کاور',unknown:'نتیجهٔ مرحله نامشخص است؛ برای جلوگیری از هزینه یا ارسال تکراری خودکار تکرار نمی‌شود',failed:'این مرحله ناموفق بود؛ خودکار تکرار نمی‌شود',cancelled:'خبر تغییر کرده یا دسترسی لغو شده؛ پردازش متوقف شد'})[state]||'وضعیت نامشخص';}
 async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}){
  const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
- const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply|extend):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
+ const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply|extend|help):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
  if(!match){await answerCallback(String(cb.id),'گزینه معتبر نیست.');return true;}
  const [_,action,id,indexText]=match,send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra}),owner=ownerIds.includes(actor);
  await answerCallback(String(cb.id));
@@ -114,11 +125,18 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   const result=await db.rpc('enqueue_video_persian',{p_actor:Number(actor),p_item:id,p_index:index,p_owner:owner}),job=result.data;
   if(result.error||job?.error||!job?.id){await send('ثبت ترجمه انجام نشد؛ خبر در حال انتشار، تغییرکرده یا خارج از دسترسی است.');return true;}
   if(job.state==='confirm'){const limits=await db.from('video_persian_jobs').select('max_duration_seconds').eq('id',job.id).eq('actor_id',actor).maybeSingle();if(limits.error||!limits.data){await send('دریافت سقف درخواست انجام نشد.');return true;}job.max_duration_seconds=limits.data.max_duration_seconds;}
-  if(job.state!=='confirm'){await send('وضعیت همان درخواست: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+job.id}]]}});return true;}
+  if(job.state!=='confirm'){await send('وضعیت همان درخواست: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+job.id}],...(['failed','unknown','cancelled'].includes(job.state)?[[videoSupportButton(job.id)]]:[])]}});return true;}
   await send('🎬 ترجمه و زیرنویس فارسی\nبرای یک ویدیوی انگلیسی، حداکثر '+(job.max_duration_seconds===180?'۱۸۰':'۹۰')+' ثانیه؛ صدای اصلی حفظ می‌شود.\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف مصرف OpenAI این مرحله: $'+(job.max_duration_seconds===180?'0.03':'0.02')+'؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ Gemini و پردازش Cloudinary نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'✅ شروع با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
  }
  const lookup=await db.from('video_persian_jobs').select('id,state,translation,error_code,item_id,style_revision,rendered_style_revision,max_duration_seconds').eq('id',id).eq('actor_id',actor).maybeSingle(),job=lookup.data;
  if(lookup.error||!job){await send('درخواست متعلق به این حساب پیدا نشد.');return true;}
+ if(action==='help'){
+  const rows=[[{text:'🔄 بررسی دوباره وضعیت',callback_data:'ig:fa:status:'+id}]];
+  if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')rows.unshift([{text:'🎬 افزایش سقف تا ۱۸۰ ثانیه',callback_data:'ig:fa:extend:'+id}]);
+  if(job.state==='review')rows.unshift([{text:'🎨 تنظیمات و ساخت پیش‌نمایش',callback_data:'ig:ss:open:'+id}]);
+  for(const manager of ownerIds.map(String).filter(x=>x!==String(actor)).slice(0,2))rows.push([{text:'💬 ارسال کد به مدیر',url:'tg://user?id='+manager}]);
+  await send('🛠 پشتیبانی خطای زیرنویس\nوضعیت: '+videoPersianState(job.state)+'\nکد پیگیری: '+(/^[a-z0-9_]{1,120}$/.test(job.error_code||'')?job.error_code:'بدون کد')+'\nشناسه درخواست: '+id+'\n\n'+videoErrorHelp(job)+'\n\nهیچ تولید یا انتشاری با بازکردن پشتیبانی انجام نشده است.',{reply_markup:{inline_keyboard:rows}});return true;
+ }
  if(action==='extend'){const r=await db.rpc('extend_video_persian_duration',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||!r.data){await send('ثبت مجدد ممکن نیست؛ خبر تغییر کرده یا درخواست قابل تمدید نیست.');return true;}await send('سقف این درخواست به ۱۸۰ ثانیه افزایش یافت. سقف مصرف OpenAI: $0.03؛ سهمیهٔ پردازش و هزینهٔ کاور جداست. فقط پس از تأیید شما پردازش شروع می‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.03',callback_data:'ig:fa:confirm:'+id}]]}});return true;}
  if(action==='confirm'){
   const r=await db.rpc('confirm_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});await send(r.error?'ثبت تأیید انجام نشد.':r.data===true?'ترجمه در صف قرار گرفت؛ پیش‌نمایش پس از آماده‌شدن ارسال می‌شود.':'همان درخواست قبلاً ثبت شده: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]]}});return true;
@@ -133,6 +151,7 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
  }
  const keyboard=job.state==='review'?[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+id}],[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+id}]]:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]];
  if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')keyboard.push([{text:'🎬 ثبت مجدد تا ۱۸۰ ثانیه (سقف $0.03)',callback_data:'ig:fa:extend:'+id}]);
+ if(['unknown','failed','cancelled'].includes(job.state)||job.error_code)keyboard.push([videoSupportButton(id)]);
  await send('🎬 وضعیت ترجمه: '+videoPersianState(job.state)+(job.error_code?'\nکد پیگیری: '+job.error_code:'')+'\nخبر منتشر نشده است.',{reply_markup:{inline_keyboard:keyboard}});return true;
 }
 
@@ -359,10 +378,15 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text??m?.caption??'').trim();
  const command=text.split(/\s+/)[0].split('@')[0],link=(m?.entities||m?.caption_entities||[]).find(e=>e.type==='text_link')?.url||text.match(/https?:\/\/[^\s<>]+/)?.[0]?.replace(/[)\],.!؟،]+$/g,'');
  let instagram=false;try{instagram=['instagram.com','www.instagram.com','m.instagram.com'].includes(new URL(link).hostname.toLowerCase());}catch{}
- const request=command==='/cover'||command==='/instagram'||text==='📥 دریافت از اینستاگرام'||data.startsWith('ig:')||instagram;
+ const request=command==='/support_errors'||data==='ig:errors'||command==='/cover'||command==='/instagram'||text==='📥 دریافت از اینستاگرام'||data.startsWith('ig:')||instagram;
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
+ if(command==='/support_errors'||data==='ig:errors'){
+  if(cb)await answerCallback(String(cb.id));
+  const r=await db.from('video_persian_jobs').select('id,state,error_code').eq('actor_id',actor).in('state',['failed','unknown','cancelled']).order('updated_at',{ascending:false}).limit(10);
+  await send(r.error?'دریافت خطاها انجام نشد؛ دوباره امتحان کنید.':'🛠 خطاهای زیرنویس همین حساب\n'+(r.data?.length?'برای دیدن علت و راه رفع، درخواست را انتخاب کنید.':'خطای متوقف‌شده‌ای برای حساب شما وجود ندارد.'),{reply_markup:{inline_keyboard:r.error?[[{text:'🔄 تلاش برای دریافت فهرست',callback_data:'ig:errors'}]]:(r.data||[]).map((j,i)=>[{text:(i+1)+' — '+String(j.error_code||j.state).slice(0,45),callback_data:'ig:fa:help:'+j.id}])}});return true;
+ }
  if(await handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}))return true;
  if(await handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}))return true;
  const wake=id=>waitUntil(fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-import',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify({job_id:id}),redirect:'error',signal:AbortSignal.timeout(15000)}).then(r=>r.body?.cancel()).catch(()=>console.error('instagram_wake_failed')));
@@ -2255,11 +2279,12 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   }
   if (messageText === "💬 پشتیبانی") {
     const supportTargets = adminIds.filter((id) => id !== userId).slice(0, 5);
-    const supportKeyboard = supportTargets.map((id, index) => [{
+    const supportKeyboard: any[] = supportTargets.map((id, index) => [{
       text: "💬 تماس با مدیر " + (index + 1),
       url: "tg://user?id=" + id,
       style: "primary",
     }]);
+    if (isAdmin) supportKeyboard.unshift([{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
     await telegram("sendMessage", {
       chat_id: chatId,
       text: supportTargets.length
