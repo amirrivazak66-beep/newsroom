@@ -299,15 +299,15 @@
       "slug": "radin-video-persian",
       "name": "radin-video-persian",
       "status": "ACTIVE",
-      "version": 10,
+      "version": 11,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "2efde960feb3a6a37eb3b893e0934b54e8a2578640209dd405a6bea938779da3",
+      "ezbr_sha256": "81552db0aa52c32b6074e516f6b71890c219c39c35a6b586f60c6b1483a7028b",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-video-persian/index.ts",
-          "sha256": "e47f8a4029b4f9ba85a4da246a7c623b043090bb48ebb728bf5c3ec2206e6c40"
+          "sha256": "72f2984fffc1e04216ce645e572235dd18fa8a2606e401c850419e09a85b15a9"
         },
         {
           "name": "deno.json",

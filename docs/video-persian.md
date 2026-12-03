@@ -24,3 +24,7 @@ Verification includes actor privacy, consent before claim, exclusive claims, rev
 ## Duration consent compatibility
 
 New jobs snapshot a 180-second / $0.03 limit. Existing jobs retain their 90-second / $0.02 consent. A job that stopped before transcription specifically with `video_duration_limit_90_seconds` offers «ثبت مجدد تا ۱۸۰ ثانیه» in its status panel. This actor-bound action checks the source revision/publication lock and returns the job to `confirm`; a separate cost approval is still required. No historical failed/unknown job is automatically requeued. The worker records the detected duration even when it rejects an overlong video. Subtitle rendering and cue editing accept up to 160 cues through 181 seconds (one-second transcription tolerance). Daily budgets, ownership, publication controls and source-size limits are unchanged.
+
+## Render checkpoints
+
+Rendering uploads at most six subtitle cue images per invocation, saves `render_progress` with the style revision and next cue, and returns to the rendering queue. The final transformation references all completed cues; partial videos are never delivered. A style revision change starts a separate asset set. This avoids the Edge wall-clock shutdown observed during a 38-cue render. Transcription/translation are reused. Unknown jobs remain stopped unless explicitly recovered by the user; recovery preserves per-video settings.
