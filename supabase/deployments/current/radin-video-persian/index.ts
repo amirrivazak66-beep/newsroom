@@ -41,6 +41,14 @@ async function wmBoundedBytes(response,max){
  const out=new Uint8Array(length);let at=0;for(const c of chunks){out.set(c,at);at+=c.length;}return out;
 }
 
+const SUBTITLE_LAYOUT_VERSION='fa-layout-v2';
+const SUBTITLE_WATERMARK_VERSION='radin-subtitle-layout-v2';
+const VIDEO_LAYOUT=Object.freeze({logo:Object.freeze({width:.10,top:.05,right:.05}),subtitles:Object.freeze({width:.90,bottom:.20,maxLines:2})});
+function subtitleLayerPlacement(start,end){return 'fl_layer_apply,g_south,y_'+VIDEO_LAYOUT.subtitles.bottom.toFixed(2)+',so_'+start.toFixed(3)+',eo_'+end.toFixed(3);}
+function subtitleLogoTransform(){return 'l_newsroom:radin-watermark-v1,fl_relative,w_'+VIDEO_LAYOUT.logo.width.toFixed(2)+',o_75/fl_layer_apply,g_north_east,x_'+VIDEO_LAYOUT.logo.right.toFixed(2)+',y_'+VIDEO_LAYOUT.logo.top.toFixed(2)+'/f_mp4,vc_h264,ac_aac';}
+function videoWatermarkVersion(media){return media?.type==='video'&&/^[a-f0-9-]{36}$/i.test(String(media.subtitle_job_id||''))?SUBTITLE_WATERMARK_VERSION:'radin-v1';}
+function subtitleOutputPath(jobId){if(!/^[a-f0-9-]{36}$/i.test(jobId))throw Error('subtitle_job_invalid');return 'subtitles/'+jobId+'/persian-layout-v2.mp4';}
+
 function persianSrt(segments,lines){
  if(!Array.isArray(segments)||segments.length!==lines?.length||segments.length>80)throw Error('subtitle_segments_invalid');
  const time=n=>{const ms=Math.round(n*1000),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,s=Math.floor(ms/1000)%60;return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0');};
@@ -51,7 +59,7 @@ function subtitleCues(srt){
  return srt.trim().split(/\n\s*\n/).map(block=>{const parts=block.split('\n'),times=parts[1]?.split(' --> ');if(times?.length!==2)throw Error('subtitle_time_invalid');return {start:seconds(times[0]),end:seconds(times[1]),text:parts.slice(2).join(' ').trim()};});
 }
 function subtitleSvg(text,fontSize=32){
- const words=String(text).split(/\s+/),lines=[''];for(const w of words){if((lines.at(-1)+' '+w).trim().length>56)lines.push(w);else lines[lines.length-1]=(lines.at(-1)+' '+w).trim();}if(lines.length>3||lines.some(s=>s.length>60))throw Error('subtitle_line_too_long');
+ const words=String(text).trim().split(/\s+/);let lines=[words.join(' ')];if(lines[0].length>48){let split=1,score=Infinity;for(let i=1;i<words.length;i++){const left=words.slice(0,i).join(' '),right=words.slice(i).join(' '),candidate=Math.max(left.length,right.length);if(candidate<score){score=candidate;split=i;}}lines=[words.slice(0,split).join(' '),words.slice(split).join(' ')];}if(lines.length>VIDEO_LAYOUT.subtitles.maxLines||lines.some(s=>s.length>120))throw Error('subtitle_line_too_long');
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');const height=lines.length*76+30;
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect width="1024" height="'+height+'" rx="8" fill="black" fill-opacity="0.65"/>'+lines.map((l,i)=>'<text x="512" y="'+(65+i*76)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="700" fill="white" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
 }
@@ -66,8 +74,8 @@ async function renderPersianCloud(bytes,srt,id,{fetcher=fetch,env=k=>Deno.env.ge
  const usage=await fetcher('https://api.cloudinary.com/v1_1/'+cloud+'/usage',{headers:{authorization:'Basic '+btoa(key+':'+secret)},redirect:'error',signal:AbortSignal.timeout(10000)});if(!usage.ok)throw Error('subtitle_quota_unavailable');const q=await usage.json();if(!Number.isFinite(q.credits?.usage)||!Number.isFinite(q.credits?.limit)||q.credits.limit<=0||q.credits.usage>=q.credits.limit*.8)throw Error('subtitle_quota_limit');
  const upload=async(data,type,publicId,transformation)=>{const p={public_id:publicId,timestamp:Math.floor(Date.now()/1000),overwrite:'false',type:'authenticated',...(transformation?{transformation}:{})};const form=new FormData();for(const [k,v]of Object.entries(p))form.append(k,String(v));form.append('api_key',key);form.append('signature_algorithm','sha256');form.append('signature',await cloudSignature(p,secret));form.append('file',new Blob([data]),type==='image'?'caption.png':'source.mp4');const r=await fetcher('https://api.cloudinary.com/v1_1/'+cloud+'/'+type+'/upload',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(90000)}),out=await r.json();if(!r.ok||out.error||!out.public_id)throw Error('subtitle_cloud_upload_failed:'+String(out.error?.message||r.status).slice(0,160));return out;};
  const {font,Resvg}=await subtitleAssets(fetcher);const layers=[];
- for(let i=0;i<cues.length;i++){const c=cues[i];if(c.start<0||c.end<=c.start||c.end>91)throw Error('subtitle_time_invalid');let png=null;for(let fs=32;fs>=22;fs-=2){const raster=new Resvg(subtitleSvg(c.text,fs),{font:{fontBuffers:[font],defaultFontFamily:'Vazirmatn',loadSystemFonts:false}});const bounds=raster.getBBox();if(!bounds||bounds.x<0||bounds.x+bounds.width>1025){raster.free();continue;}const rendered=raster.render();png=rendered.asPng();rendered.free();raster.free();break;}if(!png)throw Error('subtitle_text_overflow');const pid='newsroom/subtitles/v3/'+id+'/cue_'+i;await upload(png,'image',pid);layers.push('l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_0.94/fl_layer_apply,g_south,y_0.20,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3));}
- const asset=await upload(bytes,'video','newsroom/subtitled/v3/'+id,layers.join('/')+'/f_mp4,vc_h264,ac_aac');
+ for(let i=0;i<cues.length;i++){const c=cues[i];if(c.start<0||c.end<=c.start||c.end>91)throw Error('subtitle_time_invalid');let png=null;for(let fs=32;fs>=22;fs-=2){const raster=new Resvg(subtitleSvg(c.text,fs),{font:{fontBuffers:[font],defaultFontFamily:'Vazirmatn',loadSystemFonts:false}});const bounds=raster.getBBox();if(!bounds||bounds.x<0||bounds.x+bounds.width>1025){raster.free();continue;}const rendered=raster.render();png=rendered.asPng();rendered.free();raster.free();break;}if(!png)throw Error('subtitle_text_overflow');const pid='newsroom/subtitles/v4/'+id+'/cue_'+i;await upload(png,'image',pid);layers.push('l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+'/'+subtitleLayerPlacement(c.start,c.end));}
+ const asset=await upload(bytes,'video','newsroom/subtitled/v4/'+id,layers.join('/')+'/f_mp4,vc_h264,ac_aac');
  const suffix='v'+asset.version+'/'+asset.public_id+'.'+asset.format;const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(suffix+secret)));let binary='';for(const b of hash)binary+=String.fromCharCode(b);const sig=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
  const output=await wmBoundedBytes(await fetcher('https://res.cloudinary.com/'+cloud+'/video/authenticated/s--'+sig+'--/'+suffix,{redirect:'error',signal:AbortSignal.timeout(30000)}),40*1024*1024);if(!mp4TrackKinds(output).video||(mp4TrackKinds(bytes).audio&&!mp4TrackKinds(output).audio))throw Error('subtitle_output_audio_missing');return output;
 }
@@ -106,15 +114,27 @@ async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.en
    const text=attempts?(out.choices?.[0]?.message?.content||''):(out.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'');const translation=validVideoTranslation(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,'')),job.transcript.segments);let cost=null;if(attempts){if(!Number.isFinite(out.usage?.prompt_tokens)||!Number.isFinite(out.usage?.completion_tokens))throw Error('video_translation_usage_missing');cost=Number((out.usage.prompt_tokens*.15/1000000+out.usage.completion_tokens*.60/1000000).toFixed(8));if(cost>.011)throw Error('video_translation_cap_exceeded');}await usage(provider,model,'video_persian_translation',attempts?out.usage:out.usageMetadata||{},cost);await save({state:'translated',translation,error_code:null});return;
   }
   if(step==='rendering'){
-   const path='subtitles/'+job.id+'/persian.mp4',stored=await db.storage.from('instagram-imports').download(path);if(stored.data){const b=new Uint8Array(await stored.data.arrayBuffer());if(mp4TrackKinds(b).audio){await save({state:'rendered',output_path:path});return;}}
+   const path=subtitleOutputPath(job.id),stored=await db.storage.from('instagram-imports').download(path);if(stored.data){const b=new Uint8Array(await stored.data.arrayBuffer());if(mp4TrackKinds(b).audio){await save({state:'rendered',output_path:path});return;}}
    const bytes=await source(),srt=persianSrt(job.transcript.segments,job.translation.lines_fa);external=true;const output=await render(bytes,srt,job.id);const r=await db.storage.from('instagram-imports').upload(path,output,{contentType:'video/mp4',upsert:true});if(r.error)throw Error('video_render_receipt_uncertain');await save({state:'rendered',output_path:path});return;
   }
   if(step==='delivering'){
-   if(job.output_path!=='subtitles/'+job.id+'/persian.mp4')throw Error('video_result_invalid');const r=await db.storage.from('instagram-imports').createSignedUrl(job.output_path,3600);if(r.error||!r.data?.signedUrl)throw Error('video_result_unavailable');external=true;
+   if(!['subtitles/'+job.id+'/persian.mp4',subtitleOutputPath(job.id)].includes(job.output_path))throw Error('video_result_invalid');const r=await db.storage.from('instagram-imports').createSignedUrl(job.output_path,3600);if(r.error||!r.data?.signedUrl)throw Error('video_result_unavailable');external=true;
    const sent=await telegram('sendVideo',{chat_id:job.actor_id,video:r.data.signedUrl,supports_streaming:true,caption:'🎬 پیش‌نمایش زیرنویس فارسی — منتشر نشده\n\n'+job.translation.headline_fa+'\n\n'+job.translation.caption_fa.slice(0,650),reply_markup:{inline_keyboard:[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+job.id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+job.id}]]}});
    const file=sent.result?.result?.video?.file_id;if(!sent.response?.ok||!sent.result?.ok||!file)throw Error('video_private_preview_unknown');await save({state:'review',output_file_id:file});return;
   }
  }catch(e){if(reservation)await db.rpc('finish_ai_budget',{p_id:reservation,p_state:external?'unknown':'failed'});const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'video_persian_failed';await db.from('video_persian_jobs').update({state:external?'unknown':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state',step);}
+}
+
+async function renderOnlyVideoLayout(db,id,staff,{render=renderPersianCloud}={}){
+ if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('layout_invalid_job');
+ const r=await db.from('video_persian_jobs').select('*').eq('id',id).maybeSingle(),job=r.data;
+ if(r.error||!job||!staff.includes(String(job.actor_id))||!['review','applied'].includes(job.state)||!job.transcript||!job.translation)throw Error('layout_job_unavailable');
+ const n=await db.from('news_items').select('id,telegram_chat_id,instagram_media').eq('id',job.item_id).eq('telegram_chat_id',job.actor_id).maybeSingle();
+ if(n.error||!n.data||n.data.instagram_media?.[job.media_index]?.subtitle_job_id!==job.id)throw Error('layout_source_changed');
+ const path=subtitleOutputPath(job.id),bucket=db.storage.from('instagram-imports');let file=await bucket.download(path);
+ if(!file.data){if(!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('layout_source_invalid');const source=await bucket.download(job.source_path);if(source.error||!source.data||source.data.size>20*1024*1024)throw Error('layout_source_unavailable');const output=await render(new Uint8Array(await source.data.arrayBuffer()),persianSrt(job.transcript.segments,job.translation.lines_fa),job.id);const stored=await bucket.upload(path,output,{contentType:'video/mp4',upsert:false});if(stored.error)throw Error('layout_render_receipt_uncertain');file={data:new Blob([output])};}
+ const bytes=new Uint8Array(await file.data.arrayBuffer());if(!mp4TrackKinds(bytes).audio)throw Error('layout_audio_missing');
+ const signed=await bucket.createSignedUrl(path,3600);if(signed.error)throw Error('layout_result_unavailable');return {ok:true,preview_only:true,path,url:signed.data?.signedUrl,bytes:bytes.length};
 }
 
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
@@ -124,7 +144,8 @@ Deno.serve(async(req:Request)=>{
  if(!url||!key||!bot)return json({error:'not_configured'},503);
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
  let allowed=Boolean(secret&&req.headers.get('authorization')==='Bearer '+key&&req.headers.get('x-radin-telegram-secret')===secret);const cron=req.headers.get('x-radin-cron-secret');if(!allowed&&cron){const r=await db.rpc('verify_radin_cron_secret',{candidate:cron});allowed=!r.error&&r.data===true;}if(!allowed)return json({error:'Unauthorized'},401);
- const body=await req.text();if(body.length>100||!['','{}'].includes(body.trim()))return json({error:'invalid_request'},400);
+ const body=await req.text();if(body.length>150)return json({error:'invalid_request'},400);
+ if(!['','{}'].includes(body.trim())){let input:any;try{input=JSON.parse(body);}catch{return json({error:'invalid_request'},400);}if(!input||Object.keys(input).length!==1||typeof input.render_only_job!=='string')return json({error:'invalid_request'},400);try{const staff=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462',...await activeAssistantIds(db)];return json(await renderOnlyVideoLayout(db,input.render_only_job,staff));}catch(e){return json({error:/^layout_[a-z_]+$/.test(String(e.message))?e.message:'layout_render_failed'},409);}}
  const claim=await db.rpc('claim_video_persian');if(claim.error)return json({error:'queue_unavailable'},503);const job=claim.data;if(!job)return json({ok:true,idle:true});
  let staff;try{staff=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462',...await activeAssistantIds(db)];}catch{await db.from('video_persian_jobs').update({state:'cancelled',error_code:'access_lookup_failed'}).eq('id',job.id);return json({error:'access_unavailable'},503);}
  if(!staff.includes(String(job.actor_id))){await db.from('video_persian_jobs').update({state:'cancelled',error_code:'access_revoked'}).eq('id',job.id);return json({ok:true,cancelled:true});}

@@ -1,9 +1,11 @@
+import {subtitleLogoTransform} from './video-layout.mjs';
 import {mp4TrackKinds} from './mp4-tracks.mjs';
 export function assertWatermarkAudioPreserved(source,output){if(mp4TrackKinds(source).audio&&!mp4TrackKinds(output).audio)throw Error('watermark_audio_lost');}
 export const WATERMARK_VERSION='radin-v1';
 export const WATERMARK_LOGO='newsroom/radin-watermark-v1';
-export function watermarkTransform(type){
+export function watermarkTransform(type,subtitled=false){
  if(!['image','video'].includes(type))throw Error('watermark_type_invalid');
+ if(type==='video'&&subtitled)return subtitleLogoTransform();
  return 'l_newsroom:radin-watermark-v1,fl_relative,w_0.14,o_75/fl_layer_apply,g_south_east,x_0.10,y_0.22/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
 export async function cloudSignature(params,secret){

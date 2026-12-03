@@ -102,27 +102,6 @@
       ]
     },
     {
-      "slug": "radin-media-watermark",
-      "name": "radin-media-watermark",
-      "status": "ACTIVE",
-      "version": 7,
-      "verify_jwt": false,
-      "import_map": true,
-      "ezbr_sha256": "0071f57dfee50b582f9d0bb8d5512caf2e8f47cdd62cce3b896ebda88d68a035",
-      "files": [
-        {
-          "name": "index.ts",
-          "path": "current/radin-media-watermark/index.ts",
-          "sha256": "e4275dcec59446f7da1bb62fda913df4266eb52334a584187aebda80d2485209"
-        },
-        {
-          "name": "deno.json",
-          "path": "current/radin-media-watermark/deno.json",
-          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-        }
-      ]
-    },
-    {
       "slug": "radin-scheduled-publisher",
       "name": "radin-scheduled-publisher",
       "status": "ACTIVE",
@@ -275,27 +254,6 @@
       ]
     },
     {
-      "slug": "radin-video-persian",
-      "name": "radin-video-persian",
-      "status": "ACTIVE",
-      "version": 6,
-      "verify_jwt": false,
-      "import_map": true,
-      "ezbr_sha256": "25bdfdf4919d58fabde8df0734916e9b592697b808ff5ac25387f56af0bcfa2e",
-      "files": [
-        {
-          "name": "index.ts",
-          "path": "current/radin-video-persian/index.ts",
-          "sha256": "f29f406995592574be46700a5f9c57fc5ea74d59788c577279a163af5255bf24"
-        },
-        {
-          "name": "deno.json",
-          "path": "current/radin-video-persian/deno.json",
-          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-        }
-      ]
-    },
-    {
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
@@ -333,6 +291,48 @@
         {
           "name": "deno.json",
           "path": "current/radin-instagram-import/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-video-persian",
+      "name": "radin-video-persian",
+      "status": "ACTIVE",
+      "version": 7,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "3c1477d7559e142a6e8fe0ce8f37420479c9f04357af5d5dce3ce3809ffc0179",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-video-persian/index.ts",
+          "sha256": "926cf931ba5f13f00b9f1029c9b37a08bb76fee4d685a0a9a50b0aab0b27f5f8"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-video-persian/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-media-watermark",
+      "name": "radin-media-watermark",
+      "status": "ACTIVE",
+      "version": 8,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "4963d1e1404e77b606359aed856fc05ce89ee8b643b40097d3dab754ea75b8be",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-media-watermark/index.ts",
+          "sha256": "b62fb727c7f07a081cce8fe6fca8873c9a6ece76678726c8b8bfa88cb70d8c4e"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-media-watermark/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       ]
