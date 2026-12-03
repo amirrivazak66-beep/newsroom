@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
     if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
-    if(isAdmin)menu.keyboard.push([{text:"🛠 پشتیبانی و تعمیر"}]);
+    if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
     return menu;
   };
