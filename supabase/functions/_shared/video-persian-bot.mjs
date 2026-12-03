@@ -7,9 +7,9 @@ export async function handleVideoPersian({db,telegram,answerCallback,update,acto
  const [_,action,id,indexText]=match,send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra}),owner=ownerIds.includes(actor);
  await answerCallback(String(cb.id));
  if(action==='start'||action==='pick'){
-  const r=await db.from('news_items').select('id,instagram_media,published,review_status').eq('id',id).eq('telegram_chat_id',actor).maybeSingle(),item=r.data;
+  const r=await db.from('news_items').select('id,instagram_media,instagram_mode,video_file_id,published,review_status').eq('id',id).eq('telegram_chat_id',actor).maybeSingle(),item=r.data;
   if(r.error||!item||item.published||item.review_status==='rejected'){await send('ویدیوی قابل پردازش متعلق به شما پیدا نشد.');return true;}
-  const videos=(item.instagram_media||[]).filter(m=>m.type==='video');if(!videos.length){await send('این خبر ویدیو ندارد.');return true;}
+  const videos=item.video_file_id&&item.instagram_mode!=='original'?[{index:0,type:'video',file_id:item.video_file_id}]:(item.instagram_media||[]).filter(m=>m.type==='video');if(!videos.length){await send('این خبر ویدیو ندارد.');return true;}
   if(action==='start'&&videos.length>1){await send('کدام ویدیوی این پست زیرنویس و ترجمه شود؟',{reply_markup:{inline_keyboard:videos.map(m=>[{text:'ویدیوی اسلاید '+(m.index+1),callback_data:'ig:fa:pick:'+id+':'+m.index}])}});return true;}
   const index=action==='pick'?Number(indexText):videos[0].index;if(!videos.some(m=>m.index===index)){await send('اسلاید معتبر نیست.');return true;}
   const result=await db.rpc('enqueue_video_persian',{p_actor:Number(actor),p_item:id,p_index:index,p_owner:owner}),job=result.data;

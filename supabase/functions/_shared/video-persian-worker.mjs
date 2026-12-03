@@ -1,3 +1,4 @@
+import {videoPersianSource} from './telegram-video-source.mjs';
 import {subtitleStyle,subtitleEditedContent,subtitleStyledPath} from './subtitle-style.mjs';
 import {subtitleOutputPath} from './video-layout.mjs';
 import {mp4TrackKinds} from './mp4-tracks.mjs';
@@ -13,7 +14,7 @@ export function validVideoTranslation(value,segments){
 export async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.env.get(k),render=renderPersianCloud}){
  const durationLimit=Number(job.max_duration_seconds)||90,approvedCap=durationLimit===180?.03:.02;const step=job.state;let external=false,reservation=null;
  const save=async(values)=>{const r=await db.from('video_persian_jobs').update({...values,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state',step).select('id').maybeSingle();if(r.error||!r.data)throw Error('video_job_receipt_uncertain');};
- const source=async()=>{if(!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('video_source_invalid');const r=await db.storage.from('instagram-imports').download(job.source_path);if(r.error||!r.data||r.data.size>20*1024*1024)throw Error('video_source_unavailable');return new Uint8Array(await r.data.arrayBuffer());};
+ const source=()=>videoPersianSource({db,job,telegram,fetcher,env});
  const reserve=async provider=>{const r=await db.rpc('reserve_ai_budget',{p_item:job.item_id,p_kind:'text',p_provider:provider});if(r.error||r.data?.allowed!==true)throw Error(r.data?.reason||'ai_budget_unavailable');reservation=r.data.id;};
  const usage=async(provider,model,task,raw,cost=null)=>{const r=await db.from('ai_usage_events').insert({item_id:job.item_id,provider,model,task,task_kind:'text',status:'succeeded',cost_known:cost!==null,estimated_cost_usd:cost,rate_snapshot:cost!==null?(task==='subtitle_transcription'?{usd_per_minute:.006,rounding:'ceil_second',cap_usd:approvedCap}:{input_per_million:.15,output_per_million:.60,cap_usd:approvedCap}):{},raw_usage:{...raw,_radin_budget_id:reservation,source_path:job.source_path,media_index:job.media_index}});if(r.error)throw Error('video_usage_receipt_uncertain');};
  try{

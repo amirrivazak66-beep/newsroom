@@ -28,3 +28,5 @@ New jobs snapshot a 180-second / $0.03 limit. Existing jobs retain their 90-seco
 ## Render checkpoints
 
 Rendering uploads at most six subtitle cue images per invocation, saves `render_progress` with the style revision and next cue, and returns to the rendering queue. The final transformation references all completed cues; partial videos are never delivered. A style revision change starts a separate asset set. This avoids the Edge wall-clock shutdown observed during a 38-cue render. Transcription/translation are reused. Unknown jobs remain stopped unless explicitly recovered by the user; recovery preserves per-video settings.
+
+ویدیوهای ارسالی و فورواردی تلگرام نیز با تأیید مستقل کاربر پشتیبانی می‌شوند: [راهنما](telegram-video-subtitles.md).

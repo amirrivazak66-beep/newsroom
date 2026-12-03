@@ -1,3 +1,4 @@
+import {telegramSubtitleOffer} from '../_shared/telegram-video-source.mjs';
 import {handleAssistantAiDashboard} from '../_shared/assistant-ai-dashboard.mjs';
 import {canManageEconomicTemplate} from '../_shared/economic-template-access.mjs';
 import { isVideoCoverItem, posterChoiceText } from '../_shared/poster-choice.mjs';
@@ -1024,7 +1025,7 @@ db.from("news_items")
   const accessGrant = isAdmin ? null : await getActiveAccessGrant(userId);
   const trialActive = isAdmin || trialIsActive(trialAccount, chatId) || accessGrantIsActive(accessGrant, chatId);
   const messageText = String(message.text ?? message.caption ?? "").trim();
-  const videoMedia = message.video || null;
+  const videoMedia = message.video || (message.document?.mime_type==='video/mp4'?message.document:null);
   const command = messageText.split(/\s+/, 1)[0].split("@", 1)[0];
 
   if(requestIsAssistant && (["/settings","/channel","/testpublish"].includes(command) || ["⚙️ تنظیمات ربات","تنظیمات ربات","💳 هزینه کارهای AI","🤖 مصرف AI"].includes(messageText))){
@@ -1461,7 +1462,7 @@ db.from("news_items")
     : "telegram:forwarded/" + String(forwardChat?.id || chatId) + "/" + String(forwardMessageId || message.message_id || update.update_id);
   const acknowledgement = await telegram("sendMessage", {
     chat_id: chatId,
-    text: "📥 خبر دریافت شد؛ در حال تحلیل و آنالیز محتوایی، ترجمه و آماده‌سازی خروجی...",
+    text: isAdmin&&videoMedia?"📥 ویدیو دریافت شد؛ در حال ذخیره برای انتخاب ترجمه و زیرنویس...":"📥 خبر دریافت شد؛ در حال تحلیل و آنالیز محتوایی، ترجمه و آماده‌سازی خروجی...",
     disable_web_page_preview: true,
   });
   if (!acknowledgement.response.ok || !acknowledgement.result.ok) {
@@ -1541,7 +1542,7 @@ db.from("news_items")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   };
-  let titleCandidate = manualLines[0] || metaTitle || "";
+  let titleCandidate = manualLines[0] || metaTitle || (isAdmin&&videoMedia?"ویدیوی ارسالی":"");
   let summaryCandidate = forwardedFromTelegram ? manualText : (manualLines.slice(1).join("\n") || metaDescription || manualText || "");
   if (textOnlyForward && titleCandidate.length > 160) {
     const sentence = titleCandidate.match(/^.{35,150}?[.!؟](?:\s|$)/u)?.[0]?.trim();
@@ -1711,6 +1712,7 @@ db.from("news_items")
   }
 
   await db.from("bot_activity").insert({event_type:"received",item_id:itemId,actor:"telegram",details:{title,source:sourceName}});
+  if(isAdmin&&message.chat.type==="private"&&videoFileId){await telegram("sendMessage",{chat_id:chatId,...telegramSubtitleOffer(itemId)});return json({ok:true});}
   if(forwardedFromTelegram)try{await telegram("sendMessage",{chat_id:chatId,text:"برای ساخت اینفوگرافیک مستقل از محتوای همین خبر، دکمهٔ زیر را بزنید؛ خروجی جداگانه ساخته می‌شود و در کانال منتشر نمی‌شود. این گزینه مصرف اعتبار طراحی دارد.",reply_markup:{inline_keyboard:[[{text:"📊 اینفوگرافیک خلاقانه AI",callback_data:"insta:export:"+itemId+":i"}]]}});}catch{console.warn("infographic_offer_not_delivered");}
   const languageSample=[manualText,title,summary].filter(Boolean).join(" ").normalize("NFKC");
   const normalizedLanguageSample=languageSample.toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[ۀة]/g,"ه");

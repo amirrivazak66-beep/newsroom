@@ -52,7 +52,7 @@ Deno.serve(async(req:Request)=>{
   }catch(e){return json({ok:false,error:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_test_failed'},502);}
  }
  if(!uuid(body.item_id))return json({error:'invalid_item'},400);
- const {data:item,error}=await db.from('news_items').select('id,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state').eq('id',body.item_id).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,telegram_subtitle_job_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state').eq('id',body.item_id).maybeSingle();
  if(error||!item||(item.published&&!body.asset_url)||item.review_status==='rejected')return json({error:'watermark_item_unavailable'},409);
  if(!body.asset_url&&body.op!=='preview_subtitle_layout'&&['claimed','sending','unknown','sent'].includes(item.publication_state))return json({error:'watermark_publication_locked'},409);
  const owners=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'];
@@ -98,7 +98,7 @@ Deno.serve(async(req:Request)=>{
   }catch(e){await db.from('media_watermark_jobs').update({state:submitted?'unknown':'failed',error_code:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_failed',updated_at:new Date().toISOString()}).eq('source_hash',hash).eq('state','processing');throw e;}
  }
  try{
-  if(body.op==='preview_subtitle_layout'){const m=item.instagram_media?.find((m:any)=>m.type==='video'&&m.subtitle_job_id);if(!m)throw Error('watermark_subtitle_source_unavailable');const out=await transform(m.file_id,'video',m.index);return json({ok:true,preview_only:true,...out});}
+  if(body.op==='preview_subtitle_layout'){const m=item.video_file_id&&item.telegram_subtitle_job_id?{file_id:item.video_file_id,index:0}:item.instagram_media?.find((m:any)=>m.type==='video'&&m.subtitle_job_id);if(!m)throw Error('watermark_subtitle_source_unavailable');const out=await transform(m.file_id,'video',m.index);return json({ok:true,preview_only:true,...out});}
   if(body.asset_url){if(typeof body.asset_url!=='string'||(!body.asset_url.startsWith(base+'/storage/v1/object/public/radin-graphics/')&&body.asset_url!==item.original_image_url))throw Error('watermark_source_invalid');const clean=await cleanGeneratedTemplateUrl(db,base,item.id,body.asset_url,{required:body.asset_url===item.graphic_image_url&&item.telegram_generate_graphic!==false});if(clean)return json({ok:true,url:clean,skipped:'generated_template_no_watermark'});if(body.asset_url.includes('/watermark/'))return json({ok:true,url:body.asset_url,cached:true});const out=await transform(body.asset_url,'image',0);return json({ok:true,url:out.url});}
   const update:any={};let count=0;
   const cleanGraphic=item.graphic_image_url?await cleanGeneratedTemplateUrl(db,base,item.id,item.graphic_image_url,{required:item.telegram_generate_graphic!==false}):null;

@@ -1,7 +1,7 @@
 import {subtitleStyledPath} from './subtitle-style.mjs';
 import {subtitleOutputPath} from './video-layout.mjs';
 export async function cleanSubtitleVideo(db,item,source){
- const m=item.instagram_media?.find(m=>m.type==='video'&&m.file_id===source&&/^[a-f0-9-]{36}$/i.test(String(m.subtitle_job_id||'')));if(!m)return null;
+ const direct=item.video_file_id===source&&/^[a-f0-9-]{36}$/i.test(String(item.telegram_subtitle_job_id||''));const m=direct?{subtitle_job_id:item.telegram_subtitle_job_id}:item.instagram_media?.find(m=>m.type==='video'&&m.file_id===source&&/^[a-f0-9-]{36}$/i.test(String(m.subtitle_job_id||'')));if(!m)return null;
  const r=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,output_path,style_revision').eq('id',m.subtitle_job_id).eq('item_id',item.id).eq('actor_id',item.telegram_chat_id).maybeSingle();
  const job=r.data;if(r.error||!job||!['review','applied'].includes(job.state))throw Error('watermark_subtitle_source_unavailable');
  const current=subtitleStyledPath(job),legacy='subtitles/'+job.id+'/persian.mp4';if(![current,legacy].includes(job.output_path))throw Error('watermark_subtitle_source_invalid');

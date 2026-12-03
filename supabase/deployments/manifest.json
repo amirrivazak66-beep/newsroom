@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 115,
+      "version": 117,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "12df8f7a443207a02967b4349e9f05ad7f23a7731d72e4c2b27cc472a596f66c",
+      "ezbr_sha256": "aa80cb52d7d85373526ed3f739204a3acab6916e51d8c3a8d3ba7db156c32019",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "42c54111b69e41eb7db627447cb93a65c941684eff2b535feafabb62f57a5dcc"
+          "sha256": "2b72cee483ae1e89a543e83555b90ca4d7a2325c5513057c9b9edf14f8aba449"
         },
         {
           "name": "deno.json",
@@ -299,15 +299,15 @@
       "slug": "radin-video-persian",
       "name": "radin-video-persian",
       "status": "ACTIVE",
-      "version": 11,
+      "version": 13,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "81552db0aa52c32b6074e516f6b71890c219c39c35a6b586f60c6b1483a7028b",
+      "ezbr_sha256": "c52166c7c01c5d3540e5bc32cc52356cd19993e8dc22d1063cd4798665fb4d10",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-video-persian/index.ts",
-          "sha256": "72f2984fffc1e04216ce645e572235dd18fa8a2606e401c850419e09a85b15a9"
+          "sha256": "7178cbe91d79ebe64a375031a28d0b2a507122034ed696978eff25e929de7643"
         },
         {
           "name": "deno.json",
@@ -320,15 +320,15 @@
       "slug": "radin-media-watermark",
       "name": "radin-media-watermark",
       "status": "ACTIVE",
-      "version": 11,
+      "version": 12,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "36e5f1da3553fd9a59da3a9bbac6e9a4378ca848d31c5c834d51434e4cf589be",
+      "ezbr_sha256": "1aadfe44ca0aa3fd289d19ce20cb84adb8b163ae56384f23fca8e792ec78f2f1",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-media-watermark/index.ts",
-          "sha256": "570a482e2362a105b0aa2c3c85e36be6b19e19534e1ee54104c798164150efa7"
+          "sha256": "99b7ad0c9baff3094dfe1ad6acf46a5a277c93b85a4fc23014780be791708b83"
         },
         {
           "name": "deno.json",

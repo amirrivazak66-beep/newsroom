@@ -96,6 +96,21 @@ async function renderPersianCloud(bytes,srt,id,{fetcher=fetch,env=k=>Deno.env.ge
  const output=await wmBoundedBytes(await fetcher('https://res.cloudinary.com/'+cloud+'/video/authenticated/s--'+sig+'--/'+suffix,{redirect:'error',signal:AbortSignal.timeout(30000)}),40*1024*1024);if(!mp4TrackKinds(output).video||(mp4TrackKinds(bytes).audio&&!mp4TrackKinds(output).audio))throw Error('subtitle_output_audio_missing');return output;
 }
 
+async function videoPersianSource({db,job,telegram,fetcher=fetch,env=k=>Deno.env.get(k)}){
+ const direct=job.source_kind==='telegram',expected=direct?'tg/'+job.actor_id+'/'+job.id+'/source.mp4':null;
+ if(direct?job.source_path!==expected:!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('video_source_invalid');
+ const bucket=db.storage.from('instagram-imports'),cached=await bucket.download(job.source_path);
+ if(cached.data){if(cached.data.size>20*1024*1024)throw Error('video_source_unavailable');return new Uint8Array(await cached.data.arrayBuffer());}
+ if(!direct||job.state!=='transcribing')throw Error('video_source_unavailable');
+ const token=env('BOT_TOKEN');if(!token||!job.source_file_id)throw Error('video_source_unavailable');
+ const info=await telegram('getFile',{file_id:job.source_file_id}),file=info.result?.result,path=String(file?.file_path||'');
+ if(!info.response?.ok||!info.result?.ok||!file||!/^[-a-zA-Z0-9_]+\/[-a-zA-Z0-9_.]+$/.test(path)||path.includes('..')||!Number.isFinite(file.file_size)||file.file_size>20*1024*1024)throw Error('telegram_video_download_unavailable');
+ const bytes=await wmBoundedBytes(await fetcher('https://api.telegram.org/file/bot'+token+'/'+path,{redirect:'error',signal:AbortSignal.timeout(30000)}),20*1024*1024);
+ if(!mp4TrackKinds(bytes).video)throw Error('telegram_video_mp4_required');
+ const saved=await bucket.upload(expected,bytes,{contentType:'video/mp4',upsert:false});if(saved.error)throw Error('video_source_receipt_uncertain');return bytes;
+}
+function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس برای گفتار انگلیسی تا ۱۸۰ ثانیه و فایل MP4 تا ۲۰ مگابایت است. پیش از شروع، سقف هزینهٔ $0.03 برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
+
 function mp4Duration(bytes){
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let duration=null;
  const scan=(start,end,depth)=>{if(depth>2)return;for(let p=start;p+8<=end;){let size=v.getUint32(p),h=8;const type=String.fromCharCode(...bytes.slice(p+4,p+8));if(size===1){if(p+16>end)throw Error('video_container_invalid');size=v.getUint32(p+8)*4294967296+v.getUint32(p+12);h=16;}if(!size)size=end-p;if(size<h||p+size>end)throw Error('video_container_invalid');if(type==='moov')scan(p+h,p+size,depth+1);if(type==='mvhd'){const a=p+h,version=bytes[a],offset=version===1?20:12;if(size<h+offset+(version===1?12:8))throw Error('video_duration_invalid');const scale=v.getUint32(a+offset);const ticks=version===1?v.getUint32(a+offset+4)*4294967296+v.getUint32(a+offset+8):v.getUint32(a+offset+4);duration=ticks/scale;}p+=size;}};scan(0,bytes.length,0);if(!Number.isFinite(duration)||duration<=0)throw Error('video_duration_invalid');return duration;
@@ -107,7 +122,7 @@ function validVideoTranslation(value,segments){
 async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.env.get(k),render=renderPersianCloud}){
  const durationLimit=Number(job.max_duration_seconds)||90,approvedCap=durationLimit===180?.03:.02;const step=job.state;let external=false,reservation=null;
  const save=async(values)=>{const r=await db.from('video_persian_jobs').update({...values,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state',step).select('id').maybeSingle();if(r.error||!r.data)throw Error('video_job_receipt_uncertain');};
- const source=async()=>{if(!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('video_source_invalid');const r=await db.storage.from('instagram-imports').download(job.source_path);if(r.error||!r.data||r.data.size>20*1024*1024)throw Error('video_source_unavailable');return new Uint8Array(await r.data.arrayBuffer());};
+ const source=()=>videoPersianSource({db,job,telegram,fetcher,env});
  const reserve=async provider=>{const r=await db.rpc('reserve_ai_budget',{p_item:job.item_id,p_kind:'text',p_provider:provider});if(r.error||r.data?.allowed!==true)throw Error(r.data?.reason||'ai_budget_unavailable');reservation=r.data.id;};
  const usage=async(provider,model,task,raw,cost=null)=>{const r=await db.from('ai_usage_events').insert({item_id:job.item_id,provider,model,task,task_kind:'text',status:'succeeded',cost_known:cost!==null,estimated_cost_usd:cost,rate_snapshot:cost!==null?(task==='subtitle_transcription'?{usd_per_minute:.006,rounding:'ceil_second',cap_usd:approvedCap}:{input_per_million:.15,output_per_million:.60,cap_usd:approvedCap}):{},raw_usage:{...raw,_radin_budget_id:reservation,source_path:job.source_path,media_index:job.media_index}});if(r.error)throw Error('video_usage_receipt_uncertain');};
  try{
@@ -145,10 +160,10 @@ async function renderOnlyVideoLayout(db,id,staff,{render=renderPersianCloud}={})
  if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('layout_invalid_job');
  const r=await db.from('video_persian_jobs').select('*').eq('id',id).maybeSingle(),job=r.data;
  if(r.error||!job||!staff.includes(String(job.actor_id))||!['review','applied'].includes(job.state)||!job.transcript||!job.translation)throw Error('layout_job_unavailable');
- const n=await db.from('news_items').select('id,telegram_chat_id,instagram_media').eq('id',job.item_id).eq('telegram_chat_id',job.actor_id).maybeSingle();
- if(n.error||!n.data||n.data.instagram_media?.[job.media_index]?.subtitle_job_id!==job.id)throw Error('layout_source_changed');
+ const n=await db.from('news_items').select('id,telegram_chat_id,instagram_media,telegram_subtitle_job_id').eq('id',job.item_id).eq('telegram_chat_id',job.actor_id).maybeSingle();
+ if(n.error||!n.data||(job.source_kind==='telegram'?n.data.telegram_subtitle_job_id!==job.id:n.data.instagram_media?.[job.media_index]?.subtitle_job_id!==job.id))throw Error('layout_source_changed');
  const path=subtitleStyledPath(job),bucket=db.storage.from('instagram-imports');let file=await bucket.download(path);
- if(!file.data){if(!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('layout_source_invalid');const source=await bucket.download(job.source_path);if(source.error||!source.data||source.data.size>20*1024*1024)throw Error('layout_source_unavailable');const output=await render(new Uint8Array(await source.data.arrayBuffer()),persianSrt(subtitleEditedContent(job).segments,subtitleEditedContent(job).lines),job.id,{style:subtitleStyle(job.subtitle_style||{}),revision:job.style_revision||0});const stored=await bucket.upload(path,output,{contentType:'video/mp4',upsert:false});if(stored.error)throw Error('layout_render_receipt_uncertain');file={data:new Blob([output])};}
+ if(!file.data){if(job.source_kind==='telegram'?job.source_path!=='tg/'+job.actor_id+'/'+job.id+'/source.mp4':!job.source_path.startsWith('ig/'+job.actor_id+'/'))throw Error('layout_source_invalid');const source=await bucket.download(job.source_path);if(source.error||!source.data||source.data.size>20*1024*1024)throw Error('layout_source_unavailable');const output=await render(new Uint8Array(await source.data.arrayBuffer()),persianSrt(subtitleEditedContent(job).segments,subtitleEditedContent(job).lines),job.id,{style:subtitleStyle(job.subtitle_style||{}),revision:job.style_revision||0});const stored=await bucket.upload(path,output,{contentType:'video/mp4',upsert:false});if(stored.error)throw Error('layout_render_receipt_uncertain');file={data:new Blob([output])};}
  const bytes=new Uint8Array(await file.data.arrayBuffer());if(!mp4TrackKinds(bytes).audio)throw Error('layout_audio_missing');
  const signed=await bucket.createSignedUrl(path,3600);if(signed.error)throw Error('layout_result_unavailable');return {ok:true,preview_only:true,path,url:signed.data?.signedUrl,bytes:bytes.length};
 }
