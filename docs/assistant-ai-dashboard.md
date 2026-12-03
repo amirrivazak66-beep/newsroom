@@ -21,3 +21,5 @@ Handler/menu/privacy tests, notification claim/recheck/unknown-outcome tests, en
 Live own-status totals matched the independently checked budget/quota values. Public RPC execution was denied and the cron was active. Initial warnings were verified from persisted delivery states set only after Telegram success. No AI request or channel publication was used for testing.
 
 Webhook v109 and new alert endpoint v1 were read back with exact release matches. Existing webhook code is byte-identical outside the own-cost menu change, scoped handler route and new helper module. Security advisor reported only the pre-existing unrelated leaked-password warning. No Git commit.
+
+به‌روزرسانی صف، بسته و هزینهٔ مستقل هر حساب: [راهنما](instagram-queue-and-own-costs.md).

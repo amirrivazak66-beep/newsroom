@@ -355,23 +355,24 @@ Deno.serve(async (req: Request) => {
   };
 
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
-    const [{data:items,error},{data:waiting},{data:readyWaiting}] = await Promise.all([
+    const [{data:items,error},{data:waiting,error:waitingError},{data:readyWaiting,error:readyError},{data:uncertain,error:uncertainError}] = await Promise.all([
 db.from("news_items")
       .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state")
-      .eq("published", false).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
+      .eq("published", false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
       .order("scheduled_at", { ascending: true }).limit(8),
 db.from("radin_preview_jobs")
       .select("item_id,state,news_items!inner(title,rewritten_title,published,publication_state)").in("state", ["queued", "processing", "failed"])
-      .eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
+      .in("news_items.telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
       .order("requested_at", { ascending: false }).limit(8),
 db.from("news_items")
       .select("id,title,rewritten_title,editorial_revision").eq("published", false).is("telegram_message_id", null).eq("review_status", "pending").is("scheduled_at", null)
       .eq("publication_state", "idle")
-      .in("source_type", ["telegram", "website"]).in("telegram_chat_id", adminIds)
+      .in("source_type", ["telegram", "website", "instagram"]).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)])
       .not("graphic_image_url", "is", null).not("telegram_preview_message_id", "is", null)
-      .order("created_at", { ascending: false }).limit(5)
+      .order("created_at", { ascending: false }).limit(5),
+db.from("news_items").select("id,title,rewritten_title,publication_state").eq("published",false).eq("publication_state","unknown").in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).order("updated_at",{ascending:false}).limit(5)
     ]);
-    if (error) {
+    if (error||waitingError||readyError||uncertainError) {
       await telegram("sendMessage", { chat_id: chatId, text: "خواندن صف زمان‌بندی ناموفق بود." });
       return;
     }
@@ -407,11 +408,12 @@ db.from("news_items")
         keyboard.push([{text:"⚡ انتشار فوری: "+title.slice(0,38),callback_data:"botqueue:publish:"+item.id+":"+Number(item.editorial_revision||1)},{text:"لغو: "+title.slice(0,38),callback_data:"botqueue:discard:"+item.id}]);
       }
     }
+    if(uncertain?.length){lines.push("","⚠️ نیازمند بررسی نتیجهٔ ارسال در کانال — خودکار تکرار نمی‌شود:");for(const item of uncertain)lines.push("• "+String(item.rewritten_title||item.title||"خبر").slice(0,100));}
     lines.push("", "ترتیب خودکار بر اساس جدیدترین دریافت است؛ خبرهای نزدیک زمان انتشار جابه‌جا نمی‌شوند.");
     keyboard.push([{ text: "🔄 تازه‌سازی", callback_data: "botqueue:refresh" }, { text: "↩️ تنظیمات ربات", callback_data: "botsettings:refresh" }]);
     const params: any = { chat_id: chatId, text: lines.join("\n").slice(0, 3900), reply_markup: { inline_keyboard: keyboard }, disable_web_page_preview: true };
     if (messageId) {
-      await telegram("editMessageText", { ...params, message_id: messageId });
+      const sent=await telegram("editMessageText", { ...params, message_id: messageId });if(sent?.result?.ok===false&&!String(sent.result.description||"").includes("message is not modified"))await telegram("sendMessage",params);
     } else {
       await telegram("sendMessage", params);
     }
@@ -567,10 +569,11 @@ db.from("news_items")
       }
 
       const itemId = itemMatch[1];
+      if(requestIsAssistant){const own=await db.from("news_items").select("id").eq("id",itemId).eq("telegram_chat_id",userId).maybeSingle();if(own.error||!own.data){await answerCallback(String(callback.id),"این بسته فقط برای خبرهای خودتان در دسترس است.");return json({ok:true});}}
       if(!itemMatch[2]) {
         await answerCallback(String(callback.id), "روش طراحی کاور را انتخاب کنید.");
         await telegram("sendMessage",{chat_id:chatId,
-          text:"کاور ریلز را چطور طراحی کنیم؟\n\nکاور قالبی: عکس خبر و چیدمان‌های آماده.\nکاور خلاقانه AI: طراحی کامل تصویر و تایپوگرافی با OpenAI؛ مصرف اعتبار طراحی دارد. تا انتخاب شما طراحی شروع نمی‌شود.",
+          text:"کاور ریلز را چطور طراحی کنیم؟\n\nکاور قالبی: عکس خبر و تیتر در چیدمان آماده؛ بدون تولید تصویر پولی AI.\nکاور خلاقانه AI: طراحی کامل تصویر و تایپوگرافی با OpenAI؛ مصرف اعتبار طراحی دارد. تا انتخاب شما طراحی شروع نمی‌شود.",
           reply_markup:{inline_keyboard:[[{text:"کاور قالبی",callback_data:"insta:export:"+itemId+":0"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"}]]}});
         return json({ok:true});
       }
@@ -718,6 +721,7 @@ db.from("news_items")
       const messageId = callback.message?.message_id;
       const parts = data.split(":");
       const action = parts[1];
+      if(requestIsAssistant&&parts[2]){const own=await db.from("news_items").select("id").eq("id",parts[2]).eq("telegram_chat_id",userId).maybeSingle();if(own.error||!own.data){await answerCallback(String(callback.id),"این خبر در صف حساب شما نیست.");return json({ok:true});}}
       if (action === "refresh") {
         await answerCallback(String(callback.id));
         await showScheduledQueue(chat, messageId);
@@ -1205,11 +1209,11 @@ db.from("news_items")
     });
     return json({ ok: true });
   }
-  if (messageText === "🗓️ صف انتشار") {
+  if (messageText.replace(/[\uFE0E\uFE0F]/g,"").replace(/^[^\p{L}\p{N}]+/u,"").trim() === "صف انتشار" || command === "/queue") {
     if (!isAdmin) {
       await telegram("sendMessage", { chat_id: chatId, text: "نمایش صف فقط برای مدیر ربات در دسترس است.", reply_markup: mainMenuReplyMarkup(isAdmin, trialActive) });
     } else {
-      await showScheduledQueue(chatId);
+      try{await showScheduledQueue(chatId);}catch{await telegram("sendMessage",{chat_id:chatId,text:"نمایش صف موقتاً ناموفق بود؛ /queue را دوباره بزنید. هیچ خبری دوباره منتشر نشد."});}
     }
     return json({ ok: true });
   }

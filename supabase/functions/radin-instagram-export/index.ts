@@ -1,3 +1,4 @@
+import {instagramExportSource} from '../_shared/instagram-export-source.mjs';
 import { watermarkAsset } from '../_shared/media-watermark.mjs';
 import { loadTrialBrand, buildTrialBrandSvg } from "../_shared/trial-branding.mjs";
 import { generateStoryArt, generateCreativeCover, STORY_ART_MODEL } from "./story-art.mjs";
@@ -117,7 +118,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: item, error: itemError } = await db
     .from("news_items")
-    .select("id,title,rewritten_title,summary,original_summary,rewritten_text,graphic_image_url,image_url,original_image_url,pub_date,updated_at,telegram_chat_id")
+    .select("id,title,rewritten_title,summary,original_summary,rewritten_text,graphic_image_url,image_url,original_image_url,pub_date,updated_at,telegram_chat_id,instagram_import_id,instagram_selected_index")
     .eq("id", itemId)
     .maybeSingle();
 
@@ -129,57 +130,16 @@ Deno.serve(async (req: Request) => {
   const cleanTitle = cleanCaptionPart(item.rewritten_title || item.title);
   if (!cleanTitle) return json({ error: "تیتر خبر خالی است؛ برای خروجی اینستاگرام تیتر لازم است." }, 409);
 
-  let graphicUrl: URL;
   try {
-    graphicUrl = new URL(String(item.original_image_url || item.image_url || ""));
-  } catch {
-    return json({ error: "تصویر اصلی خبر برای ساخت استوری در دسترس نیست." }, 422);
-  }
-  const projectHost = new URL(supabaseUrl).host;
-  if (graphicUrl.host !== projectHost || !graphicUrl.pathname.includes("/storage/v1/object/public/radin-graphics/")) {
-    return json({ error: "فایل پوستر در فضای ذخیره‌سازی عمومی رادین پیدا نشد." }, 422);
-  }
-
-  try {
-    const imageResponse = await fetch(graphicUrl, { redirect: "error", signal: AbortSignal.timeout(20000) });
-    if (!imageResponse.ok) throw new Error("Could not load the approved poster");
-    const imageType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-    if (!["image/png", "image/jpeg", "image/webp"].includes(imageType)) {
-      throw new Error("Approved poster must be PNG, JPEG, or WebP");
-    }
-    const imageBytes = new Uint8Array(await imageResponse.arrayBuffer());
-    if (imageBytes.byteLength < 100 || imageBytes.byteLength > 20 * 1024 * 1024) {
-      throw new Error("Approved poster size is outside the supported range");
-    }
-
+    const source=await instagramExportSource(db,item,supabaseUrl),imageBytes=source.bytes,imageType=source.type;
+    if(imageBytes.byteLength<100)throw Error('instagram_image_empty');
     const imageData = "data:" + imageType + ";base64," + toBase64(imageBytes);
     const bodyText = cleanCaptionPart(item.rewritten_text || item.summary || item.original_summary);
     const artFingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(cleanTitle + "\n" + bodyText + (trialBrand ? "\nbrand:"+trialBrand.telegram_user_id+":"+trialBrand.updated_at : ""))))).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,24);
     const artPath = "instagram/story-art/" + item.id + "-" + artFingerprint + "-hq95.jpg";
-    const artPromise = mode === "creative" || trialBrand ?  Promise.resolve("") : (async () => {
-      const cached = await db.storage.from("radin-graphics").download(artPath);
-      if(cached.data && cached.data.size > 100) return "data:image/jpeg;base64," + toBase64(new Uint8Array(await cached.data.arrayBuffer()));
-      const generated = await generateStoryArt({
-      title: cleanTitle, summary: bodyText,
-      apiKey: Deno.env.get("OPENAI_API_KEY") || "",
-      request: (url: string, options: RequestInit) => budgetedAiFetch(db,item.id,url,options),
-      record: async ({status,usage = {}}: any) => {
-        const {error} = await db.from("ai_usage_events").insert({
-          item_id:item.id,provider:"openai",model:STORY_ART_MODEL,task:"story_background",status,
-          input_tokens:usage.input_tokens ?? null,output_tokens:usage.output_tokens ?? null,
-          cost_known:false,estimated_cost_usd:null,raw_usage:usage,
-        });
-        if(error)console.error("story_background_usage_log_failed");
-      },
-    });
-      const raw = atob(generated.split(",")[1]);
-      const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
-      const saved = await db.storage.from("radin-graphics").upload(artPath,bytes,{contentType:"image/jpeg",upsert:true});
-      if(saved.error)throw new Error("ذخیره پس‌زمینه استوری ناموفق بود.");
-      return generated;
-    })();
+    const artPromise = Promise.resolve("");
     const summaryPath = "instagram/reel-text/" + item.id + "-" + artFingerprint + ".json";
-    const summaryPromise = (async () => {
+    const summaryPromise = mode === "template" ? Promise.resolve("") : (async () => {
       const cached = await db.storage.from("radin-graphics").download(summaryPath);
       if(cached.data){
         try { const value=JSON.parse(await cached.data.text());if(validateStorySummary(value.summary))return value.summary as string; }catch{}

@@ -1,3 +1,4 @@
+import {formatActorAiCosts} from './actor-ai-costs.mjs';
 const assistantFa=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n);
 const assistantUsd=n=>'$'+Number(n).toFixed(3);
 export function validateAssistantAiStatus(status,actor){
@@ -12,12 +13,15 @@ export function formatAssistantAiStatus(status){
 }
 export async function handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds=[],isAssistant=false}){
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,text=String(m?.text||'').trim(),data=String(cb?.data||'');
- const requested=['💳 هزینه کارهای AI','🤖 مصرف AI','/my_ai_costs'].includes(text)||data.startsWith('assistantcost:');if(!requested||ownerIds.map(String).includes(actor))return false;
+ const requested=['💳 هزینه کارهای AI','🤖 مصرف AI','/my_ai_costs'].includes(text)||data.startsWith('assistantcost:');if(!requested)return false;const owner=ownerIds.map(String).includes(actor);
  const send=text=>telegram('sendMessage',{chat_id:chat.id,text});
- if(chat?.type!=='private'||String(chat.id)!==actor||!isAssistant){if(cb)await answerCallback(String(cb.id),'این گزارش فقط برای حساب فعال خودتان در گفت‌وگوی خصوصی است.');else if(chat)await send('این گزارش فقط برای دستیار فعال، در گفت‌وگوی خصوصی خودش در دسترس است.');return true;}
+ if(chat?.type!=='private'||String(chat.id)!==actor||(!isAssistant&&!owner)){if(cb)await answerCallback(String(cb.id),'این گزارش فقط برای حساب فعال خودتان در گفت‌وگوی خصوصی است.');else if(chat)await send('این گزارش فقط برای دستیار فعال، در گفت‌وگوی خصوصی خودش در دسترس است.');return true;}
  if(cb){if(data!=='assistantcost:refresh'){await answerCallback(String(cb.id),'گزینهٔ گزارش معتبر نیست.');return true;}await answerCallback(String(cb.id));}
+ const {data:costs,error:costError}=await db.rpc('actor_ai_cost_rows',{p_actor:Number(actor)});
+ if(owner){try{if(costError)throw Error();await telegram('sendMessage',{chat_id:chat.id,text:formatActorAiCosts(costs,actor).slice(0,3900),reply_markup:{inline_keyboard:[[{text:'🔄 هزینه‌های خودم',callback_data:'assistantcost:refresh'}],[{text:'📊 گزارش کل ربات (مدیر)',callback_data:'botusage:month'}]]}});}catch{await send('گزارش هزینهٔ خودتان قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود.');}return true;}
+ let ownRows='ریز هزینه‌ها فعلاً قابل دریافت نیست.';try{if(!costError)ownRows=formatActorAiCosts(costs,actor);}catch{}
  const {data:status,error}=await db.rpc('assistant_ai_cost_status',{p_actor:Number(actor)});
- try{if(error)throw Error('unavailable');validateAssistantAiStatus(status,actor);await telegram('sendMessage',{chat_id:chat.id,text:formatAssistantAiStatus(status),reply_markup:{inline_keyboard:[[{text:'🔄 به‌روزرسانی مصرف من',callback_data:'assistantcost:refresh'}]]}});}catch{await send('گزارش مصرف شما در حال حاضر قابل دریافت نیست؛ عدد صفر یا ماندهٔ ساختگی نمایش داده نمی‌شود. کمی بعد دوباره تلاش کنید.');}return true;
+ try{if(error)throw Error('unavailable');validateAssistantAiStatus(status,actor);await telegram('sendMessage',{chat_id:chat.id,text:(formatAssistantAiStatus(status)+'\n\n'+ownRows).slice(0,3900),reply_markup:{inline_keyboard:[[{text:'🔄 به‌روزرسانی مصرف من',callback_data:'assistantcost:refresh'}]]}});}catch{await send('گزارش مصرف شما در حال حاضر قابل دریافت نیست؛ عدد صفر یا ماندهٔ ساختگی نمایش داده نمی‌شود. کمی بعد دوباره تلاش کنید.');}return true;
 }
 export function formatAssistantBudgetAlert(alert,status){
  validateAssistantAiStatus(status,alert.assistant_id);const money=alert.metric==='budget',used=money?status.budget.used_usd:status.posters.used,limit=money?status.budget.daily_usd:status.posters.daily_limit,remaining=money?status.budget.remaining_usd:status.posters.remaining;

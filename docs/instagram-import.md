@@ -65,3 +65,5 @@ The final timing-only optimization was initially rejected by automatic approval 
 
 
 Credential probe follow-up: import worker v4 adds a read-only configuration probe after existing internal authorization. It returns only booleans and Apify HTTP status, never secret values or account data; `/v2/users/me` is used only when a nonempty token exists. Test confirms unauthorized requests cannot reach it. A live probe reported bot_configured=true and provider_configured=false, even after worker refresh. The screenshot confirms the spelling of the secret name but does not establish that it was saved in project gtbrkufbsllbosdyogfx. No paid Actor request or feature activation occurred.
+
+به‌روزرسانی صف، بسته و هزینهٔ مستقل هر حساب: [راهنما](instagram-queue-and-own-costs.md).
