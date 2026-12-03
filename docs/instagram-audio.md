@@ -1,0 +1,13 @@
+# Preserve Instagram audio — 2026-12-03
+
+The provider can return separate `videoUrl` (DASH video-only) and `audioUrl` (AAC audio-only). The old normalizer discarded `audioUrl`, so the silent input was already missing audio before watermarking. This was reproduced on a real public reel: the original provider video and the bot download had identical byte lengths and both lacked an audio stream.
+
+The normalizer now retains and validates the separate audio URL for each video, including carousel children. Before any preview/storage manifest is delivered, the importer inspects actual MP4 track handlers. Embedded audio is preserved without reprocessing. If a separate audio track exists, it downloads through the same bounded CDN-only fetch policy, then merges through the existing Cloudinary account. Inputs stay authenticated; no logo is added by audio merging. A private content-keyed cache avoids repeated processing. A missing audio track after merging fails closed before Telegram delivery. The watermark stage independently rejects loss of an existing audio track.
+
+This consumes Cloudinary processing/storage quota when merging is necessary; it is not an OpenAI call. The existing 80% quota cutoff is retained. There is no new Apify run, AI generation, subtitle generation or channel publication for repair. Original silent media remains silent. Audio URLs are never accepted directly from an end-user request.
+
+An internal authenticated maintenance operation (`x-radin-config-check: instagram_audio`, JSON `job_id`, `prepare:true`, optional bounded `index`) rereads the existing provider run without starting another run. It refuses already published, claimed, sending, unknown or sent news. Optional `send_preview:true` sends only to the job's recorded active staff account; no supplied chat ID is accepted. This operation does not edit publication/cache records itself. Do not retry an uncertain private preview automatically.
+
+Verification: real merged output was independently checked with ffprobe: H.264 video + AAC audio, original 47.333-second video duration preserved. The real sample's private preview succeeded and its still-unpublished job/news caches were repaired together under row locks and revision checks. That operational repair is deliberately not replayed by migrations. No other old requests were requeued. Regression tests cover split streams, embedded audio, genuinely silent sources, malformed containers, CDN validation, private cache reuse, quota stop and output audio loss.
+
+Verified deployed versions: import worker v14; watermark v7. Exact read-back snapshots and hashes are in `supabase/deployments/`.

@@ -1,3 +1,4 @@
+import {assertWatermarkAudioPreserved} from '../_shared/media-watermark.mjs';
 import {cleanGeneratedTemplateUrl} from '../_shared/generated-image-policy.mjs';
 import { publicSourceFetch } from '../_shared/public-fetch.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
@@ -77,7 +78,7 @@ Deno.serve(async(req:Request)=>{
    }
    const bytes=await wmBoundedBytes(response,type==='video'?20*1024*1024:10*1024*1024);if(!watermarkMagic(bytes,type))throw Error('watermark_media_invalid');
    submitted=true;const asset=await upload(bytes,type,'newsroom/media/'+hash);
-   const output=await resultBytes(asset,type);if(!watermarkMagic(output,type))throw Error('watermark_output_invalid');
+   const output=await resultBytes(asset,type);if(!watermarkMagic(output,type))throw Error('watermark_output_invalid');if(type==='video')assertWatermarkAudioPreserved(bytes,output);
    let result:any;
    if(type==='image'&&/^https?:\/\//.test(source)){
     const path='watermark/'+item.id+'/'+hash+'.png';const saved=await db.storage.from('radin-graphics').upload(path,output,{contentType:'image/png',upsert:false});if(saved.error)throw Error('watermark_storage_failed');

@@ -20,7 +20,7 @@ export function normalizeInstagramPost(rows,expected){
  if(instagramBlockedAuthor(username)||blockedNewsSource({url:'https://www.instagram.com/'+username+'/',title:username,text:String(row.caption||'')}))throw Error('blocked_source_policy');
  const children=row.type==='Sidecar'?row.childPosts:null;if(row.type==='Sidecar'&&(!Array.isArray(children)||children.length<2))throw Error('instagram_album_incomplete');
  const list=children||[row];if(list.length>20)throw Error('instagram_album_too_large');
- const media=list.map((m,i)=>{const video=m.type==='Video'||m.isVideo===true;if(!video&&!['Image','Sidecar'].includes(m.type||row.type))throw Error('instagram_media_type_invalid');return {index:i,type:video?'video':'photo',url:instagramCdnUrl(video?m.videoUrl:m.displayUrl),thumbnail:video&&m.displayUrl?instagramCdnUrl(m.displayUrl):null};});
+ const media=list.map((m,i)=>{const video=m.type==='Video'||m.isVideo===true;if(!video&&!['Image','Sidecar'].includes(m.type||row.type))throw Error('instagram_media_type_invalid');return {index:i,type:video?'video':'photo',url:instagramCdnUrl(video?m.videoUrl:m.displayUrl),thumbnail:video&&m.displayUrl?instagramCdnUrl(m.displayUrl):null,...(video?{audio_url:m.audioUrl?instagramCdnUrl(m.audioUrl):null}:{})};});
  const date=Date.parse(row.timestamp||'');return {url:expected.url,shortcode:expected.shortcode,username,caption:String(row.caption||'').slice(0,10000),published_at:Number.isFinite(date)?new Date(date).toISOString():null,media};
 }
 export function validateInstagramStoredMedia(value){

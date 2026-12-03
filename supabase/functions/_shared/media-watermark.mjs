@@ -1,3 +1,5 @@
+import {mp4TrackKinds} from './mp4-tracks.mjs';
+export function assertWatermarkAudioPreserved(source,output){if(mp4TrackKinds(source).audio&&!mp4TrackKinds(output).audio)throw Error('watermark_audio_lost');}
 export const WATERMARK_VERSION='radin-v1';
 export const WATERMARK_LOGO='newsroom/radin-watermark-v1';
 export function watermarkTransform(type){
