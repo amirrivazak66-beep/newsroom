@@ -1,3 +1,4 @@
+import {handleBotSupportCenter} from '../_shared/bot-support-center.mjs';
 import {telegramSubtitleOffer} from '../_shared/telegram-video-source.mjs';
 import {handleAssistantAiDashboard} from '../_shared/assistant-ai-dashboard.mjs';
 import {canManageEconomicTemplate} from '../_shared/economic-template-access.mjs';
@@ -76,6 +77,7 @@ Deno.serve(async (req: Request) => {
     if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
+    if(isAdmin)menu.keyboard.push([{text:"🛠 پشتیبانی و تعمیر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
     return menu;
   };
@@ -440,6 +442,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
   if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
   if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  if(await handleBotSupportCenter({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds,isAssistant:requestIsAssistant}))return json({ok:true});
   if(requestIsAssistant && update.callback_query && !assistantCallbackAllowed(String(update.callback_query.data||""))){
     await answerCallback(String(update.callback_query.id),"این بخش فقط برای ادمین اصلی فعال است.");return json({ok:true});
@@ -1259,7 +1262,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       url: "tg://user?id=" + id,
       style: "primary",
     }]);
-    if (isAdmin) supportKeyboard.unshift([{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
+    if (isAdmin) supportKeyboard.unshift([{ text: "🛠 پشتیبانی و تعمیر همه بخش‌ها", callback_data: "rpr:home" }], [{ text: "🎬 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
     const supportSent = await telegram("sendMessage", {
       chat_id: chatId,
       text: supportTargets.length
@@ -1269,7 +1272,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       disable_web_page_preview: true,
     });
     if (supportSent.response.status === 400 && supportSent.result?.ok === false) {
-      await telegram("sendMessage", { chat_id: chatId, text: "💬 پشتیبانی\nتلگرام لینک تماس مستقیم را نپذیرفت. برای بررسی خطای زیرنویس از دکمهٔ زیر یا /support_errors استفاده کنید؛ کد و شناسهٔ درخواست را برای مدیر خود بفرستید.", ...(isAdmin ? { reply_markup: { inline_keyboard: [[{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]] } } : {}) });
+      await telegram("sendMessage", { chat_id: chatId, text: "💬 پشتیبانی\nتلگرام لینک تماس مستقیم را نپذیرفت. برای بررسی خطای زیرنویس از دکمهٔ زیر یا /support_errors استفاده کنید؛ کد و شناسهٔ درخواست را برای مدیر خود بفرستید.", ...(isAdmin ? { reply_markup: { inline_keyboard: [[{ text: "🛠 پشتیبانی و تعمیر", callback_data: "rpr:home" }]] } } : {}) });
     }
     return json({ ok: true });
   }
