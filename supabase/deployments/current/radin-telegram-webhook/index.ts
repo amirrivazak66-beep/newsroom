@@ -134,7 +134,8 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   const rows=[[{text:'🔄 بررسی دوباره وضعیت',callback_data:'ig:fa:status:'+id}]];
   if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')rows.unshift([{text:'🎬 افزایش سقف تا ۱۸۰ ثانیه',callback_data:'ig:fa:extend:'+id}]);
   if(job.state==='review')rows.unshift([{text:'🎨 تنظیمات و ساخت پیش‌نمایش',callback_data:'ig:ss:open:'+id}]);
-  for(const manager of ownerIds.map(String).filter(x=>x!==String(actor)).slice(0,2))rows.push([{text:'💬 ارسال کد به مدیر',url:'tg://user?id='+manager}]);
+  // User-ID contact links may reject the entire Telegram message (BUTTON_USER_INVALID).
+  rows.push([{text:'🛠 خطاهای زیرنویس من',callback_data:'ig:errors'}]);
   await send('🛠 پشتیبانی خطای زیرنویس\nوضعیت: '+videoPersianState(job.state)+'\nکد پیگیری: '+(/^[a-z0-9_]{1,120}$/.test(job.error_code||'')?job.error_code:'بدون کد')+'\nشناسه درخواست: '+id+'\n\n'+videoErrorHelp(job)+'\n\nهیچ تولید یا انتشاری با بازکردن پشتیبانی انجام نشده است.',{reply_markup:{inline_keyboard:rows}});return true;
  }
  if(action==='extend'){const r=await db.rpc('extend_video_persian_duration',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||!r.data){await send('ثبت مجدد ممکن نیست؛ خبر تغییر کرده یا درخواست قابل تمدید نیست.');return true;}await send('سقف این درخواست به ۱۸۰ ثانیه افزایش یافت. سقف مصرف OpenAI: $0.03؛ سهمیهٔ پردازش و هزینهٔ کاور جداست. فقط پس از تأیید شما پردازش شروع می‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.03',callback_data:'ig:fa:confirm:'+id}]]}});return true;}
@@ -2285,7 +2286,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       style: "primary",
     }]);
     if (isAdmin) supportKeyboard.unshift([{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
-    await telegram("sendMessage", {
+    const supportSent = await telegram("sendMessage", {
       chat_id: chatId,
       text: supportTargets.length
         ? "برای پشتیبانی، روی نام یکی از مدیران بزنید و پیام خود را در گفت‌وگوی خصوصی برای او بفرستید."
@@ -2293,6 +2294,9 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       reply_markup: supportKeyboard.length ? { inline_keyboard: supportKeyboard } : undefined,
       disable_web_page_preview: true,
     });
+    if (supportSent.response.status === 400 && supportSent.result?.ok === false) {
+      await telegram("sendMessage", { chat_id: chatId, text: "💬 پشتیبانی\nتلگرام لینک تماس مستقیم را نپذیرفت. برای بررسی خطای زیرنویس از دکمهٔ زیر یا /support_errors استفاده کنید؛ کد و شناسهٔ درخواست را برای مدیر خود بفرستید.", ...(isAdmin ? { reply_markup: { inline_keyboard: [[{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]] } } : {}) });
+    }
     return json({ ok: true });
   }
   if (command === "/start") {

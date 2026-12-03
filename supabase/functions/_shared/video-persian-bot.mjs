@@ -35,7 +35,8 @@ export async function handleVideoPersian({db,telegram,answerCallback,update,acto
   const rows=[[{text:'🔄 بررسی دوباره وضعیت',callback_data:'ig:fa:status:'+id}]];
   if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')rows.unshift([{text:'🎬 افزایش سقف تا ۱۸۰ ثانیه',callback_data:'ig:fa:extend:'+id}]);
   if(job.state==='review')rows.unshift([{text:'🎨 تنظیمات و ساخت پیش‌نمایش',callback_data:'ig:ss:open:'+id}]);
-  for(const manager of ownerIds.map(String).filter(x=>x!==String(actor)).slice(0,2))rows.push([{text:'💬 ارسال کد به مدیر',url:'tg://user?id='+manager}]);
+  // User-ID contact links may reject the entire Telegram message (BUTTON_USER_INVALID).
+  rows.push([{text:'🛠 خطاهای زیرنویس من',callback_data:'ig:errors'}]);
   await send('🛠 پشتیبانی خطای زیرنویس\nوضعیت: '+videoPersianState(job.state)+'\nکد پیگیری: '+(/^[a-z0-9_]{1,120}$/.test(job.error_code||'')?job.error_code:'بدون کد')+'\nشناسه درخواست: '+id+'\n\n'+videoErrorHelp(job)+'\n\nهیچ تولید یا انتشاری با بازکردن پشتیبانی انجام نشده است.',{reply_markup:{inline_keyboard:rows}});return true;
  }
  if(action==='extend'){const r=await db.rpc('extend_video_persian_duration',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||!r.data){await send('ثبت مجدد ممکن نیست؛ خبر تغییر کرده یا درخواست قابل تمدید نیست.');return true;}await send('سقف این درخواست به ۱۸۰ ثانیه افزایش یافت. سقف مصرف OpenAI: $0.03؛ سهمیهٔ پردازش و هزینهٔ کاور جداست. فقط پس از تأیید شما پردازش شروع می‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.03',callback_data:'ig:fa:confirm:'+id}]]}});return true;}

@@ -1260,7 +1260,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       style: "primary",
     }]);
     if (isAdmin) supportKeyboard.unshift([{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]);
-    await telegram("sendMessage", {
+    const supportSent = await telegram("sendMessage", {
       chat_id: chatId,
       text: supportTargets.length
         ? "برای پشتیبانی، روی نام یکی از مدیران بزنید و پیام خود را در گفت‌وگوی خصوصی برای او بفرستید."
@@ -1268,6 +1268,9 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       reply_markup: supportKeyboard.length ? { inline_keyboard: supportKeyboard } : undefined,
       disable_web_page_preview: true,
     });
+    if (supportSent.response.status === 400 && supportSent.result?.ok === false) {
+      await telegram("sendMessage", { chat_id: chatId, text: "💬 پشتیبانی\nتلگرام لینک تماس مستقیم را نپذیرفت. برای بررسی خطای زیرنویس از دکمهٔ زیر یا /support_errors استفاده کنید؛ کد و شناسهٔ درخواست را برای مدیر خود بفرستید.", ...(isAdmin ? { reply_markup: { inline_keyboard: [[{ text: "🛠 خطاهای زیرنویس من", callback_data: "ig:errors" }]] } } : {}) });
+    }
     return json({ ok: true });
   }
   if (command === "/start") {
