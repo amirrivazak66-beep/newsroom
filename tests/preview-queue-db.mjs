@@ -23,6 +23,8 @@ assert.equal(job.item_id,ids[2]);assert.equal((await db.query('select * from cla
 assert.equal((await db.query('select finish_radin_preview($1,$2,null) as ok',[job.item_id,ids[0]])).rows[0].ok,false);
 await db.query('select finish_radin_preview($1,$2,null)',[job.item_id,job.lease_token]);
 job=(await db.query('select * from claim_radin_preview()')).rows[0];assert.equal(job.item_id,ids[1]);
+// Distinct timestamps model a request arriving after the lease (PGlite clock may share a millisecond).
+await db.exec("reset role; update radin_preview_jobs set locked_at=now()-interval '1 second' where state='processing'; set role service_role");
 // New request during a leased render is not lost.
 await db.query('select enqueue_radin_preview($1,111)',[job.item_id]);
 await db.query('select finish_radin_preview($1,$2,null)',[job.item_id,job.lease_token]);
