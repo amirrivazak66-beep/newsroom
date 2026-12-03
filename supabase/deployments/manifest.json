@@ -294,6 +294,27 @@
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       ]
+    },
+    {
+      "slug": "radin-subtitle-pilot",
+      "name": "radin-subtitle-pilot",
+      "status": "ACTIVE",
+      "version": 1,
+      "verify_jwt": true,
+      "import_map": true,
+      "ezbr_sha256": "e81fe4b7b4b8f52ccfe1a114f95a2c64950fef2437419af05f76de38ec54237c",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-subtitle-pilot/index.ts",
+          "sha256": "c628c011b457892d43b82ce6ca2bc0db10c98fd4b7caede0712d189baef5978a"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-subtitle-pilot/deno.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
     }
   ]
 }

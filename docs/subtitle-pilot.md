@@ -1,0 +1,9 @@
+# Authorized subtitle sample — 2026-12-03
+
+This is a fixed-sample experiment, not a generally available Telegram subtitle feature. An internal JWT-protected endpoint also requires paired server credentials or the verified cron secret. It accepts no caller-supplied URL, model, item, chat, rate or spending cap. No scheduler invokes it.
+
+A fixed unique usage-event ID is claimed before any paid call. Completed calls return the stored transcript; pending, failed or unknown calls cannot automatically retry. The existing budget guard reserves at most the approved $0.02. One `whisper-1` transcription request returns English segments and timestamps. For this pilot, the documented $0.006/minute rate and conservative whole-second rounding yielded $0.0048. The usage ledger stores the transcript privately, rate snapshot and linked reservation; settlement is explicit because the existing settlement trigger only fires on INSERT, while this pilot completes its claim using UPDATE.
+
+Whisper is deprecated with a documented shutdown date of 2027-02-26. It was used for this time-limited compatibility sample because it supplies segment timing. A future general feature must use a supported transcription/alignment path, selectable limits, user review and durable render jobs. Do not silently extend this fixed pilot to other videos.
+
+The Persian translation was prepared in conversation without a second paid model call. ASS/SRT subtitles were rendered locally with FFmpeg/libass and Noto Sans Arabic, keeping the original AAC audio packets unchanged. The final output retained 1080x1920, 47.333-second video and matching audio packet SHA-256. No additional watermark, Telegram publication or news edit was performed by the subtitle pilot. Sample video, translations and transcript are not committed to this public repository.

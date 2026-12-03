@@ -1,6 +1,6 @@
-# Verified production archive — 2026-12-02
+# Verified production archive — updated 2026-12-03
 
-`current/` contains the exact source files read back from all 14 active Supabase Edge Functions. `manifest.json` records deployed versions, gateway JWT flags, import-map settings and SHA-256 hashes of each file. Source bytes were preserved; no credentials or runtime database rows were exported.
+`current/` contains the exact source files read back from 15 active Supabase Edge Functions (including the fixed, internal subtitle pilot). `manifest.json` records deployed versions, gateway JWT flags, import-map settings and SHA-256 hashes of each file. Source bytes were preserved; no credentials or runtime database rows were exported.
 
 These snapshots are the authority for the deployed backend. The modular files under `supabase/functions/` include development sources and regression-test entrypoints; some hotfixes were assembled directly into production bundles. Do not bulk-deploy those modular entrypoints as a production restore. Reconcile and test the relevant snapshot before making a future release.
 
