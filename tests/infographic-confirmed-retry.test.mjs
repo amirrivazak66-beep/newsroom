@@ -7,7 +7,9 @@ for(const file of ['hardening/ai-budget.sql','ai-cost-report.sql','ai-cost-ledge
 await db.exec('create table radin_preview_jobs(item_id uuid primary key,requested_at timestamptz);grant all on radin_preview_jobs to service_role');
 await db.exec(readFileSync(new URL('../supabase/ai-budget-manual-retry.sql',import.meta.url),'utf8'));
 await db.exec('grant select,insert,update on ai_daily_budgets to service_role');
-await db.exec(`create table infographic_studio_jobs(id uuid primary key,item_id uuid,actor_id bigint,state text,updated_at timestamptz);create table infographic_studio_tickets(id uuid primary key,job_id uuid,actor_id bigint,operation text,consumed boolean,stamp timestamptz,created_at timestamptz,expires_at timestamptz);grant all on infographic_studio_jobs,infographic_studio_tickets to service_role;`);
+await db.exec('create table infographic_studio_jobs(id uuid primary key,item_id uuid,actor_id bigint,state text,updated_at timestamptz)');
+const ticketSchema=readFileSync(new URL('../supabase/infographic-studio.sql',import.meta.url),'utf8').split('\n').find(line=>line.startsWith('create table public.infographic_studio_tickets('));await db.exec(ticketSchema);
+await db.exec('grant all on infographic_studio_jobs,infographic_studio_tickets to service_role');
 await db.exec(readFileSync(new URL('../supabase/infographic-confirmed-retry.sql',import.meta.url),'utf8'));
 const id='c8a5effe-74a7-4354-8084-1f323bd9cfaf',job='11111111-1111-4111-8111-111111111111';
 await db.query('insert into news_items values($1,12345)',[id]);
@@ -15,7 +17,7 @@ await db.query("insert into ai_budget_reservations(item_id,kind,provider,estimat
 const reserve=async()=>(await db.query("select reserve_ai_budget($1,'text','research') r",[id])).rows[0].r;
 assert.equal((await reserve()).reason,'ai_budget_retry_limit');
 await db.query("insert into infographic_studio_jobs values($1,$2,12345,'reading',now()-interval '20 seconds')",[job,id]);
-await db.query("insert into infographic_studio_tickets values(gen_random_uuid(),$1,12345,'read',false,now()-interval '40 seconds',now()-interval '30 seconds',now()+interval '10 minutes')",[job]);
+await db.query("insert into infographic_studio_tickets(job_id,actor_id,operation,cap_usd,consumed,stamp,expires_at) values($1,12345,'read',.05,false,now()-interval '40 seconds',now()+interval '14 minutes 30 seconds')",[job]);
 assert.equal((await reserve()).reason,'ai_budget_retry_limit','quote without confirm never resets retries');
 await db.exec('update infographic_studio_tickets set consumed=true');
 await db.exec('update ai_budget_policy set daily_usd=.01');assert.equal((await reserve()).reason,'ai_budget_daily_limit','new consent does not bypass monetary policy');await db.exec('update ai_budget_policy set daily_usd=1');
