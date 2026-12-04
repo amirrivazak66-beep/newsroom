@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 
-for(const fn of ['radin-telegram-webhook','radin-assistant-budget-alerts','radin-preview-queue'])test(fn+' parses as one module, including all embedded helpers',()=>{
+for(const fn of ['radin-telegram-webhook','radin-assistant-budget-alerts','radin-preview-queue','radin-scheduled-publisher','radin-infographic-studio'])test(fn+' parses as one module, including all embedded helpers',()=>{
  const source=readFileSync(new URL('../supabase/deployments/current/'+fn+'/index.ts',import.meta.url),'utf8');
  const js=stripTypeScriptTypes(source);
  const result=spawnSync(process.execPath,['--check','--input-type=module'],{input:js,encoding:'utf8'});

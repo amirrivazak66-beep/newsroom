@@ -105,15 +105,15 @@
       "slug": "radin-scheduled-publisher",
       "name": "radin-scheduled-publisher",
       "status": "ACTIVE",
-      "version": 11,
+      "version": 12,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "86e3cf45afc35add00bad2a667f517e013607c70b4c9cc5cfa647d37d3f37706",
+      "ezbr_sha256": "42f9a8b8449704455114a7fff89323cdef2c8217860554834d9017ecc73a2626",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-scheduled-publisher/index.ts",
-          "sha256": "71619820122b8e6b811999e2b0aa21a7e6e52f0509347798c4588937abb1fd97"
+          "sha256": "b1ce6f30fc17d77b332c6ec6ac8502de72137cdeeacb036b373d4d4a568a97ad"
         },
         {
           "name": "deno.json",
@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 142,
+      "version": 144,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "48df602b86f01c20bf2304eee13015c6d9856f7a9e925fa93ac2a0efcbcbc73f",
+      "ezbr_sha256": "f2cbab6c5cd86f76c3e9aeee32559305f5fef90bdb820007c8923603d2db7dd4",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "036f384ba8236a7b8bc398d617057fc33e177a072d91956cb0bca6ab5aa62b90"
+          "sha256": "f557b9ee38529689bfe1b37736bf76a764787f8ad24ffc7378a114eaadda48d2"
         },
         {
           "name": "deno.json",
@@ -341,15 +341,15 @@
       "slug": "radin-infographic-studio",
       "name": "radin-infographic-studio",
       "status": "ACTIVE",
-      "version": 8,
+      "version": 10,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "580999c48bdbc803a2468e10a2a5949388917fbebe77a321c726831996f405b2",
+      "ezbr_sha256": "65b50d470ad6d5111eb2378d8f71dbb1eff707ca580671ce6063248f6d5158be",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-infographic-studio/index.ts",
-          "sha256": "25af91655d8932bca96bdfdb61d2f0cc3bd3f9dd3b11be7d24d8903a05a62ec3"
+          "sha256": "1ab2658ee373c9a99c2aa213331a1091f05c7c13cf6c10df4ff2e7920e32528f"
         },
         {
           "name": "deno.json",

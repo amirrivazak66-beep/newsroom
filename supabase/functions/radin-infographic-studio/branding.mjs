@@ -1,5 +1,5 @@
-export const INFOGRAPHIC_BRANDING_VERSION='radin-infographic-footer-v1';
-export function infographicBrandPixels(image,logo){
+export const INFOGRAPHIC_BRANDING_VERSION='radin-infographic-footer-v2';
+export function infographicBrandPixels(image,logo,contacts){
  if(!Number.isInteger(image.width)||!Number.isInteger(image.height)||image.width<64||image.width>2048||image.height<64||image.height>4096||image.width*image.height>8e6||image.data.length!==image.width*image.height*4)throw Error('infographic_brand_image_invalid');
  if(logo.depth!==8||logo.channels!==4||logo.width*logo.height>1048576||logo.data.length!==logo.width*logo.height*4)throw Error('infographic_brand_logo_invalid');
  let left=logo.width,top=logo.height,right=-1,bottom=-1;
@@ -13,6 +13,11 @@ export function infographicBrandPixels(image,logo){
   let alpha=0;const color=[0,0,0];
   for(const [dx,dy,w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]){const px=Math.max(left,Math.min(right,ix+dx)),py=Math.max(top,Math.min(bottom,iy+dy)),i=(py*logo.width+px)*4,a=logo.data[i+3]/255*w;alpha+=a;for(let c=0;c<3;c++)color[c]+=logo.data[i+c]*a;}
   const i=((oy+y)*width+ox+x)*4;for(let c=0;c<3;c++)data[i+c]=Math.round(color[c]+data[i+c]*(1-alpha));
+ }
+ if(contacts){
+  if(contacts.channels!==4||contacts.depth!==8||contacts.data.length!==contacts.width*contacts.height*4)throw Error('infographic_contacts_invalid');
+  const available=ox-margin*2,cs=Math.min(available/contacts.width,footer/contacts.height),cw=Math.round(contacts.width*cs),ch=Math.round(contacts.height*cs),cx=margin,cy=image.height+Math.floor((footer-ch)/2);
+  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){const si=(Math.min(contacts.height-1,Math.floor(y/cs))*contacts.width+Math.min(contacts.width-1,Math.floor(x/cs)))*4,di=((cy+y)*width+cx+x)*4,a=contacts.data[si+3]/255;for(let c=0;c<3;c++)data[di+c]=Math.round(contacts.data[si+c]*a+data[di+c]*(1-a));}
  }
  return {width,height,data,brandingVersion:INFOGRAPHIC_BRANDING_VERSION,logoBounds:{x:ox,y:oy,width:lw,height:lh}};
 }

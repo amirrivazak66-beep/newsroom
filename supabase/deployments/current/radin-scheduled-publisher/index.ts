@@ -23,5 +23,6 @@ Deno.serve(async(req:Request)=>{
   try{const response=await fetch(url+'/functions/v1/radin-publish-news',{method:'POST',headers:{'content-type':'application/json','x-radin-cron-secret':secret},body:JSON.stringify({id:item.id,action:'publish',scheduled:true,expected_revision:item.editorial_revision}),signal:AbortSignal.timeout(55000)});const result=await response.json().catch(()=>({}));results.push({id:item.id,ok:result.ok===true,state:result.state,error:result.error});}
   catch{results.push({id:item.id,ok:false,state:'inspect_attempt_ledger'});}
  }
- return scheduleJson({ok:results.every(x=>x.ok),results});
+ let infographics:any={ok:false};try{const response=await fetch(url+'/functions/v1/radin-infographic-studio',{method:'POST',headers:{'content-type':'application/json','x-radin-cron-secret':secret,'x-radin-task':'infographic-queue'},body:JSON.stringify({action:'publish_queued_infographics'}),signal:AbortSignal.timeout(55000)});infographics=await response.json();}catch{}
+ return scheduleJson({ok:results.every(x=>x.ok)&&infographics.ok===true,results,infographics});
 });

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="128" viewBox="0 0 760 128">
+<circle cx="38" cy="64" r="21" fill="#25A6E5"/><path d="M23 63 L53 51 L46 78 L36 69 L31 74 L32 66 L47 56 L35 66 Z" fill="white"/>
+<text x="72" y="76" fill="white" font-family="DejaVu Sans" font-size="32" font-weight="bold">@RadinNews</text>
+<path d="M342 43 V85" stroke="#D7AB30" stroke-width="2"/>
+<g stroke="white" stroke-width="2.3" fill="none"><circle cx="382" cy="64" r="19"/><ellipse cx="382" cy="64" rx="8" ry="19"/><path d="M364 57 H400 M364 71 H400"/></g>
+<text x="416" y="76" fill="white" font-family="DejaVu Sans" font-size="32" font-weight="bold">khabarradin.ir</text>
+</svg>
