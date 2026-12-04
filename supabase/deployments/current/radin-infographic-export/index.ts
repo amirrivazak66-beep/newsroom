@@ -303,32 +303,7 @@ Deno.serve(async(req:Request)=>{
   const manifestReady=Boolean(research);
   const cached=await db.storage.from('radin-graphics').download(path);
   if(cached.data&&cached.data.size>1000&&research){const {data}=db.storage.from('radin-graphics').getPublicUrl(path);return json({ok:true,infographic_url:await watermarkAsset(id,data.publicUrl),caption:researchBotCaption(title,research),research,cached:true,width:1024,height:1536});}
-  const request=(target:string,options:RequestInit)=>budgetedAiFetch(db,id,target,options);
-  const record=async({provider,model,task,status,usage={}}:any)=>{const saved=await db.from('ai_usage_events').insert({item_id:id,provider,model,task,status,raw_usage:{...usage,source_fingerprint:fingerprint},cost_known:false,estimated_cost_usd:null});if(saved.error)console.error('infographic_usage_log_failed');};
-  phase="research";
-  if(!research && item.updated_at){
-    try{
-      const {data:previous}=await db.from('ai_usage_events').select('raw_usage,created_at').eq('item_id',id).eq('task','infographic_web_research').in('status',['failed','succeeded']).gte('created_at',item.updated_at).gte('created_at',new Date(Date.now()-6*60*60*1000).toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle();
-      if(previous?.raw_usage && (!previous.raw_usage.source_fingerprint || previous.raw_usage.source_fingerprint===fingerprint))research=validateResearchArtifact(previous.raw_usage.research_artifact)||recoverResearchDiagnostic(previous.raw_usage.research_debug,previous.created_at);
-    }catch{}
-  }
-  if(!research){
-    research=await researchInfographic({title,source:sourceRaw,publishedAt:item.pub_date,apiKey:Deno.env.get('OPENAI_API_KEY')||'',model:Deno.env.get('INFOGRAPHIC_RESEARCH_MODEL')||'gpt-6.2-astra',request,record});
-  }
-  if(!manifestReady){
-    const stored=await db.from('infographic_research_cache').upsert({fingerprint,item_id:id,research,updated_at:new Date().toISOString()},{onConflict:'item_id,fingerprint'});
-    if(stored.error)throw new Error('ذخیره منابع تحقیق وب انجام نشد.');
-  }
-  const original=sourceInfographicPlan(sourceRaw,{minPoints:1});
-  const plan={points:[...(original?.points?.slice(0,1)||[]).map((p:string)=>'خبر ارسالی (تأیید مستقل نشده): '+p),...research.points.map((p:any)=>p.text)],sources:research.sources};
-  const caption=researchBotCaption(title,research);
-  phase="image";
-  const raw=await generateInfographic({title,plan,brand,apiKey:Deno.env.get('OPENAI_API_KEY')||'',request,record});
-  const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw new Error('فایل اینفوگرافیک معتبر نیست.');
-  phase="upload";
-  const saved=await db.storage.from('radin-graphics').upload(path,bytes,{contentType:'image/jpeg',upsert:true});if(saved.error)throw new Error('ذخیره اینفوگرافیک انجام نشد.');
-  const {data}=db.storage.from('radin-graphics').getPublicUrl(path);
-  return json({ok:true,infographic_url:await watermarkAsset(id,data.publicUrl),caption,research,width:1024,height:1536});
+  return json({error:'برای ساخت یا تحقیق تازه، از دکمهٔ اینفوگرافیک از بنر و آلبوم وارد شوید و هزینهٔ همان مرحله را تأیید کنید.',code:'explicit_stage_consent_required'},409);
  }catch(e){const message=e instanceof Error?e.message:'';console.error('infographic_failed',{itemId:id,phase,error_code:/ai_budget/.test(message)?'budget':/timeout|timed out/i.test(message)?'timeout':'failed'});const safe=/^(?:کلید|متن|نکات|طراحی|اعتبار|ذخیره|فایل|تحقیق|منابع|مدل|پاسخ)/.test(message)?message:message==='trial_brand_setup_required'?'ابتدا برند خود را با /brand کامل کنید.':/ai_budget/.test(message)?'سقف مصرف هوش مصنوعی این حساب رسیده است.':phase==='image'?'ارتباط با سرویس طراحی تصویر کامل نشد؛ دوباره تلاش کنید.':phase==='research'?'تحقیق وب کامل نشد؛ دوباره تلاش کنید.':'بررسی برند یا ذخیره فایل کامل نشد؛ دوباره تلاش کنید.';try{await db.from('bot_activity').insert({event_type:'infographic_failed',item_id:id,actor:'infographic_export',details:{phase,reason:safe}});}catch{}return json({error:safe},409);}
 });
 

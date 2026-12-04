@@ -1,3 +1,4 @@
+import {collectInfographicAlbum,handleInfographicStudio} from '../_shared/infographic-studio-bot.mjs';
 import {handlePlainVideoWatermark} from '../_shared/plain-video-watermark-controls.mjs';
 import {handleManualNewsSchedule} from '../_shared/manual-news-schedule.mjs';
 import {handleBotSupportCenter} from '../_shared/bot-support-center.mjs';
@@ -80,7 +81,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام"}],[{text:"📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
-    if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
+    if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}],[{text:"📊 اینفوگرافیک از بنر و آلبوم"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
     return menu;
   };
@@ -447,6 +448,9 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
   if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
   if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  const studioApi=async(payload:any)=>{const response=await fetch(supabaseUrl+'/functions/v1/radin-infographic-studio',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+serviceKey,'x-radin-telegram-secret':webhookSecret},body:JSON.stringify(payload),signal:AbortSignal.timeout(180000)});return response.json();};
+  if(await collectInfographicAlbum({db,telegram,update,staffIds:adminIds,ownerIds}))return json({ok:true});
+  if(await handleInfographicStudio({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,api:studioApi,schedule:(p:any)=>EdgeRuntime.waitUntil(p),preparePublication:async(job:any,actor:string)=>{const {data:parent}=await db.from('news_items').select('published').eq('id',job.item_id).eq('telegram_chat_id',actor).maybeSingle();if(!parent?.published)return null;const p=await prepareInfographicPublication({db,itemId:job.item_id,imageUrl:job.output_url,projectUrl:supabaseUrl,actorId:Number(actor),research:job.research||null,captionBuilder:(_item:any,channel:string)=>editorialCaption({...canonicalEditorial(_item),title:job.extraction.title,body:job.output_caption.replace(job.extraction.title+'\n\n','')},channel)});return {text:'📣 تأیید انتشار اینفوگرافیک',callback_data:'infopub:'+p.id};}}))return json({ok:true});
   if(await handlePlainVideoWatermark({db,telegram,answerCallback,update,ownerIds}))return json({ok:true});
   if(await handleManualNewsSchedule({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleBotSupportCenter({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});

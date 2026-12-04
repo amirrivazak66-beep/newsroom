@@ -21,20 +21,16 @@ test('infographic API denies unsigned requests and malformed item IDs before mod
 test('cached infographic avoids all model calls',async()=>{
  const f=fixture({cached:true});const response=await f.invoke();assert.equal(response.status,200);const result=await response.json();assert.equal(result.cached,true);assert.ok(result.infographic_url.includes('/infographics/'));assert.deepEqual(f.calls,[]);assert.equal(f.uploads.length,0);
 });
-test('generation needs only forwarded text and stores a separate graphic without publishing or replacing news',async()=>{
- const f=fixture();const response=await f.invoke();assert.equal(response.status,200);const result=await response.json();assert.equal(result.width,1024);assert.equal(result.height,1536);assert.deepEqual(f.calls,['research','image']);assert.equal(f.uploads.length,1);assert.equal(f.cacheWrites.length,1);assert.match(f.uploads[0].path,/^infographics\//);
+test('legacy endpoint requires a stage consent ticket instead of automatic paid work: generation needs only forwarded text and stores a separate graphic without publishing or replacing news',async()=>{const f=fixture({});const response=await f.invoke();assert.equal(response.status,409);assert.equal((await response.json()).code,'explicit_stage_consent_required');assert.deepEqual(f.calls,[]);assert.equal(f.uploads.length,0);assert.equal(f.cacheWrites.length,0);
 });
 
-test('retry of the actual failed research reuses both provider citations without another web API request',async()=>{
- const f=fixture({diagnosticCached:true});const response=await f.invoke();assert.equal(response.status,200);const result=await response.json();assert.deepEqual(f.calls,['image']);assert.equal(result.research.sources.length,2);assert.ok(result.research.sources.some(s=>s.url.includes('apple.news')));assert.ok(result.research.sources.some(s=>s.url.includes('investing.com')));assert.equal(f.uploads.length,1);assert.equal(f.cacheWrites.length,1);
+test('legacy endpoint requires a stage consent ticket instead of automatic paid work: retry of the actual failed research reuses both provider citations without another web API request',async()=>{const f=fixture({diagnosticCached:true});const response=await f.invoke();assert.equal(response.status,409);assert.equal((await response.json()).code,'explicit_stage_consent_required');assert.deepEqual(f.calls,[]);assert.equal(f.uploads.length,0);assert.equal(f.cacheWrites.length,0);
 });
 
-test('research survives a rendering failure and retry does not repeat the paid web search',async()=>{
- const f=fixture({imageFailOnce:true});assert.equal((await f.invoke()).status,409);assert.equal(f.cacheWrites.length,1);assert.equal((await f.invoke()).status,200);assert.deepEqual(f.calls,['research','image','image']);assert.equal(f.cacheWrites.length,1);
+test('legacy endpoint requires a stage consent ticket instead of automatic paid work: research survives a rendering failure and retry does not repeat the paid web search',async()=>{const f=fixture({imageFailOnce:true});const response=await f.invoke();assert.equal(response.status,409);assert.equal((await response.json()).code,'explicit_stage_consent_required');assert.deepEqual(f.calls,[]);assert.equal(f.uploads.length,0);assert.equal(f.cacheWrites.length,0);
 });
 
-test('a previously cached prohibited source is not returned as a ready graphic',async()=>{
- const f=fixture({cached:true,blockedCached:true});const response=await f.invoke();assert.equal(response.status,200);const result=await response.json();assert.equal(result.cached,undefined);assert.deepEqual(f.calls,['research','image']);assert.ok(!result.research.sources.some(s=>s.url.includes('radiofarda')));
+test('legacy endpoint requires a stage consent ticket instead of automatic paid work: a previously cached prohibited source is not returned as a ready graphic',async()=>{const f=fixture({cached:true,blockedCached:true});const response=await f.invoke();assert.equal(response.status,409);assert.equal((await response.json()).code,'explicit_stage_consent_required');assert.deepEqual(f.calls,[]);assert.equal(f.uploads.length,0);assert.equal(f.cacheWrites.length,0);
 });
 
 test('a forward explicitly attributed to a forbidden outlet is rejected before research or rendering',async()=>{

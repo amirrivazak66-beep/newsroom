@@ -1,0 +1,24 @@
+# Banner/album infographic studio with explicit stage consent
+
+Use `📊 اینفوگرافیک از بنر و آلبوم` or `/infographics` as an owner or active assistant in a private bot conversation. Existing infographic buttons route staff into this workflow. Photo albums and captionless single banners are collected without an AI call; captioned individual news images can also be opened from their existing infographic button.
+
+## Flow
+
+1. Collect up to ten images in the original Telegram message order. Replayed messages are deduplicated and edits change the snapshot. An eleventh image or an unsupported album attachment blocks the album with an explicit explanation. Opening waits for a short quiet period; later additions invalidate quotes, results and cached confirmations.
+2. Quote reading separately. A one-use confirmation runs image-aware analysis using actual image bytes, not just captions. All expected slides must be returned with contiguous indices. Excerpts must appear in the model's transcribed slide text; important unreadable content is flagged rather than guessed. The complete extracted text is viewable alongside the summary.
+3. The user approves or edits the summary via an actor/message-bound ForceReply. Edits are explicitly user-authored, require approval again, and invalidate previous research/design tickets. Unreadable slides block automatic approval; a manual user summary can resolve that decision explicitly.
+4. After approval, choose source-only design or optional web research. Web research has its own quote and confirmation for both roles. It uses a smaller model, at most two non-preview search calls, real citations and the existing independent-source/prohibited-source validators. Its returned background facts and sources are shown before a separate design confirmation.
+5. A design confirmation creates one private infographic. Long copy is rejected for editing before any image-generation request; no reviewed point is silently omitted. Original banner claims remain explicitly unverified. Channel publishing remains a separate existing receipt-bound confirmation, only offered where the original news is already published.
+
+Reading and research each have a $0.05 system-estimate cap; one image design has a $0.10 system-estimate cap. The bot labels these as estimates rather than official invoices. Reading/search token estimates use stored per-event rates ($0.40 input / $1.60 output per million tokens for gpt-4.1-mini); web estimates conservatively include two $0.01 tool calls at most and 8,000 search-content input tokens per call. Cached-token discounts are not assumed. Image costs remain under the existing reference/unknown-cost reporting rules. Unknown costs retain budget holds and are not changed to zero. See https://platform.openai.com/docs/pricing for the price basis; rates must be reviewed when changing models.
+
+## Safety and implementation
+
+- Four service-only RLS tables hold albums, slides, source/analysis snapshots and consent tickets. Identity is established by the Telegram webhook and revalidated against active assistants by SQL. A new endpoint also requires both existing internal credentials, and computes owner status from server configuration.
+- Tickets are actor/source/stamp bound, valid for 15 minutes and atomically consumed under row locks. Concurrent or repeated confirmations cannot start another provider call. Unknown or running stages are locked rather than automatically retried. Completed artifacts are reused.
+- Source changes are checked on quote, run, completion and status. Missing slides, late album arrivals and unsupported attachments are not quietly ignored. Ten-image analysis allows up to 2 MiB per image and 12 MiB combined; owned storage paths or public-fetch/DNS guards protect downloads.
+- All external calls use the existing AI budget guard. New `infographic_banner_read` and `infographic_studio_web` rows are recorded against the original news account and historical FX. Failed calls with known token costs remain charged; unknown provider outcomes preserve holds. Existing historical $0.085 research reference estimates are not rewritten.
+- Existing source restrictions also apply to transcriptions, manually edited facts and web citations. Generated graphics receive no extra watermark overlay. News text, publication receipts, channel state and the separate video policies are not changed.
+- The legacy infographic endpoint returns only a complete validated cached output; all fresh paid work returns a consent-required response instead of performing automatic web research or design.
+
+Validation uses local PostgreSQL/PGlite fixtures, mocked provider requests and authentication tests. No paid reading, research, image generation or live publication is performed for release testing. Actual recognition quality should be reviewed with a user-confirmed test album.

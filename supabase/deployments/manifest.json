@@ -47,15 +47,15 @@
       "slug": "radin-infographic-export",
       "name": "radin-infographic-export",
       "status": "ACTIVE",
-      "version": 18,
+      "version": 19,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "704ebc0b51ce370ad08fa90b6d9936ee9227ee258014c4eff926a3df66d38ebf",
+      "ezbr_sha256": "a383ce5572e5894e979db3d75f85dd0bbb477325c3cf4d7c2217597c89b93991",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-infographic-export/index.ts",
-          "sha256": "ad65cf265d8ea3223d40b5a8f55e35e41447013940296201face7cc2829e9ac3"
+          "sha256": "54a0c866b576948e760635fdc833a72a51f23fc98b685d93607308bf4a0f430d"
         },
         {
           "name": "deno.json",
@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 137,
+      "version": 138,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "71f87be1e3364633f91fdb69a5d8a7e8e2e30a8abf76d574420faa3819663108",
+      "ezbr_sha256": "acac88990126514348dbf5339698da0df45daa6f02f5a330f71df0114dd07141",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "46a8ce44e6184639d5d4138c86e4b3ffbea9eee18793c6b4854ec16e91a45f41"
+          "sha256": "2648878037bbbdaf293c1915572293b6592404003c6b40b850c79f45c885ec62"
         },
         {
           "name": "deno.json",
@@ -334,6 +334,27 @@
           "name": "deno.json",
           "path": "current/radin-media-watermark/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ]
+    },
+    {
+      "slug": "radin-infographic-studio",
+      "name": "radin-infographic-studio",
+      "status": "ACTIVE",
+      "version": 2,
+      "verify_jwt": false,
+      "import_map": true,
+      "ezbr_sha256": "12d39c77c5a91758d249cfa064a5aaf8cf8c1f93a1f416ee3298d175e17b91b9",
+      "files": [
+        {
+          "name": "index.ts",
+          "path": "current/radin-infographic-studio/index.ts",
+          "sha256": "5a6f490f80ae05236b715ca9467da290d2968f13caa82a1d00e1d21a81cf23a3"
+        },
+        {
+          "name": "deno.json",
+          "path": "current/radin-infographic-studio/deno.json",
+          "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
         }
       ]
     }
