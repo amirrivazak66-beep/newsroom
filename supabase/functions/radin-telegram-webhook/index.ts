@@ -1,3 +1,4 @@
+import {handlePlainVideoWatermark} from '../_shared/plain-video-watermark-controls.mjs';
 import {handleManualNewsSchedule} from '../_shared/manual-news-schedule.mjs';
 import {handleBotSupportCenter} from '../_shared/bot-support-center.mjs';
 import {telegramSubtitleOffer} from '../_shared/telegram-video-source.mjs';
@@ -77,7 +78,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner) menu.keyboard.push([{text:"👥 مدیریت دستیارها"}]);
     if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
-    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
+    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 واترمارک ویدیوی بدون زیرنویس"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
@@ -446,6 +447,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
   if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
   if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  if(await handlePlainVideoWatermark({db,telegram,answerCallback,update,ownerIds}))return json({ok:true});
   if(await handleManualNewsSchedule({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleBotSupportCenter({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds,isAssistant:requestIsAssistant}))return json({ok:true});

@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 135,
+      "version": 136,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "f789b994ecb70d9c7622d297f77da6877a5845e046c239b3f83b96f555708cc2",
+      "ezbr_sha256": "086d8eacc5bcbffa6ec4e045e16d704ebcdd312063ae40424150dca657809d00",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "a47db637611dd203622fa5e5cd18b4e1733e9ba7e435c339fb8291346b344f97"
+          "sha256": "5db9a6426db54458ccd5f8655299d0cfcae1d2860ad9079d084562bd6ff1cf9b"
         },
         {
           "name": "deno.json",
@@ -320,15 +320,15 @@
       "slug": "radin-media-watermark",
       "name": "radin-media-watermark",
       "status": "ACTIVE",
-      "version": 17,
+      "version": 18,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "80cba8677ebda03d9de815f312f24e9eab4a369f995361dec7397a486b7febff",
+      "ezbr_sha256": "4c4fc37b10812f9c56443e414f787f2b7d0791fc2fe919dda07f5b744339894d",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-media-watermark/index.ts",
-          "sha256": "58411817716b0c18e8f60155fb51f7734ce753e1d2231a03e7eeab923adc2334"
+          "sha256": "bd2101e5400f6da6ea5c7d6653f493152c308582254e13f1c30382129851bb25"
         },
         {
           "name": "deno.json",

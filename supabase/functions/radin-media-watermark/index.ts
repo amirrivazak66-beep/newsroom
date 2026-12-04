@@ -65,12 +65,16 @@ Deno.serve(async(req:Request)=>{
   }catch(e){return json({ok:false,error:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_test_failed'},502);}
  }
  if(!uuid(body.item_id))return json({error:'invalid_item'},400);
- const {data:item,error}=await db.from('news_items').select('id,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,telegram_subtitle_job_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state').eq('id',body.item_id).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,source_type,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,telegram_subtitle_job_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state').eq('id',body.item_id).maybeSingle();
  if(error||!item||(item.published&&!body.asset_url)||item.review_status==='rejected')return json({error:'watermark_item_unavailable'},409);
  if(!body.asset_url&&body.op!=='preview_subtitle_layout'&&['claimed','sending','unknown','sent'].includes(item.publication_state))return json({error:'watermark_publication_locked'},409);
  const owners=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'];
  const assistants=await db.from('telegram_assistants').select('telegram_user_id').eq('active',true);if(assistants.error)return json({error:'watermark_staff_lookup_failed'},503);
  if(item.telegram_chat_id!==null&&![...owners,...assistants.data.map((a:any)=>String(a.telegram_user_id))].includes(String(item.telegram_chat_id)))return json({ok:true,skipped:'non_staff_brand',...(body.asset_url?{url:body.asset_url}:{})});
+ if(!body.asset_url&&item.source_type==='telegram'&&item.video_file_id&&!item.telegram_subtitle_job_id){
+  const preference=await db.from('plain_video_watermark_preferences').select('enabled').eq('actor_id',item.telegram_chat_id).maybeSingle();if(preference.error)return json({error:'watermark_policy_unavailable'},503);
+  if(preference.data?.enabled!==true)return json({ok:true,processed:0,skipped:'plain_telegram_video_watermark_disabled'});
+ }
  const daily=await db.from('media_watermark_jobs').select('source_hash',{count:'exact',head:true}).gte('created_at',new Date(Date.now()-86400000).toISOString());
  if(daily.error)return json({error:'watermark_cache_unavailable'},503);
  const started=Date.now();
