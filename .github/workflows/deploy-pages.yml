@@ -30,7 +30,7 @@ jobs:
           mkdir _site
           cp -- *.html *.css *.js _site/
           mkdir -p _site/assets
-          cp -R -- assets/subtitle-presets-v1 _site/assets/
+          cp -R -- assets/subtitle-presets-v1 assets/subtitle-presets-solid-v2 _site/assets/
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:

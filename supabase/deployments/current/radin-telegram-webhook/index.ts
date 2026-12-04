@@ -56,10 +56,10 @@ function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگر�
 
 const SUBTITLE_CHOICES=Object.freeze({
  q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
- a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت'],['fade','ورود و خروج نرم']]},
+ a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت و خوانا — بدون محوشدن']]},
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},
- o:{key:'opacity',title:'شدت زمینه',values:[[0,'بدون زمینه — ۰٪'],[35,'کم‌رنگ — ۳۵٪'],[65,'معمولی — ۶۵٪'],[85,'پررنگ — ۸۵٪']]},
+ o:{key:'opacity',title:'شدت زمینه',values:[[100,'کاملاً مات — پوشش کامل متن زیرین']]},
  z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰'],[56,'خیلی درشت — ۵۶'],[64,'ویژه — ۶۴']]},
  f:{key:'font',title:'فونت',values:[['regular','وزیرمتن معمولی'],['bold','وزیرمتن ضخیم']]},
  p:{key:'position',title:'جای زیرنویس',values:[['bottom','پایین تصویر'],['middle','وسط تصویر']]}
@@ -71,15 +71,15 @@ function subtitleChoicesMenu(category,style,scope,revision){
  const rows=c.values.map(([value,label],i)=>[{text:(value===(s[c.key]??(category==='q'?'plain':'none'))?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
  if(category==='c'||category==='b')rows.push([{text:'✏️ واردکردن رنگ دلخواه',callback_data:'ig:ss:'+(category==='c'?'hex':'bg')+':'+scope+':'+revision}]);
  rows.push([{text:'↩️ همهٔ تنظیمات زیرنویس',callback_data:'ig:ss:open:'+scope}]);
- const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'۰٪ زمینه را خاموش می‌کند؛ مقدار بالاتر، زمینه را پررنگ‌تر می‌کند.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
+ const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'زمینه همیشه کاملاً مات است تا نوشتهٔ زیر آن دیده نشود.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
  return {text:'🎨 انتخاب '+c.title+'\nانتخاب فعلی: '+subtitleChoiceLabel(category,s)+'\n\n'+help,reply_markup:{inline_keyboard:rows}};
 }
 function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map(k=>SUBTITLE_CHOICES[k].title+': '+subtitleChoiceLabel(k,style)).join('\n');}
 
-const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:65,size:32,font:'bold',position:'bottom'});
+const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:100,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
- if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40,56,64].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');return s;
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85,100].includes(s.opacity)||![24,32,40,56,64].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');s.opacity=100;if(s.motion!==undefined)s.motion='none';return s;
 }
 function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
@@ -90,10 +90,10 @@ function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/
 
 const SUBTITLE_PRESETS=Object.freeze({
  plain:{...SUBTITLE_STYLE_DEFAULT,theme:'plain',motion:'none'},
- gold:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'gold',motion:'fade'},
- red:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'red',motion:'fade'},
- blue:{color:'#FFFFFF',background:'#101C35',opacity:65,size:64,font:'bold',position:'bottom',theme:'blue',motion:'fade'},
- light:{color:'#101C35',background:'#FFFFFF',opacity:85,size:64,font:'bold',position:'bottom',theme:'light',motion:'fade'}
+ gold:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'gold',motion:'none'},
+ red:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'red',motion:'none'},
+ blue:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'blue',motion:'none'},
+ light:{color:'#101C35',background:'#FFFFFF',opacity:100,size:64,font:'bold',position:'bottom',theme:'light',motion:'none'}
 });
 
 async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}){
@@ -127,7 +127,7 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
  const nextRows=()=>scope==='g'?[]:job.state==='confirm'?[[{text:'✅ تأیید و شروع ترجمه — سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]]:[[{text:'🎬 ساخت پیش‌نمایش جدید با این تنظیمات',callback_data:'ig:ss:preview:'+scope+':'+revision}],...(revision===job.rendered_style_revision?[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+scope}]]:[])];
  const showChoices=async(category,note='',selected=false)=>{
   const panel=subtitleChoicesMenu(category,style,scope,revision);panel.reply_markup.inline_keyboard.splice(-1,0,...nextRows());
-  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-v1/'+key+'.png',caption:'نمونهٔ قالب '+label+' — تصویر ثابت؛ حرکت در پیش‌نمایش ویدیو نمایش داده می‌شود.'}));
+  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-solid-v2/'+key+'.png',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
   if(category==='q'){
    try{
     const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.png')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples});

@@ -14,19 +14,19 @@ export function subtitleCues(srt){
 export function subtitleSvg(text,fontSize=32,style={}){
  const appearance=subtitleStyle(style);const words=String(text).trim().split(/\s+/);let lines=[words.join(' ')];if(lines[0].length>48){let split=1,score=Infinity;for(let i=1;i<words.length;i++){const left=words.slice(0,i).join(' '),right=words.slice(i).join(' '),candidate=Math.max(left.length,right.length);if(candidate<score){score=candidate;split=i;}}lines=[words.slice(0,split).join(' '),words.slice(split).join(' ')];}if(lines.length>VIDEO_LAYOUT.subtitles.maxLines||lines.some(s=>s.length>120))throw Error('subtitle_line_too_long');
  if(appearance.theme&&appearance.theme!=='plain')return subtitleCardSvg(lines,fontSize,appearance);
- const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');const height=lines.length*76+30;
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect width="1024" height="'+height+'" rx="8" fill="'+appearance.background+'" fill-opacity="'+appearance.opacity/100+'"/>'+lines.map((l,i)=>'<text x="512" y="'+(65+i*76)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(appearance.font==='bold'?700:400)+'" fill="'+appearance.color+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');const height=320;
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect width="1024" height="'+height+'" rx="8" fill="'+appearance.background+'" fill-opacity="'+appearance.opacity/100+'"/>'+lines.map((l,i)=>'<text x="512" y="'+((lines.length===1?184:126)+i*90)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(appearance.font==='bold'?700:400)+'" fill="'+appearance.color+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
 }
 export function subtitleCardSvg(lines,fontSize,style){
- const accent={gold:'#FFD43B',red:'#DC2638',blue:'#46E7FF',light:'#C79916'}[style.theme],height=lines.length*90+70;
+ const accent={gold:'#FFD43B',red:'#DC2638',blue:'#46E7FF',light:'#C79916'}[style.theme],height=320;
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
  const band=style.theme==='red'&&lines.length>1?'<rect x="26" y="116" width="958" height="100" rx="18" fill="#A81528"/>':'';
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect x="3" y="3" width="1018" height="'+(height-6)+'" rx="32" fill="'+style.background+'" fill-opacity="'+style.opacity/100+'" stroke="'+accent+'" stroke-width="3"/>'+band+'<rect x="998" y="24" width="10" height="'+(height-48)+'" rx="5" fill="'+accent+'"/>'+lines.map((l,i)=>'<text x="504" y="'+(90+i*90)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(style.font==='bold'?700:400)+'" fill="'+(i===1&&['gold','blue'].includes(style.theme)?accent:style.color)+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect x="3" y="3" width="1018" height="'+(height-6)+'" rx="32" fill="'+style.background+'" fill-opacity="'+style.opacity/100+'" stroke="'+accent+'" stroke-width="3"/>'+band+'<rect x="998" y="24" width="10" height="'+(height-48)+'" rx="5" fill="'+accent+'"/>'+lines.map((l,i)=>'<text x="504" y="'+((lines.length===1?184:126)+i*90)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(style.font==='bold'?700:400)+'" fill="'+(i===1&&['gold','blue'].includes(style.theme)?accent:style.color)+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
 }
 export function subtitleTimedLayer(pid,c,appearance){
- const duration=c.end-c.start,ms=Math.max(1,Math.min(180,Math.floor(duration*1000/4)));
- const frameFit=appearance.theme&&appearance.theme!=='plain'?',c_fit,h_0.28':'';
- const effect=appearance.motion==='fade'?'du_'+duration.toFixed(3)+'/e_fade:'+ms+'/e_fade:-'+ms+'/':'';
+ // Still-image fade can use the base-video clock and hide later cues entirely.
+ const frameFit=',c_fit,h_0.28';
+ const effect='';
  return 'l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+frameFit+'/'+effect+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end));
 }
 let renderAssets;

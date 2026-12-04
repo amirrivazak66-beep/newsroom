@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 126,
+      "version": 128,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "22088049ca072b771ab173afd60c90e7f1aea84b79d765101eb90284fb843604",
+      "ezbr_sha256": "7ae98d03cab74f7dcb5ba6640b6080da1785a8b0765ab4f3ef1edcdd64904914",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "779410ca664aa993fcad60c56200dd98b818f9c5874f326e0b283cb768b1f569"
+          "sha256": "68b8ac73ad457667a49421e4bf45330164ea3b9c16f9071d404f463b97e248f0"
         },
         {
           "name": "deno.json",
@@ -299,15 +299,15 @@
       "slug": "radin-video-persian",
       "name": "radin-video-persian",
       "status": "ACTIVE",
-      "version": 16,
+      "version": 17,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "63a847ad8f30f979827ba14bd273367bfb56110c0fa124666640e8cba9ddf365",
+      "ezbr_sha256": "a7a5cd25654f9940578400ca8d21164e7e91f1add2369ee927925f633f16832f",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-video-persian/index.ts",
-          "sha256": "59ab0e0d0086bff8da2bdd9091860020549b757badce9243908c177908e63e92"
+          "sha256": "7600cd878a85fe9f4e7761a4e8c00504ceb5628a9c7e67d04bbb2636b902b875"
         },
         {
           "name": "deno.json",

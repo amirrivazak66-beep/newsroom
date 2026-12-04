@@ -2,10 +2,10 @@ import {subtitleStyle,SUBTITLE_PRESETS} from './subtitle-style.mjs';
 // Visible, explicit choices: opening a category never changes the saved value.
 export const SUBTITLE_CHOICES=Object.freeze({
  q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
- a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت'],['fade','ورود و خروج نرم']]},
+ a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت و خوانا — بدون محوشدن']]},
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},
- o:{key:'opacity',title:'شدت زمینه',values:[[0,'بدون زمینه — ۰٪'],[35,'کم‌رنگ — ۳۵٪'],[65,'معمولی — ۶۵٪'],[85,'پررنگ — ۸۵٪']]},
+ o:{key:'opacity',title:'شدت زمینه',values:[[100,'کاملاً مات — پوشش کامل متن زیرین']]},
  z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰'],[56,'خیلی درشت — ۵۶'],[64,'ویژه — ۶۴']]},
  f:{key:'font',title:'فونت',values:[['regular','وزیرمتن معمولی'],['bold','وزیرمتن ضخیم']]},
  p:{key:'position',title:'جای زیرنویس',values:[['bottom','پایین تصویر'],['middle','وسط تصویر']]}
@@ -17,7 +17,7 @@ export function subtitleChoicesMenu(category,style,scope,revision){
  const rows=c.values.map(([value,label],i)=>[{text:(value===(s[c.key]??(category==='q'?'plain':'none'))?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
  if(category==='c'||category==='b')rows.push([{text:'✏️ واردکردن رنگ دلخواه',callback_data:'ig:ss:'+(category==='c'?'hex':'bg')+':'+scope+':'+revision}]);
  rows.push([{text:'↩️ همهٔ تنظیمات زیرنویس',callback_data:'ig:ss:open:'+scope}]);
- const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'۰٪ زمینه را خاموش می‌کند؛ مقدار بالاتر، زمینه را پررنگ‌تر می‌کند.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
+ const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'زمینه همیشه کاملاً مات است تا نوشتهٔ زیر آن دیده نشود.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
  return {text:'🎨 انتخاب '+c.title+'\nانتخاب فعلی: '+subtitleChoiceLabel(category,s)+'\n\n'+help,reply_markup:{inline_keyboard:rows}};
 }
 export function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map(k=>SUBTITLE_CHOICES[k].title+': '+subtitleChoiceLabel(k,style)).join('\n');}
