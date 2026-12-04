@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 140,
+      "version": 141,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "d38c0058c3be052b874e4af3c6101f3c038a2059633156b5b6cafe07b49719e1",
+      "ezbr_sha256": "1a78c68dddec4f3eec6c00fc4879d9e95029a710389ae5752d560596899741dd",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "c1cb52ce66cfe468737ceeeaae91d1faa563d7765dcc6ad8eedbc8797b4789bc"
+          "sha256": "ae1b19371eabe4efcea1ef74c39d0d12bf399fb5eed8a7f9adb0865760b14559"
         },
         {
           "name": "deno.json",
@@ -341,15 +341,15 @@
       "slug": "radin-infographic-studio",
       "name": "radin-infographic-studio",
       "status": "ACTIVE",
-      "version": 2,
+      "version": 3,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "12d39c77c5a91758d249cfa064a5aaf8cf8c1f93a1f416ee3298d175e17b91b9",
+      "ezbr_sha256": "5cc37f42444fafa20d865d8d88e50ff7821c6c70be225c00ce319a992684ca95",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-infographic-studio/index.ts",
-          "sha256": "5a6f490f80ae05236b715ca9467da290d2968f13caa82a1d00e1d21a81cf23a3"
+          "sha256": "80d51ed36ca1eb33a102ac6c0dc95d5d8aede1a569cded3dee7eb161a27571d8"
         },
         {
           "name": "deno.json",

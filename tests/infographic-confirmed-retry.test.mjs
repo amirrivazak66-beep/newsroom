@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import {PGlite} from '@electric-sql/pglite';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+test('studio explicit retry preserves caps, unknown locks and one attempt per consent',async()=>{const db=new PGlite();try{await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create table news_items(id uuid primary key,telegram_chat_id bigint);create table telegram_assistants(telegram_user_id bigint primary key,active boolean);create table bot_activity(id uuid default gen_random_uuid(),item_id uuid,event_type text,actor text,details jsonb);
+create table ai_usage_events(id uuid default gen_random_uuid(),item_id uuid,provider text,model text,task text,status text,cost_known boolean,estimated_cost_usd numeric,created_at timestamptz default now(),raw_usage jsonb default '{}');grant all on news_items,telegram_assistants,bot_activity,ai_usage_events to service_role;`);
+for(const file of ['hardening/ai-budget.sql','ai-cost-report.sql','ai-cost-ledger.sql','ai-budget-policy.sql'])await db.exec(readFileSync(new URL('../supabase/'+file,import.meta.url),'utf8'));
+await db.exec('create table radin_preview_jobs(item_id uuid primary key,requested_at timestamptz);grant all on radin_preview_jobs to service_role');
+await db.exec(readFileSync(new URL('../supabase/ai-budget-manual-retry.sql',import.meta.url),'utf8'));
+await db.exec('grant select,insert,update on ai_daily_budgets to service_role');
+await db.exec(`create table infographic_studio_jobs(id uuid primary key,item_id uuid,actor_id bigint,state text,updated_at timestamptz);create table infographic_studio_tickets(id uuid primary key,job_id uuid,actor_id bigint,operation text,consumed boolean,stamp timestamptz,created_at timestamptz,expires_at timestamptz);grant all on infographic_studio_jobs,infographic_studio_tickets to service_role;`);
+await db.exec(readFileSync(new URL('../supabase/infographic-confirmed-retry.sql',import.meta.url),'utf8'));
+const id='c8a5effe-74a7-4354-8084-1f323bd9cfaf',job='11111111-1111-4111-8111-111111111111';
+await db.query('insert into news_items values($1,12345)',[id]);
+await db.query("insert into ai_budget_reservations(item_id,kind,provider,estimate_usd,state,created_at) select $1,'text','research',.3,'failed',now()-interval '2 minutes' from generate_series(1,2)",[id]);
+const reserve=async()=>(await db.query("select reserve_ai_budget($1,'text','research') r",[id])).rows[0].r;
+assert.equal((await reserve()).reason,'ai_budget_retry_limit');
+await db.query("insert into infographic_studio_jobs values($1,$2,12345,'reading',now()-interval '20 seconds')",[job,id]);
+await db.query("insert into infographic_studio_tickets values(gen_random_uuid(),$1,12345,'read',false,now()-interval '40 seconds',now()-interval '30 seconds',now()+interval '10 minutes')",[job]);
+assert.equal((await reserve()).reason,'ai_budget_retry_limit','quote without confirm never resets retries');
+await db.exec('update infographic_studio_tickets set consumed=true');
+await db.exec('update ai_budget_policy set daily_usd=.01');assert.equal((await reserve()).reason,'ai_budget_daily_limit','new consent does not bypass monetary policy');await db.exec('update ai_budget_policy set daily_usd=1');
+await db.exec("update ai_budget_reservations set state='unknown' where id=(select id from ai_budget_reservations limit 1)");assert.equal((await reserve()).reason,'studio_previous_receipt_unresolved');await db.exec("update ai_budget_reservations set state='failed'");
+const granted=await reserve();assert.equal(granted.allowed,true);assert.equal((await reserve()).reason,'studio_previous_receipt_unresolved');
+await db.query("select finish_ai_budget($1,'failed')",[granted.id]);assert.equal((await reserve()).reason,'studio_confirmation_already_attempted');
+assert.equal((await db.query('select count(*) n from ai_budget_reservations')).rows[0].n,3,'old failure records preserved');
+await db.exec("update infographic_studio_jobs set state='unknown'");assert.equal((await reserve()).reason,'ai_budget_retry_limit','unknown studio state cannot get manual baseline');
+for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(db.query("select infographic_confirmed_retry($1,'text','research')",[id]));await db.exec('reset role');}
+}finally{await db.close();}});

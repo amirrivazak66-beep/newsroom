@@ -22,3 +22,9 @@ Reading and research each have a $0.05 system-estimate cap; one image design has
 - The legacy infographic endpoint returns only a complete validated cached output; all fresh paid work returns a consent-required response instead of performing automatic web research or design.
 
 Validation uses local PostgreSQL/PGlite fixtures, mocked provider requests and authentication tests. No paid reading, research, image generation or live publication is performed for release testing. Actual recognition quality should be reviewed with a user-confirmed test album.
+
+## Banner request validation and explicit retry
+
+Banner extraction uses a strict Responses JSON schema and explicitly requests JSON in the user input. Safe provider diagnostics retain HTTP status, error code/type and parameter; raw error messages, images and keys are not copied into bot messages.
+
+A fresh, consumed, actor-bound studio confirmation establishes a new manual retry window for that stage, analogous to an explicit new preview request. A quote alone does not reset retries. Exactly one provider reservation is permitted per confirmation. Existing held/unknown reservations block recovery; historical reservations and charges are preserved. Daily, monthly, assistant, minimum-balance and legacy request-count limits still run normally. No paid call is made by deploying the fix or inspecting a failed job.
