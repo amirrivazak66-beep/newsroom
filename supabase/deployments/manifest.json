@@ -341,15 +341,15 @@
       "slug": "radin-infographic-studio",
       "name": "radin-infographic-studio",
       "status": "ACTIVE",
-      "version": 5,
+      "version": 6,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "9d7e8f6d6ec38c04214b7e7d1a1d57ac7d7f00d0c00d8171e4e9fbd10f42415c",
+      "ezbr_sha256": "9df11636e5f3d64bfa9b7a2609c410c24886ad018db5d54f886dd3d55677a75f",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-infographic-studio/index.ts",
-          "sha256": "53906016b9c0c113014a26a9bb533dcab4a1f585fc1539377e1d3aa975aa5588"
+          "sha256": "6368d1eea6d3c467424721fe8f08cbbd94e39681c2eec9c7d9656c691e3bbfd5"
         },
         {
           "name": "deno.json",

@@ -419,6 +419,10 @@ function studioUsageCost(usage, calls = 0) {
   if (!Number.isFinite(usage?.input_tokens) || !Number.isFinite(usage?.output_tokens) || !Number.isInteger(calls) || calls < 0 || calls > 2) return null;
   return Number(((usage.input_tokens + calls * 8e3) * 0.4 / 1e6 + usage.output_tokens * 1.6 / 1e6 + calls * 0.01).toFixed(8));
 }
+function studioFailureState({ code, external, recorded, hasOutput }) {
+  const denied = /^ai_budget(?:_|$)/.test(code) || ["studio_previous_receipt_unresolved", "studio_confirmation_already_attempted"].includes(code);
+  return denied ? hasOutput ? "ready" : "failed" : external && !recorded ? "unknown" : "failed";
+}
 async function executeStudioStage({ db, job, operation, cap, request, base, token, key, brand, fetcher = fetch }) {
   let external = false, recorded = false;
   const save = async (values) => {
@@ -495,7 +499,7 @@ async function executeStudioStage({ db, job, operation, cap, request, base, toke
     } else throw Error("invalid_operation");
   } catch (e) {
     const code = /^[a-z0-9_]+$/.test(String(e?.message || "")) ? e.message : /ai_budget/.test(String(e?.message)) ? "ai_budget_unavailable" : "studio_stage_failed";
-    await save({ state: external && !recorded && !/ai_budget/.test(code) ? "unknown" : "failed", error_code: code });
+    await save({ state: studioFailureState({ code, external, recorded, hasOutput: Boolean(job.output_url && job.output_caption) }), error_code: code });
     await db.from("bot_activity").insert({ event_type: "infographic_studio_failed", item_id: job.item_id, actor: "telegram:" + job.actor_id, details: { job_id: job.id, operation, error_code: code } });
   }
 }

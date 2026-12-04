@@ -21,3 +21,13 @@ test('paraphrased points recover only from complete exact transcript lines, pres
  assert.throws(()=>prepareBannerExtraction({...value,slides:slides.slice(1)},5));assert.throws(()=>prepareBannerExtraction({...value,slides:slides.map(s=>({...s,text:'Radio Farda خبر منبع ممنوع در این متن است.'}))},5));
  assert.throws(()=>prepareBannerExtraction({...value,slides:slides.map(s=>({...s,text:'الف'.repeat(200)}))},5));
 });
+test('preflight denial never masks an existing design or pretends to resolve an uncertain paid call',async()=>{
+ const {studioFailureState}=await import('../supabase/functions/radin-infographic-studio/core.mjs');
+ assert.equal(studioFailureState({code:'studio_previous_receipt_unresolved',external:true,recorded:false,hasOutput:true}),'ready');
+ assert.equal(studioFailureState({code:'studio_previous_receipt_unresolved',external:true,recorded:false,hasOutput:false}),'failed');
+ assert.equal(studioFailureState({code:'ai_budget_daily_limit',external:true,recorded:false,hasOutput:true}),'ready');
+ assert.equal(studioFailureState({code:'studio_stage_failed',external:true,recorded:false,hasOutput:true}),'unknown');
+ const writes=[],usage=[],db={from:()=>({update(v){writes.push(v);return this},eq(){return this},select(){return this},maybeSingle:async()=>({data:{id}}),insert:async row=>{usage.push(row);return {}}})};
+ await executeStudioStage({db,job:{id,item_id:id,actor_id:123,state:'researching',output_url:'https://test/existing.jpg',output_caption:'طرح قبلی',input_snapshot:{caption:''},extraction:{title:'تیتر',points:[{text:'متن بنر ارسالی برای بررسی است.'}]}},operation:'web',cap:.05,key:'test',request:async()=>{throw Error('studio_previous_receipt_unresolved')}});
+ assert.equal(writes.at(-1).state,'ready');assert.equal(writes.at(-1).output_url,undefined);assert.equal(writes.at(-1).error_code,'studio_previous_receipt_unresolved');assert.ok(usage.every(row=>row.task===undefined));
+});
