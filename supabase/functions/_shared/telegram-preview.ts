@@ -6,7 +6,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
   [{text:'🎨 ویرایش تصویر AI (پولی)',callback_data:'edit:graphic:'+itemId}]
  ];
  rows.push([{text:'🖼 پوستر اقتصادی',callback_data:'regenerate:'+itemId+':economic'},{text:'✨ پوستر خلاقانه AI (پولی)',callback_data:'regenerate:'+itemId+':creative'}]);
- if(canPublish){rows.push([{text:'✅ تأیید برای صف',callback_data:'approve:'+itemId+':'+revision}]);rows.push([{text:'✅ انتشار در کانال',callback_data:'publish:'+itemId+':'+revision},{text:'🗑 رد خبر',callback_data:'reject:'+itemId+':'+revision}]);}
+ if(canPublish){rows.push([{text:'📅 تاریخ و ساعت انتشار',callback_data:'ns:open:'+itemId+':'+revision}]);rows.push([{text:'✅ تأیید برای صف',callback_data:'approve:'+itemId+':'+revision}]);rows.push([{text:'✅ انتشار در کانال',callback_data:'publish:'+itemId+':'+revision},{text:'🗑 رد خبر',callback_data:'reject:'+itemId+':'+revision}]);}
  if(quality==='review')rows.unshift([{text:'🔄 بازتولید پوستر',callback_data:'regenerate:'+itemId}]);
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }

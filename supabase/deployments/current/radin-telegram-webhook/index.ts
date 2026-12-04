@@ -1,3 +1,45 @@
+const scheduleDigits=s=>String(s).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
+function parseNewsSchedule(text,now=Date.now()){
+ const m=scheduleDigits(text).trim().match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})\s+(\d{1,2}):(\d{2})$/);if(!m)throw Error('format');
+ const [y,mo,d,h,mi]=m.slice(1).map(Number);if(mo<1||mo>12||d<1||d>31||h>23||mi>59)throw Error('format');let day;
+ if(y>=1300&&y<1600){const fmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric',timeZone:'UTC'}),key=t=>{const p=Object.fromEntries(fmt.formatToParts(new Date(t*86400000)).map(x=>[x.type,x.value]));return Number(p.year)*10000+Number(p.month)*100+Number(p.day);};let lo=Math.floor(Date.UTC(y+620,0,1)/86400000),hi=Math.floor(Date.UTC(y+623,0,1)/86400000),target=y*10000+mo*100+d;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(key(mid)<target)lo=mid+1;else hi=mid;}if(key(lo)!==target)throw Error('format');day=lo*86400000;
+ }else if(y>=2000&&y<=2100){day=Date.UTC(y,mo-1,d);const date=new Date(day);if(date.getUTCMonth()!==mo-1||date.getUTCDate()!==d)throw Error('format');}else throw Error('format');
+ const at=day+(h*60+mi-210)*60000;if(at<now+120000||at>now+90*86400000)throw Error('range');return new Date(at).toISOString();
+}
+function newsScheduleLabel(at){return new Intl.DateTimeFormat('fa-IR',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(at))+' — به وقت ایران';}
+async function handleManualNewsSchedule({db,telegram,answerCallback,update,staffIds,ownerIds}){
+ const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text||'').trim();
+ const entry=text==='📅 زمان‌بندی دستی خبر'||/^\/schedule(?:@\w+)?$/.test(text),callback=data.startsWith('ns:'),replyId=m?.reply_to_message?.message_id,replyHint=String(m?.reply_to_message?.text||'').startsWith('📅 زمان‌بندی خبر');
+ if(!entry&&!callback&&!replyId)return false;
+ const staff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor,owner=ownerIds.map(String).includes(actor),send=(text,rows=[])=>telegram('sendMessage',{chat_id:chat.id,text,reply_markup:{inline_keyboard:rows}});
+ if(!staff){if(callback)await answerCallback(String(cb.id),'فقط مدیر و دستیار فعال در گفت‌وگوی خصوصی.');return entry||callback||replyHint;}
+ let prompt;if(!entry&&!callback){const r=await db.from('manual_schedule_prompts').select('*').eq('actor_id',actor).eq('chat_id',chat.id).eq('prompt_message_id',replyId).maybeSingle();prompt=r.data;if(!prompt){if(replyHint){await send('پیام زمان‌بندی معتبر نیست یا دریافت نشد؛ دوباره از /schedule وارد شوید.');return true;}return false;}}
+ if(cb)await answerCallback(String(cb.id));const tomorrow=new Date(Date.now()+86400000),example=new Intl.DateTimeFormat('fa-IR',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tehran'}).format(tomorrow)+' ۱۲:۰۰',gregorianExample=new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tehran'}).format(tomorrow)+' 12:00';const parts=data.split(':'),action=entry?'list':parts[1],id=parts[2],uuid=v=>/^[a-f0-9-]{36}$/i.test(v||''),back=[{text:'📅 جدول زمان‌بندی خبرها',callback_data:'ns:list'}];
+ try{
+ if(prompt){if(prompt.consumed||Date.parse(prompt.expires_at)<Date.now()){await send('این پیام مصرف شده یا مهلتش تمام شده است؛ دوباره زمان‌بندی را باز کنید.',[back]);return true;}if(prompt.candidate_at){await send('زمان پیشنهادی قبلاً ثبت شده است؛ برای تغییر، پیام زمان‌بندی تازه بگیرید.',[back]);return true;}
+  let at;try{at=parseNewsSchedule(text);}catch{await send('تاریخ و ساعت معتبر وارد کنید؛ نمونه: '+example+' یا '+gregorianExample+'\nزمان باید حداقل دو دقیقه و حداکثر ۹۰ روز بعد، به وقت ایران باشد. در پاسخ همان پیام دوباره بفرستید.');return true;}
+  const r=await db.from('manual_schedule_prompts').update({candidate_at:at}).eq('id',prompt.id).eq('actor_id',actor).is('candidate_at',null).eq('consumed',false).select('id').maybeSingle();if(r.error||!r.data)throw Error('stale_schedule');
+  await send('📅 زمان پیشنهادی انتشار\n'+prompt.display_title+'\n'+newsScheduleLabel(at)+'\n\nبا تأیید، همین نسخهٔ خبر برای انتشار در این زمان تأیید می‌شود؛ فعلاً چیزی منتشر نشده است.',[[{text:'✅ تأیید تاریخ و ساعت انتشار',callback_data:'ns:commit:'+prompt.id}],back]);return true;
+ }
+ if(action==='list'){
+  const offset=Number(id||0);if(!Number.isInteger(offset)||offset<0||offset>10000)throw Error('invalid');const r=await db.from('news_items').select('id,title,rewritten_title,editorial_revision,scheduled_at,manual_schedule').eq('published',false).eq('publication_state','idle').neq('review_status','rejected').in('telegram_chat_id',owner?staffIds:[actor]).not('telegram_preview_message_id','is',null).order('created_at',{ascending:false}).range(offset,offset+14);if(r.error)throw Error('read_failed');
+  const rows=(r.data||[]).map((n,i)=>[{text:(offset+i+1)+' — '+String(n.rewritten_title||n.title).slice(0,40),callback_data:'ns:open:'+n.id+':'+n.editorial_revision}]);
+  if(offset>0||r.data?.length===15)rows.push([...(offset>0?[{text:'⬅️ صفحهٔ قبل',callback_data:'ns:list:'+Math.max(0,offset-15)}]:[]),...(r.data?.length===15?[{text:'صفحهٔ بعد ➡️',callback_data:'ns:list:'+(offset+15)}]:[])]);await send('📅 جدول زمان‌بندی خبرها — وقت ایران\n'+(r.data||[]).map((n,i)=>(offset+i+1)+'. '+String(n.rewritten_title||n.title).slice(0,65)+'\n'+(n.scheduled_at?newsScheduleLabel(n.scheduled_at)+(n.manual_schedule?' (دستی)':' (خودکار)'):'بدون زمان')).join('\n\n')+(!rows.length?'خبر دارای پیش‌نمایش آماده پیدا نشد.':'\n\nخبر را برای تنظیم یا تغییر تاریخ و ساعت انتخاب کنید.'),rows);return true;
+ }
+ if(action==='commit'){
+  if(!uuid(id))throw Error('invalid');const r=await db.rpc('commit_manual_news_schedule',{p_actor:Number(actor),p_owner:owner,p_prompt:id});if(r.error||r.data?.error)throw Error(r.data?.error||'save_failed');const v=r.data;
+  await send((v.already?'این تأیید قبلاً ثبت شده است.\n':'')+(v.cancelled?'زمان دستی لغو شد؛ خبر خودکار دوباره وارد صف نمی‌شود.':'✅ زمان انتشار ثبت شد:\n'+(v.title||'')+'\n'+newsScheduleLabel(v.scheduled_at))+(v.enabled===false&&!v.cancelled?'\n⚠️ ارسال زمان‌بندی در تنظیمات مدیر خاموش است؛ تا روشن‌شدن آن ارسال انجام نمی‌شود.':'' )+(v.cancelled?'':'\nپردازشگر در نوبت نزدیک به این دقیقه و پس از کنترل‌های انتشار اقدام می‌کند.'),[back]);return true;
+ }
+ if(!['open','cancel'].includes(action)||!uuid(id))throw Error('invalid');const r=await db.from('news_items').select('id,title,rewritten_title,telegram_chat_id,editorial_revision,manual_schedule_revision,published,publication_state,review_status,scheduled_at').eq('id',id).maybeSingle(),n=r.data;
+ if(r.error||!n||!owner&&String(n.telegram_chat_id)!==actor)throw Error('access_denied');if(n.published||n.publication_state!=='idle'||n.review_status==='rejected')throw Error('publication_locked');if(Number(parts[3])!==n.editorial_revision)throw Error('stale_schedule');
+ const operation=action==='cancel'?'cancel':'set',row={actor_id:Number(actor),chat_id:Number(chat.id),item_id:n.id,target_actor:n.telegram_chat_id,display_title:String(n.rewritten_title||n.title||'خبر').slice(0,200),revision:n.editorial_revision,schedule_revision:n.manual_schedule_revision,operation};
+ if(operation==='cancel'){const saved=await db.from('manual_schedule_prompts').insert(row).select('id').single();if(saved.error)throw Error('save_failed');await send('زمان فعلی:\n'+(n.scheduled_at?newsScheduleLabel(n.scheduled_at):'بدون زمان')+'\nلغو زمان‌بندی این خبر را تأیید می‌کنید؟',[[{text:'✅ لغو زمان‌بندی این خبر',callback_data:'ns:commit:'+saved.data.id}],back]);return true;}
+ const msg=await telegram('sendMessage',{chat_id:chat.id,text:'📅 زمان‌بندی خبر\n'+String(n.rewritten_title||n.title).slice(0,150)+'\nزمان فعلی: '+(n.scheduled_at?newsScheduleLabel(n.scheduled_at):'بدون زمان')+'\n\nدر پاسخ همین پیام تاریخ و ساعت را بفرستید.\nشمسی: '+example+'\nمیلادی: '+gregorianExample+'\nهمهٔ زمان‌ها به وقت ایران؛ حداقل دو دقیقه و حداکثر ۹۰ روز بعد.',reply_markup:{force_reply:true,selective:true}});const messageId=msg.result?.result?.message_id;if(!messageId)throw Error('save_failed');const save=await db.from('manual_schedule_prompts').insert({...row,prompt_message_id:messageId});if(save.error)throw Error('save_failed');
+ if(n.scheduled_at)await send('برای حذف زمان فعلی می‌توانید لغو را انتخاب کنید.',[[{text:'🗓 لغو زمان فعلی',callback_data:'ns:cancel:'+n.id+':'+n.editorial_revision}]]);return true;
+ }catch(e){const errors={access_denied:'این خبر در دسترسی شما نیست.',stale_schedule:'خبر یا زمان‌بندی تغییر کرده است؛ دوباره آن را انتخاب کنید.',publication_locked:'خبر منتشر، رد یا درگیر ارسال است؛ زمان آن تغییر نکرد.',near_due_locked:'خبر کمتر از دو دقیقه تا ارسال دارد؛ تغییر آن قفل است.',invalid_time:'زمان دیگر معتبر نیست؛ دوباره تاریخ و ساعت بدهید.',time_occupied:'این دقیقه برای خبر دیگری رزرو شده است؛ دقیقهٔ دیگری انتخاب کنید.',story_expires_before_schedule:'اعتبار خبر پیش از این زمان تمام می‌شود؛ زمان زودتری انتخاب کنید.',preview_required:'ابتدا پیش‌نمایش خبر را آماده کنید.',approval_failed:'تأیید نسخهٔ خبر ممکن نشد؛ پیش‌نمایش تازه را بررسی کنید.',prompt_expired:'مهلت پیام تمام شده است؛ دوباره زمان‌بندی را باز کنید.',prompt_unavailable:'پیام زمان‌بندی متعلق به این حساب پیدا نشد.'};await send(errors[e.message]||'زمان‌بندی ثبت نشد؛ دوباره از جدول خبر را انتخاب کنید.',[back]);return true;}
+}
+
+
 const SUPPORT_SECTIONS={video:'🎬 زیرنویس و ترجمه',instagram:'📥 دریافت اینستاگرام',preview:'🎨 پوستر و کاور و آماده‌سازی',media:'🏷 واترمارک و رسانه',publication:'📣 صف و انتشار',infographic:'📊 انتشار اینفوگرافیک',ai:'💳 هزینه و درخواست‌های AI',other:'⚙️ سایر خطاهای ثبت‌شده'};
 const SUPPORT_GUIDES={render_checkpoint_available:'گفتار و ترجمه موجود است؛ فقط ساخت ویدیو از پیشرفت ذخیره‌شده ادامه می‌یابد. انتشار انجام نمی‌شود.',existing_provider_run_only:'فقط نتیجهٔ درخواست موجود دریافت می‌شود؛ درخواست پولی تازه به سرویس اینستاگرام ارسال نمی‌شود.',preview_ready:'پیش‌نمایش آماده است؛ بازیابی لازم نیست. صاحب خبر از وضعیت زیرنویس آن را بازبینی کند.',check_channel_receipt_no_resend:'ابتدا کانال و رسید ارسال را بررسی کنید. مرکز تعمیر، انتشار یا ارسال نامشخص را دوباره اجرا نمی‌کند.',check_usage_and_budget_no_rebill:'هزینه و رزرو همین حساب را بررسی کنید. رزرو نامشخص آزاد و درخواست AI دوباره اجرا نمی‌شود. مدیر از تنظیم بودجه سقف‌ها را بررسی کند.',use_original_design_and_budget_consent:'برای تولید دوباره از مسیر اصلی خبر، روش اقتصادی یا خلاقانه را انتخاب و هزینه را تأیید کنید. این مرکز انتخاب قبلی را بدون بررسی تکرار نمی‌کند.',check_media_receipt_no_duplicate_overlay:'رسید فایل و نتیجهٔ پردازش باید بررسی شود. واترمارک روی خروجی قبلی دوباره قرار نمی‌گیرد و کاور اقتصادی/خلاقانه واترمارک اضافه نمی‌گیرد.',publication_or_source_locked:'خبر منتشر، رد یا درگیر ارسال است. ابتدا نتیجهٔ انتشار بررسی شود؛ قفل برای تعمیر برداشته نمی‌شود.',technical_review_required:'برای این خطا تعمیر خودکار تأییدشده وجود ندارد. کد، شناسه و گزارش را برای بررسی فنی نگه دارید.',recovery_queued:'بازیابی در صف ثبت شده است؛ این پیام به معنی تکمیل خروجی نیست. از گزارش نتیجه وضعیت زنده را بررسی کنید.'};
 async function handleBotSupportCenter({db,telegram,answerCallback,update,staffIds,ownerIds}){
@@ -1073,7 +1115,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
   [{text:'🎨 ویرایش تصویر AI (پولی)',callback_data:'edit:graphic:'+itemId}]
  ];
  rows.push([{text:'🖼 پوستر اقتصادی',callback_data:'regenerate:'+itemId+':economic'},{text:'✨ پوستر خلاقانه AI (پولی)',callback_data:'regenerate:'+itemId+':creative'}]);
- if(canPublish){rows.push([{text:'✅ تأیید برای صف',callback_data:'approve:'+itemId+':'+revision}]);rows.push([{text:'✅ انتشار در کانال',callback_data:'publish:'+itemId+':'+revision},{text:'🗑 رد خبر',callback_data:'reject:'+itemId+':'+revision}]);}
+ if(canPublish){rows.push([{text:'📅 تاریخ و ساعت انتشار',callback_data:'ns:open:'+itemId+':'+revision}]);rows.push([{text:'✅ تأیید برای صف',callback_data:'approve:'+itemId+':'+revision}]);rows.push([{text:'✅ انتشار در کانال',callback_data:'publish:'+itemId+':'+revision},{text:'🗑 رد خبر',callback_data:'reject:'+itemId+':'+revision}]);}
  if(quality==='review')rows.unshift([{text:'🔄 بازتولید پوستر',callback_data:'regenerate:'+itemId}]);
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }
@@ -1172,6 +1214,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
+    if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
     return menu;
   };
@@ -1453,7 +1496,7 @@ Deno.serve(async (req: Request) => {
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
     const [{data:items,error},{data:waiting,error:waitingError},{data:readyWaiting,error:readyError},{data:uncertain,error:uncertainError}] = await Promise.all([
 db.from("news_items")
-      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state")
+      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state,manual_schedule")
       .eq("published", false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
       .order("scheduled_at", { ascending: true }).limit(8),
 db.from("radin_preview_jobs")
@@ -1482,8 +1525,9 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const actions: any[] = [];
       const shortTitle=title.slice(0,42);
       actions.push({ text: "⚡ انتشار: " + shortTitle, callback_data: "botqueue:publish:" + item.id + ":" + Number(item.editorial_revision || 1) });
-      actions.push({ text: "لغو: " + shortTitle, callback_data: "botqueue:cancel:" + item.id });
+      actions.push({ text: "لغو: " + shortTitle, callback_data: (item.manual_schedule?"ns:cancel:":"botqueue:cancel:") + item.id + (item.manual_schedule?":"+Number(item.editorial_revision||1):"") });
       keyboard.push(actions);
+      keyboard.push([{text:"📅 تاریخ و ساعت: "+shortTitle,callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
     });
     if (!list.length) lines.push("صف زمان‌بندی‌شده خالی است.");
 
@@ -1501,6 +1545,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       for (const item of readyWaiting) {
         const title=String(item.rewritten_title||item.title||"خبر دریافتی").replace(/\s+/g," ").slice(0,70);
         lines.push("• "+title);
+        keyboard.push([{text:"📅 تاریخ و ساعت: "+title.slice(0,38),callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
         keyboard.push([{text:"⚡ انتشار فوری: "+title.slice(0,38),callback_data:"botqueue:publish:"+item.id+":"+Number(item.editorial_revision||1)},{text:"لغو: "+title.slice(0,38),callback_data:"botqueue:discard:"+item.id}]);
       }
     }
@@ -1536,6 +1581,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
   if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
   if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  if(await handleManualNewsSchedule({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleBotSupportCenter({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds,isAssistant:requestIsAssistant}))return json({ok:true});
   if(requestIsAssistant && update.callback_query && !assistantCallbackAllowed(String(update.callback_query.data||""))){
@@ -1840,7 +1886,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       }
       const itemId = parts[2] || "";
       const { data: queue, error } = await db.from("news_items")
-        .select("id,title,rewritten_title,scheduled_at,editorial_revision,publication_state")
+        .select("id,title,rewritten_title,scheduled_at,editorial_revision,publication_state,manual_schedule")
         .eq("published", false).is("telegram_message_id", null).not("scheduled_at", "is", null).eq("publication_state", "idle")
         .order("scheduled_at", { ascending: true }).limit(200);
       if (error) {
@@ -1878,6 +1924,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         await answerCallback(String(callback.id), "این پست نزدیک زمان انتشار است و دیگر جابه‌جا نمی‌شود.");
         return json({ ok: true });
       }
+      if(current.manual_schedule||neighbor.manual_schedule){await answerCallback(String(callback.id),"زمان دستی از بخش تاریخ و ساعت تغییر می‌کند.");return json({ok:true});}
       const currentTime = current.scheduled_at, neighborTime = neighbor.scheduled_at;
       const { error: moveError } = await db.from("news_items").update({ scheduled_at: neighborTime, updated_at: new Date().toISOString() }).eq("id", current.id).eq("published", false);
       if (moveError) {

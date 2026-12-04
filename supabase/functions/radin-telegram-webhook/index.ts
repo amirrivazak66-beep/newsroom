@@ -1,3 +1,4 @@
+import {handleManualNewsSchedule} from '../_shared/manual-news-schedule.mjs';
 import {handleBotSupportCenter} from '../_shared/bot-support-center.mjs';
 import {telegramSubtitleOffer} from '../_shared/telegram-video-source.mjs';
 import {handleAssistantAiDashboard} from '../_shared/assistant-ai-dashboard.mjs';
@@ -78,6 +79,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
+    if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
     return menu;
   };
@@ -359,7 +361,7 @@ Deno.serve(async (req: Request) => {
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
     const [{data:items,error},{data:waiting,error:waitingError},{data:readyWaiting,error:readyError},{data:uncertain,error:uncertainError}] = await Promise.all([
 db.from("news_items")
-      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state")
+      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state,manual_schedule")
       .eq("published", false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
       .order("scheduled_at", { ascending: true }).limit(8),
 db.from("radin_preview_jobs")
@@ -388,8 +390,9 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const actions: any[] = [];
       const shortTitle=title.slice(0,42);
       actions.push({ text: "⚡ انتشار: " + shortTitle, callback_data: "botqueue:publish:" + item.id + ":" + Number(item.editorial_revision || 1) });
-      actions.push({ text: "لغو: " + shortTitle, callback_data: "botqueue:cancel:" + item.id });
+      actions.push({ text: "لغو: " + shortTitle, callback_data: (item.manual_schedule?"ns:cancel:":"botqueue:cancel:") + item.id + (item.manual_schedule?":"+Number(item.editorial_revision||1):"") });
       keyboard.push(actions);
+      keyboard.push([{text:"📅 تاریخ و ساعت: "+shortTitle,callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
     });
     if (!list.length) lines.push("صف زمان‌بندی‌شده خالی است.");
 
@@ -407,6 +410,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       for (const item of readyWaiting) {
         const title=String(item.rewritten_title||item.title||"خبر دریافتی").replace(/\s+/g," ").slice(0,70);
         lines.push("• "+title);
+        keyboard.push([{text:"📅 تاریخ و ساعت: "+title.slice(0,38),callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
         keyboard.push([{text:"⚡ انتشار فوری: "+title.slice(0,38),callback_data:"botqueue:publish:"+item.id+":"+Number(item.editorial_revision||1)},{text:"لغو: "+title.slice(0,38),callback_data:"botqueue:discard:"+item.id}]);
       }
     }
@@ -442,6 +446,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   const requestIsAssistant = !ownerIds.includes(staffActor) && assistants.includes(staffActor);
   if(requestIsAssistant){try{requestCanManageEconomicTemplate=await canManageEconomicTemplate(db,staffActor,ownerIds);}catch{requestCanManageEconomicTemplate=false;}}
   if(requestIsAssistant && (staffChat?.type !== "private" || String(staffChat?.id) !== staffActor)) return json({ok:true});
+  if(await handleManualNewsSchedule({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleBotSupportCenter({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds}))return json({ok:true});
   if(await handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds,isAssistant:requestIsAssistant}))return json({ok:true});
   if(requestIsAssistant && update.callback_query && !assistantCallbackAllowed(String(update.callback_query.data||""))){
@@ -746,7 +751,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       }
       const itemId = parts[2] || "";
       const { data: queue, error } = await db.from("news_items")
-        .select("id,title,rewritten_title,scheduled_at,editorial_revision,publication_state")
+        .select("id,title,rewritten_title,scheduled_at,editorial_revision,publication_state,manual_schedule")
         .eq("published", false).is("telegram_message_id", null).not("scheduled_at", "is", null).eq("publication_state", "idle")
         .order("scheduled_at", { ascending: true }).limit(200);
       if (error) {
@@ -784,6 +789,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         await answerCallback(String(callback.id), "این پست نزدیک زمان انتشار است و دیگر جابه‌جا نمی‌شود.");
         return json({ ok: true });
       }
+      if(current.manual_schedule||neighbor.manual_schedule){await answerCallback(String(callback.id),"زمان دستی از بخش تاریخ و ساعت تغییر می‌کند.");return json({ok:true});}
       const currentTime = current.scheduled_at, neighborTime = neighbor.scheduled_at;
       const { error: moveError } = await db.from("news_items").update({ scheduled_at: neighborTime, updated_at: new Date().toISOString() }).eq("id", current.id).eq("published", false);
       if (moveError) {
