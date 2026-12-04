@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner) menu.keyboard.push([{text:"👥 مدیریت دستیارها"}]);
     if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
-    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 واترمارک ویدیوی بدون زیرنویس"}]);
+    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام"}],[{text:"📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);

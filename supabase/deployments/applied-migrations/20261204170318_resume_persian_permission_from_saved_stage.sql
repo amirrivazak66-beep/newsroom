@@ -1,0 +1,5 @@
+create or replace function public.confirm_video_persian(p_actor bigint,p_job uuid,p_owner boolean default false) returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ if not p_owner and not exists(select 1 from public.telegram_assistants where telegram_user_id=p_actor and active) then return false;end if;
+ update public.video_persian_jobs set state=case when state='failed' and error_code='video_persian_manager_only' then case when output_file_id is not null then 'review' when output_path is not null then 'rendered' when translation is not null then 'translated' when transcript is not null then 'transcribed' else 'queued' end else 'queued' end,error_code=null,updated_at=now() where id=p_job and actor_id=p_actor and (state='confirm' or state='failed' and error_code='video_long_shared_daily_limit' or state='failed' and error_code='video_persian_manager_only' and coalesce((select enabled from public.persian_subtitle_permissions where actor_id=p_actor),p_owner,false));return found;
+end;$$;

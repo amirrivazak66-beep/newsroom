@@ -1,4 +1,4 @@
-import {isPersianTranscript,subtitleOwner} from './subtitle-access-policy.mjs';
+import {isPersianTranscript,persianSubtitleAllowed} from './subtitle-access-policy.mjs';
 import {telegramVideoGeometry,assertTelegramVideoGeometry} from './mp4-video-geometry.mjs';
 import {videoPersianSource} from './telegram-video-source.mjs';
 import {subtitleStyle,subtitleEditedContent,subtitleStyledPath} from './subtitle-style.mjs';
@@ -20,7 +20,7 @@ export async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>
  const reserve=async provider=>{const r=await db.rpc('reserve_ai_budget',{p_item:job.item_id,p_kind:'text',p_provider:provider});if(r.error||r.data?.allowed!==true)throw Error(r.data?.reason||'ai_budget_unavailable');reservation=r.data.id;};
  const usage=async(provider,model,task,raw,cost=null)=>{const r=await db.from('ai_usage_events').insert({item_id:job.item_id,provider,model,task,task_kind:'text',status:'succeeded',cost_known:cost!==null,estimated_cost_usd:cost,rate_snapshot:cost!==null?(task==='subtitle_transcription'?{usd_per_minute:.006,rounding:'ceil_second',cap_usd:approvedCap}:{input_per_million:.15,output_per_million:.60,cap_usd:approvedCap}):{},raw_usage:{...raw,_radin_budget_id:reservation,source_path:job.source_path,media_index:job.media_index}});if(r.error)throw Error('video_usage_receipt_uncertain');};
  try{
-  if(job.transcript&&isPersianTranscript(job.transcript)&&!subtitleOwner(job.actor_id,env))throw Error('video_persian_manager_only');
+  if(job.transcript&&isPersianTranscript(job.transcript)&&!(await persianSubtitleAllowed(db,job.actor_id,env)))throw Error('video_persian_manager_only');
   const longSlot=async duration=>{if(duration<=90)return;const q=await db.rpc('reserve_long_subtitle_slot',{p_job:job.id,p_duration:duration});if(q.error||q.data?.allowed!==true)throw Error(q.data?.reason||'video_shared_quota_unavailable');};
   if(['translating','rendering'].includes(step)&&Number(job.duration)>90)await longSlot(Number(job.duration));
   if(step==='transcribing'){
@@ -33,7 +33,7 @@ export async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>
    const response=await fetcher('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+key},body:form,redirect:'error',signal:AbortSignal.timeout(90000)}),result=await response.json();if(!response.ok){if(response.status<500){await db.rpc('finish_ai_budget',{p_id:reservation,p_state:'failed'});external=false;}throw Error('video_transcription_failed');}
    if(!Number.isFinite(result.duration)||result.duration<=0||result.duration>durationLimit+1||Math.abs(result.duration-duration)>1||typeof result.text!=='string'||!result.text.trim()||!Array.isArray(result.segments)||!result.segments.length||result.segments.length>160)throw Error('video_transcription_invalid');
    const transcript={text:result.text,language:result.language,duration:result.duration,segments:result.segments.map(s=>({start:s.start,end:Math.min(s.end,duration),text:s.text}))};persianSrt(transcript.segments,transcript.segments.map(s=>s.text));
-   const cost=Number((Math.ceil(result.duration)/60*.006).toFixed(8));if(cost>approvedCap)throw Error('video_approved_cap_exceeded');await usage('openai','whisper-1','subtitle_transcription',{transcript},cost);if(isPersianTranscript(transcript)&&!subtitleOwner(job.actor_id,env)){await save({state:'failed',error_code:'video_persian_manager_only',transcript,duration});return;}await save({state:'transcribed',transcript,duration});return;
+   const cost=Number((Math.ceil(result.duration)/60*.006).toFixed(8));if(cost>approvedCap)throw Error('video_approved_cap_exceeded');await usage('openai','whisper-1','subtitle_transcription',{transcript},cost);if(isPersianTranscript(transcript)&&!(await persianSubtitleAllowed(db,job.actor_id,env))){await save({state:'failed',error_code:'video_persian_manager_only',transcript,duration});return;}await save({state:'transcribed',transcript,duration});return;
   }
   if(step==='translating'){
    const attempts=Number(job.translation_attempts||0),provider=attempts?'openai':'gemini',key=env(attempts?'OPENAI_API_KEY':'GEMINI_API_KEY');if(!key)throw Error('video_translation_not_configured');await reserve(provider);

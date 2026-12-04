@@ -1,5 +1,6 @@
 function isPersianTranscript(t){const text=String(t?.text||''),fa=(text.match(/[آ-ی]/g)||[]).length,letters=(text.match(/\p{L}/gu)||[]).length;return ['fa','fas','persian','farsi','فارسی'].includes(String(t?.language||'').toLowerCase())||fa>0&&fa>letters*.2;}
 function subtitleOwner(actor,env=k=>globalThis.Deno?.env?.get(k)){return [...String(env('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'].map(s=>s.trim()).includes(String(actor));}
+async function persianSubtitleAllowed(db,actor,env=k=>globalThis.Deno?.env?.get(k)){const r=await db.from('persian_subtitle_permissions').select('enabled').eq('actor_id',actor).maybeSingle();if(r.error)throw Error('video_persian_permission_unavailable');return r.data?r.data.enabled===true:subtitleOwner(actor,env);}
 
 // Read video geometry from bounded ISO BMFF boxes, never from media sample strings.
 function mp4VideoGeometry(bytes){
@@ -188,7 +189,7 @@ async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.en
  const reserve=async provider=>{const r=await db.rpc('reserve_ai_budget',{p_item:job.item_id,p_kind:'text',p_provider:provider});if(r.error||r.data?.allowed!==true)throw Error(r.data?.reason||'ai_budget_unavailable');reservation=r.data.id;};
  const usage=async(provider,model,task,raw,cost=null)=>{const r=await db.from('ai_usage_events').insert({item_id:job.item_id,provider,model,task,task_kind:'text',status:'succeeded',cost_known:cost!==null,estimated_cost_usd:cost,rate_snapshot:cost!==null?(task==='subtitle_transcription'?{usd_per_minute:.006,rounding:'ceil_second',cap_usd:approvedCap}:{input_per_million:.15,output_per_million:.60,cap_usd:approvedCap}):{},raw_usage:{...raw,_radin_budget_id:reservation,source_path:job.source_path,media_index:job.media_index}});if(r.error)throw Error('video_usage_receipt_uncertain');};
  try{
-  if(job.transcript&&isPersianTranscript(job.transcript)&&!subtitleOwner(job.actor_id,env))throw Error('video_persian_manager_only');
+  if(job.transcript&&isPersianTranscript(job.transcript)&&!(await persianSubtitleAllowed(db,job.actor_id,env)))throw Error('video_persian_manager_only');
   const longSlot=async duration=>{if(duration<=90)return;const q=await db.rpc('reserve_long_subtitle_slot',{p_job:job.id,p_duration:duration});if(q.error||q.data?.allowed!==true)throw Error(q.data?.reason||'video_shared_quota_unavailable');};
   if(['translating','rendering'].includes(step)&&Number(job.duration)>90)await longSlot(Number(job.duration));
   if(step==='transcribing'){
@@ -201,7 +202,7 @@ async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.en
    const response=await fetcher('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+key},body:form,redirect:'error',signal:AbortSignal.timeout(90000)}),result=await response.json();if(!response.ok){if(response.status<500){await db.rpc('finish_ai_budget',{p_id:reservation,p_state:'failed'});external=false;}throw Error('video_transcription_failed');}
    if(!Number.isFinite(result.duration)||result.duration<=0||result.duration>durationLimit+1||Math.abs(result.duration-duration)>1||typeof result.text!=='string'||!result.text.trim()||!Array.isArray(result.segments)||!result.segments.length||result.segments.length>160)throw Error('video_transcription_invalid');
    const transcript={text:result.text,language:result.language,duration:result.duration,segments:result.segments.map(s=>({start:s.start,end:Math.min(s.end,duration),text:s.text}))};persianSrt(transcript.segments,transcript.segments.map(s=>s.text));
-   const cost=Number((Math.ceil(result.duration)/60*.006).toFixed(8));if(cost>approvedCap)throw Error('video_approved_cap_exceeded');await usage('openai','whisper-1','subtitle_transcription',{transcript},cost);if(isPersianTranscript(transcript)&&!subtitleOwner(job.actor_id,env)){await save({state:'failed',error_code:'video_persian_manager_only',transcript,duration});return;}await save({state:'transcribed',transcript,duration});return;
+   const cost=Number((Math.ceil(result.duration)/60*.006).toFixed(8));if(cost>approvedCap)throw Error('video_approved_cap_exceeded');await usage('openai','whisper-1','subtitle_transcription',{transcript},cost);if(isPersianTranscript(transcript)&&!(await persianSubtitleAllowed(db,job.actor_id,env))){await save({state:'failed',error_code:'video_persian_manager_only',transcript,duration});return;}await save({state:'transcribed',transcript,duration});return;
   }
   if(step==='translating'){
    const attempts=Number(job.translation_attempts||0),provider=attempts?'openai':'gemini',key=env(attempts?'OPENAI_API_KEY':'GEMINI_API_KEY');if(!key)throw Error('video_translation_not_configured');await reserve(provider);
@@ -229,7 +230,7 @@ async function renderOnlyVideoLayout(db,id,staff,{render=renderPersianCloud}={})
  if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('layout_invalid_job');
  const r=await db.from('video_persian_jobs').select('*').eq('id',id).maybeSingle(),job=r.data;
  if(r.error||!job||!staff.includes(String(job.actor_id))||!['review','applied'].includes(job.state)||!job.transcript||!job.translation)throw Error('layout_job_unavailable');
- if(isPersianTranscript(job.transcript)&&!subtitleOwner(job.actor_id))throw Error('layout_persian_manager_only');
+ if(isPersianTranscript(job.transcript)&&!(await persianSubtitleAllowed(db,job.actor_id)))throw Error('layout_persian_manager_only');
  const n=await db.from('news_items').select('id,telegram_chat_id,instagram_media,telegram_subtitle_job_id').eq('id',job.item_id).eq('telegram_chat_id',job.actor_id).maybeSingle();
  if(n.error||!n.data||(job.source_kind==='telegram'?n.data.telegram_subtitle_job_id!==job.id:n.data.instagram_media?.[job.media_index]?.subtitle_job_id!==job.id))throw Error('layout_source_changed');
  const path=subtitleStyledPath(job),bucket=db.storage.from('instagram-imports');let file=await bucket.download(path);

@@ -1,17 +1,20 @@
 async function handlePlainVideoWatermark({db,telegram,answerCallback,update,ownerIds}){
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text||'').trim();
- if(!data.startsWith('wmv:')&&!/^\/video_watermark(?:@\w+)?$/.test(text)&&text!=='🏷 واترمارک ویدیوی بدون زیرنویس')return false;
+ if(!data.startsWith('wmv:')&&!data.startsWith('psv:')&&!/^\/(?:video_watermark|persian_subtitles)(?:@\w+)?$/.test(text)&&!['🏷 واترمارک ویدیوی بدون زیرنویس','🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام','📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی'].includes(text))return false;
+ const persian=data.startsWith('psv:')||/^\/persian_subtitles(?:@\w+)?$/.test(text)||text==='📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی';
  const owner=ownerIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!owner){if(cb)await answerCallback(String(cb.id),'این تنظیم فقط در اختیار مدیر است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'این تنظیم فقط در اختیار مدیر در گفت‌وگوی خصوصی است.'});return true;}
  if(cb)await answerCallback(String(cb.id));
  const send=text=>telegram('sendMessage',{chat_id:chat.id,text});
+ const prefix=persian?'psv':'wmv',table=persian?'persian_subtitle_permissions':'plain_video_watermark_preferences';
  try{
-  if(data.startsWith('wmv:set:')){const match=data.match(/^wmv:set:([1-9][0-9]{0,15}):([01])$/);if(!match||!Number.isSafeInteger(Number(match[1])))throw Error('invalid');const r=await db.rpc('set_plain_video_watermark',{p_actor:Number(actor),p_owner:true,p_target:Number(match[1]),p_enabled:match[2]==='1'});if(r.error||!r.data?.ok)throw Error('unavailable');}
-  else if(data&&data!=='wmv:open')throw Error('invalid');
-  const [a,p]=await Promise.all([db.from('telegram_assistants').select('telegram_user_id').eq('active',true),db.from('plain_video_watermark_preferences').select('actor_id,enabled')]);if(a.error||p.error)throw Error('unavailable');
+  if(data.startsWith(prefix+':set:')){const match=data.match(/^(?:wmv|psv):set:([1-9][0-9]{0,15}):([01])$/);if(!match||!Number.isSafeInteger(Number(match[1])))throw Error('invalid');const r=await db.rpc(persian?'set_persian_subtitle_permission':'set_plain_video_watermark',{p_actor:Number(actor),p_owner:true,p_target:Number(match[1]),p_enabled:match[2]==='1'});if(r.error||!r.data?.ok)throw Error('unavailable');}
+  else if(data&&data!==prefix+':open')throw Error('invalid');
+  const [a,p]=await Promise.all([db.from('telegram_assistants').select('telegram_user_id').eq('active',true),db.from(table).select('actor_id,enabled')]);if(a.error||p.error)throw Error('unavailable');
   const actors=[actor,...a.data.map(r=>String(r.telegram_user_id)).filter(id=>id!==actor)],states=new Map(p.data.map(r=>[String(r.actor_id),r.enabled===true]));
-  const rows=actors.map(id=>[{text:(id===actor?'مدیر — حساب من': 'دستیار '+id)+' | '+(states.get(id)?'روشن ✅ — خاموش شود':'خاموش ⏸ — روشن شود'),callback_data:'wmv:set:'+id+':'+(states.get(id)?'0':'1')}]);rows.push([{text:'🔄 تازه‌سازی',callback_data:'wmv:open'}]);
-  await telegram('sendMessage',{chat_id:chat.id,text:'🏷 واترمارک ویدیوی بدون زیرنویس\nپیش‌فرض همهٔ حساب‌ها: خاموش. هر دکمه فقط تنظیم همان حساب را تغییر می‌دهد؛ دستیار اجازهٔ تغییر ندارد.\nاین تنظیم مربوط به ویدیوهای تلگرامیِ بدون زیرنویس است. لوگوی ویدیوهای زیرنویس‌دار و قوانین کاور تغییر نمی‌کند.\nروشن‌کردن برای پردازش‌های بعدی از سهمیهٔ Cloudinary مصرف می‌کند؛ فایل‌های قبلی خودکار تغییر نمی‌کنند.',reply_markup:{inline_keyboard:rows}});return true;
+  if(persian&&!states.has(actor))states.set(actor,true);
+ const rows=actors.map(id=>[{text:(id===actor?'مدیر — حساب من': 'دستیار '+id)+' | '+(states.get(id)?'روشن ✅ — خاموش شود':'خاموش ⏸ — روشن شود'),callback_data:prefix+':set:'+id+':'+(states.get(id)?'0':'1')}]);rows.push([{text:'🔄 تازه‌سازی',callback_data:prefix+':open'}],[{text:persian?'🏷 تنظیم لوگوی ویدیوهای تلگرام':'📝 تنظیم مجوز زیرنویس فارسی',callback_data:persian?'wmv:open':'psv:open'}]);
+  await telegram('sendMessage',{chat_id:chat.id,text:persian?'📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی\nاین دکمه فقط اجازهٔ ساخت زیرنویس برای گفتار فارسی را کنترل می‌کند؛ لوگو را روشن نمی‌کند و دسترسی ترجمهٔ ویدیوهای انگلیسی اینستاگرام را تغییر نمی‌دهد.\nپیش‌فرض: مدیر روشن، دستیارها خاموش. مدیر می‌تواند هر حساب را مستقل روشن یا خاموش کند.\nپس از فعال‌سازی، کاربر باید ویدیو را از مسیر زیرنویس و تأیید هزینه شروع کند؛ این دکمه خودش ویدیو نمی‌سازد. هزینهٔ رونویسی/پردازش و سهمیهٔ مشترک روزانه برقرار است.\nدسترسی برای پردازش‌های بعدی بررسی می‌شود؛ خروجی‌های قبلی حذف نمی‌شوند.':'🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام\nپیش‌فرض همهٔ حساب‌ها: خاموش. هر دکمه فقط تنظیم همان حساب را تغییر می‌دهد؛ دستیار اجازهٔ تغییر ندارد.\nاین تنظیم مربوط به ویدیوهای تلگرامیِ بدون زیرنویس است. لوگوی ویدیوهای زیرنویس‌دار و قوانین کاور تغییر نمی‌کند.\nروشن‌کردن برای پردازش‌های بعدی از سهمیهٔ Cloudinary مصرف می‌کند؛ فایل‌های قبلی خودکار تغییر نمی‌کنند.',reply_markup:{inline_keyboard:rows}});return true;
  }catch{await send('خواندن یا ذخیرهٔ تنظیم انجام نشد؛ تغییر را موفق فرض نکنید. دوباره تلاش کنید.');return true;}
 }
 
@@ -111,7 +114,7 @@ function formatActorAiCosts(report,actor){
  lines.push('جمع هزینهٔ ثبت‌شدهٔ خودتان: '+usd(report.usd)+' | '+fa(report.toman)+' تومان | '+fa(report.rial)+' ریال','نرخ هر رویداد از حافظهٔ هزینه خوانده شده است؛ این اعداد برآورد سامانه‌اند.');return lines.join('\n');
 }
 
-function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس تا ۱۸۰ ثانیه؛ گفتار فارسی فقط برای مدیر مجاز است. ویدیوهای بیشتر از ۹۰ ثانیه، روزانه مجموعاً ۳ مورد برای مدیر و دستیارها سهمیهٔ مشترک دارند. فرمت فایل MP4 و حجم آن حداکثر ۲۰ مگابایت است. پیش از شروع، سقف هزینهٔ $0.03 برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
+function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس تا ۱۸۰ ثانیه؛ گفتار فارسی برای مدیر و حساب‌های مجازشده توسط مدیر قابل پردازش است. ویدیوهای بیشتر از ۹۰ ثانیه، روزانه مجموعاً ۳ مورد برای مدیر و دستیارها سهمیهٔ مشترک دارند. فرمت فایل MP4 و حجم آن حداکثر ۲۰ مگابایت است. پیش از شروع، سقف هزینهٔ $0.03 برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
 
 const SUBTITLE_CHOICES=Object.freeze({
  q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
@@ -254,7 +257,7 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   if(result.error||job?.error||!job?.id){await send('ثبت ترجمه انجام نشد؛ خبر در حال انتشار، تغییرکرده یا خارج از دسترسی است.');return true;}
   if(job.state==='confirm'){const limits=await db.from('video_persian_jobs').select('max_duration_seconds').eq('id',job.id).eq('actor_id',actor).maybeSingle();if(limits.error||!limits.data){await send('دریافت سقف درخواست انجام نشد.');return true;}job.max_duration_seconds=limits.data.max_duration_seconds;}
   if(job.state!=='confirm'){await send('وضعیت همان درخواست: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+job.id}],...(['failed','unknown','cancelled'].includes(job.state)?[[videoSupportButton(job.id)]]:[])]}});return true;}
-  await send('🎬 ترجمه و زیرنویس فارسی\nگفتار فارسی فقط برای مدیر مجاز است؛ سایر کاربران ویدیوی انگلیسی بفرستند. تشخیص زبان در رونویسی انجام می‌شود و ممکن است هزینه داشته باشد.\nسهمیهٔ بیشتر از ۹۰ ثانیه: روزانه ۳ ویدیو مشترک، بدون اولویت مدیر یا دستیار.\nحداکثر '+(job.max_duration_seconds===180?'۱۸۰':'۹۰')+' ثانیه؛ صدای اصلی حفظ می‌شود.\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف مصرف OpenAI این مرحله: $'+(job.max_duration_seconds===180?'0.03':'0.02')+'؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ Gemini و پردازش Cloudinary نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'✅ شروع با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
+  await send('🎬 ترجمه و زیرنویس فارسی\nگفتار فارسی فقط با دسترسی فعال مدیر قابل پردازش است؛ سایر کاربران ویدیوی انگلیسی بفرستند. تشخیص زبان در رونویسی انجام می‌شود و ممکن است هزینه داشته باشد.\nسهمیهٔ بیشتر از ۹۰ ثانیه: روزانه ۳ ویدیو مشترک، بدون اولویت مدیر یا دستیار.\nحداکثر '+(job.max_duration_seconds===180?'۱۸۰':'۹۰')+' ثانیه؛ صدای اصلی حفظ می‌شود.\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف مصرف OpenAI این مرحله: $'+(job.max_duration_seconds===180?'0.03':'0.02')+'؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ Gemini و پردازش Cloudinary نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'✅ شروع با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
  }
  const lookup=await db.from('video_persian_jobs').select('id,state,translation,error_code,item_id,style_revision,rendered_style_revision,max_duration_seconds').eq('id',id).eq('actor_id',actor).maybeSingle(),job=lookup.data;
  if(lookup.error||!job){await send('درخواست متعلق به این حساب پیدا نشد.');return true;}
@@ -275,10 +278,11 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
  }
  if(action==='apply'){
   if(job.style_revision!==job.rendered_style_revision){await send('تنظیمات تغییر کرده است؛ ابتدا از تنظیمات زیرنویس پیش‌نمایش جدید بسازید.');return true;}
-  const r=await db.rpc('apply_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||r.data?.ok!==true){await send(r.data?.error==='video_persian_manager_only'?'زیرنویس ویدیوی فارسی فقط در دسترسی مدیر است.':'اعمال ترجمه انجام نشد؛ خبر تغییر کرده، در حال انتشار است یا نتیجه قبلاً اعمال شده است.');return true;}
+  const r=await db.rpc('apply_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||r.data?.ok!==true){await send(r.data?.error==='video_persian_manager_only'?'مجوز زیرنویس گفتار فارسی برای این حساب خاموش است؛ مدیر می‌تواند آن را فعال کند.':'اعمال ترجمه انجام نشد؛ خبر تغییر کرده، در حال انتشار است یا نتیجه قبلاً اعمال شده است.');return true;}
   await send('ویدیو و کپشن فارسی ثبت شد. تیتر کاور از گفتار همین ویدیو گرفته شده است؛ روش ساخت کاور را انتخاب کنید.');await offerPosterChoice(r.data.item_id,chat.id,r.data.token);return true;
  }
  const keyboard=job.state==='review'?[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+id}],[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+id}]]:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]];
+ if(job.state==='failed'&&job.error_code==='video_persian_manager_only')keyboard.push([{text:'✅ شروع پس از فعال‌سازی مجوز فارسی',callback_data:'ig:fa:confirm:'+id}]);
  if(job.state==='failed'&&job.error_code==='video_long_shared_daily_limit')keyboard.push([{text:'✅ تلاش پس از آزادشدن سهمیهٔ مشترک',callback_data:'ig:fa:confirm:'+id}]);
  if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')keyboard.push([{text:'🎬 ثبت مجدد تا ۱۸۰ ثانیه (سقف $0.03)',callback_data:'ig:fa:extend:'+id}]);
  if(['unknown','failed','cancelled'].includes(job.state)||job.error_code)keyboard.push([videoSupportButton(id)]);
@@ -1232,7 +1236,7 @@ Deno.serve(async (req: Request) => {
     if(requestIsOwner) menu.keyboard.push([{text:"👥 مدیریت دستیارها"}]);
     if(isAdmin&&(requestIsOwner||requestCanManageEconomicTemplate))menu.keyboard.push([{text:"🎨 قالب اقتصادی مشترک"}]);
     if(requestIsOwner)menu.keyboard.push([{text:"🔐 دسترسی قالب اقتصادی"}]);
-    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 واترمارک ویدیوی بدون زیرنویس"}]);
+    if(requestIsOwner)menu.keyboard.push([{text:"💰 بودجه /budget"}],[{text:"🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام"}],[{text:"📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی"}]);
     if(isAdmin)menu.keyboard.unshift([{text:"🛠 پشتیبانی و تعمیر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📅 زمان‌بندی دستی خبر"}]);
     if(isAdmin)menu.keyboard.push([{text:"📥 دریافت از اینستاگرام"}]);
