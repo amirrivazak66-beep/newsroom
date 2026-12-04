@@ -320,15 +320,15 @@
       "slug": "radin-media-watermark",
       "name": "radin-media-watermark",
       "status": "ACTIVE",
-      "version": 14,
+      "version": 15,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "fb0078454992e554fc0adc4e1d702d590ed3988da97adf362d0804294d983371",
+      "ezbr_sha256": "6ae1e65f78e3ff27be5207fb656e068fc504e00912a9d3f0474320f5b1bc9715",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-media-watermark/index.ts",
-          "sha256": "ddaa9ca9adf23a0f5aa5dd3a58c1b4a6438e47464661bbfa572b60c694d10427"
+          "sha256": "e15d0a3ba1e33c4252bba3f5d19f1bec93348ac80ee6a6729125540c74863284"
         },
         {
           "name": "deno.json",

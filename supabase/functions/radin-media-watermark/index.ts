@@ -1,3 +1,4 @@
+import {previewStoredSubtitleGeometry} from '../_shared/video-geometry-preview.mjs';
 import {mp4VideoGeometry,telegramVideoGeometry,assertTelegramVideoGeometry} from '../_shared/mp4-video-geometry.mjs';
 import {cleanSubtitleVideo} from '../_shared/subtitle-layout-source.mjs';
 import {videoWatermarkVersion,SUBTITLE_WATERMARK_VERSION} from '../_shared/video-layout.mjs';
@@ -38,6 +39,9 @@ Deno.serve(async(req:Request)=>{
   const suffix='v'+asset.version+'/'+asset.public_id+'.'+asset.format;
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(suffix+secret)));let binary='';for(const b of digest)binary+=String.fromCharCode(b);const sig=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
   return wmBoundedBytes(await fetch('https://res.cloudinary.com/'+cloud+'/'+type+'/authenticated/s--'+sig+'--/'+suffix,{redirect:'error',signal:AbortSignal.timeout(25000)}),type==='video'?25*1024*1024:10*1024*1024);
+ }
+ if(body.op==='preview_subtitle_geometry'){
+  try{const assistants=await db.from('telegram_assistants').select('telegram_user_id').eq('active',true);if(assistants.error)throw Error('geometry_staff_unavailable');const staff=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462',...assistants.data.map(a=>String(a.telegram_user_id))];const result=await previewStoredSubtitleGeometry({db,jobId:body.job_id,staffIds:staff,base,send:async form=>{const r=await fetch('https://api.telegram.org/bot'+bot+'/sendVideo',{method:'POST',body:form,signal:AbortSignal.timeout(45000)});return r.json();}});return json(result);}catch(e){return json({error:/^\w+$/.test(e.message)?e.message:'geometry_preview_failed'},409);}
  }
  if(body.op==='inspect_subtitle_geometry'){
   if(!uuid(body.job_id))return json({error:'invalid_job'},400);
