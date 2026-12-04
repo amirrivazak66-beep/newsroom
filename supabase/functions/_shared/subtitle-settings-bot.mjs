@@ -31,10 +31,10 @@ export async function handleSubtitleSettings({db,telegram,answerCallback,update,
  const nextRows=()=>scope==='g'?[]:job.state==='confirm'?[[{text:'✅ تأیید و شروع ترجمه — سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]]:[[{text:'🎬 ساخت پیش‌نمایش جدید با این تنظیمات',callback_data:'ig:ss:preview:'+scope+':'+revision}],...(revision===job.rendered_style_revision?[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+scope}]]:[])];
  const showChoices=async(category,note='',selected=false)=>{
   const panel=subtitleChoicesMenu(category,style,scope,revision);panel.reply_markup.inline_keyboard.splice(-1,0,...nextRows());
-  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-solid-v2/'+key+'.png',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
+  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-reference-v3/'+key+'.jpg',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
   if(category==='q'){
    try{
-    const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.png')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples});
+    const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.jpg')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples.filter(x=>!x.media.endsWith('/plain.jpg'))});
     if(r?.result?.ok!==true||r?.response?.ok===false)throw Error('sample_unavailable');
     if(selected)return;
    }catch{note=(note?note+'\n':'')+'نمونهٔ تصویری فعلاً دریافت نشد؛ برای دیدن آن دوباره دکمهٔ انتخاب قالب را بزنید.';}

@@ -60,7 +60,7 @@ const SUBTITLE_CHOICES=Object.freeze({
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},
  o:{key:'opacity',title:'شدت زمینه',values:[[100,'کاملاً مات — پوشش کامل متن زیرین']]},
- z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰'],[56,'خیلی درشت — ۵۶'],[64,'ویژه — ۶۴']]},
+ z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰'],[56,'خیلی درشت — ۵۶'],[64,'ویژه — ۶۴'],[80,'درشتِ رفرنس — ۸۰']]},
  f:{key:'font',title:'فونت',values:[['regular','وزیرمتن معمولی'],['bold','وزیرمتن ضخیم']]},
  p:{key:'position',title:'جای زیرنویس',values:[['bottom','پایین تصویر'],['middle','وسط تصویر']]}
 });
@@ -79,7 +79,7 @@ function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map
 const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:100,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
- if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85,100].includes(s.opacity)||![24,32,40,56,64].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');s.opacity=100;if(s.motion!==undefined)s.motion='none';return s;
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85,100].includes(s.opacity)||![24,32,40,56,64,80].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');s.opacity=100;if(s.motion!==undefined)s.motion='none';return s;
 }
 function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
@@ -90,10 +90,10 @@ function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/
 
 const SUBTITLE_PRESETS=Object.freeze({
  plain:{...SUBTITLE_STYLE_DEFAULT,theme:'plain',motion:'none'},
- gold:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'gold',motion:'none'},
- red:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'red',motion:'none'},
- blue:{color:'#FFFFFF',background:'#101C35',opacity:100,size:64,font:'bold',position:'bottom',theme:'blue',motion:'none'},
- light:{color:'#101C35',background:'#FFFFFF',opacity:100,size:64,font:'bold',position:'bottom',theme:'light',motion:'none'}
+ gold:{color:'#FFFFFF',background:'#181D25',opacity:100,size:80,font:'bold',position:'bottom',theme:'gold',motion:'none'},
+ red:{color:'#FFFFFF',background:'#171A20',opacity:100,size:80,font:'bold',position:'bottom',theme:'red',motion:'none'},
+ blue:{color:'#FFFFFF',background:'#17243A',opacity:100,size:80,font:'bold',position:'bottom',theme:'blue',motion:'none'},
+ light:{color:'#101C35',background:'#FAF8F3',opacity:100,size:80,font:'bold',position:'bottom',theme:'light',motion:'none'}
 });
 
 async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}){
@@ -127,10 +127,10 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
  const nextRows=()=>scope==='g'?[]:job.state==='confirm'?[[{text:'✅ تأیید و شروع ترجمه — سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]]:[[{text:'🎬 ساخت پیش‌نمایش جدید با این تنظیمات',callback_data:'ig:ss:preview:'+scope+':'+revision}],...(revision===job.rendered_style_revision?[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+scope}]]:[])];
  const showChoices=async(category,note='',selected=false)=>{
   const panel=subtitleChoicesMenu(category,style,scope,revision);panel.reply_markup.inline_keyboard.splice(-1,0,...nextRows());
-  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-solid-v2/'+key+'.png',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
+  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-reference-v3/'+key+'.jpg',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
   if(category==='q'){
    try{
-    const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.png')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples});
+    const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.jpg')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples.filter(x=>!x.media.endsWith('/plain.jpg'))});
     if(r?.result?.ok!==true||r?.response?.ok===false)throw Error('sample_unavailable');
     if(selected)return;
    }catch{note=(note?note+'\n':'')+'نمونهٔ تصویری فعلاً دریافت نشد؛ برای دیدن آن دوباره دکمهٔ انتخاب قالب را بزنید.';}
