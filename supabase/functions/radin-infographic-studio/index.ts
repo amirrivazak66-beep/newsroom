@@ -1,3 +1,4 @@
+import {handleStudioAssetRepair} from './asset-repair.mjs';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 import {budgetedAiFetch} from '../_shared/ai.ts';
 import {loadTrialBrand} from '../_shared/trial-branding.mjs';
@@ -6,6 +7,7 @@ const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,header
 Deno.serve(async req=>{
  if(req.method!=='POST')return json({error:'POST required'},405);
  const base=Deno.env.get('SUPABASE_URL')||'',key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',secret=Deno.env.get('TELEGRAM_WEBHOOK_SECRET')||'';
+ if(req.headers.has('x-radin-cron-secret')){if(!key||!base)return json({error:'server_configuration_missing'},503);const repairDb=createClient(base,key,{auth:{persistSession:false,autoRefreshToken:false}});return handleStudioAssetRepair(req,{db:repairDb,base});}
  if(!key||!secret||req.headers.get('authorization')!=='Bearer '+key||req.headers.get('x-radin-telegram-secret')!==secret)return json({error:'Unauthorized'},401);
  let body:any;try{const text=await req.text();if(text.length>35000)return json({error:'request_too_large'},413);body=JSON.parse(text);}catch{return json({error:'invalid_json'},400);}
  const actor=String(body.actor||''),owners=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'];if(!/^[1-9][0-9]{0,15}$/.test(actor)||!Number.isSafeInteger(Number(actor)))return json({error:'invalid_actor'},400);

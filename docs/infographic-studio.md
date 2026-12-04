@@ -46,3 +46,9 @@ A budget or unresolved-receipt denial occurs before any provider call. If a vali
 A public storage URL is not sufficient proof that Telegram fetched the image. Ready previews download the job-bound JPEG from the project's own `radin-graphics` bucket, verify the expected infographic path, JPEG header and 8 MiB limit, then upload it as multipart `photo` bytes. No external URL download is followed by the bot.
 
 The Telegram adapter preserves FormData and lets fetch set the multipart boundary; existing JSON messages are unchanged. Only a successful Telegram response with a message ID permits sending the output caption and publication controls. Rejection, download failure or uncertain delivery displays an explicit warning; no paid render or automatic upload retry occurs. A user-triggered status refresh can resend the same stored file without AI generation.
+
+## Clean graphic titles and reviewed asset replacement
+
+Workflow status such as “بنر ارسالی (تأیید نشده)” is not injected into the graphic title. Provenance and independent-verification status remain in the bot/caption; source-only content is not falsely marked independently verified.
+
+The internal maintenance route accepts only `install_reviewed_asset` with the existing verified cron credential. It cannot run any AI action. It replaces a ready job's cached JPEG only when the expected current URL, fingerprint, full current source snapshot and row timestamp match. It uploads a separate content-hashed file, preserves captions, approvals, publication state and all budget holds, and writes an audit record. It does not overwrite the old object or send/publish anything.

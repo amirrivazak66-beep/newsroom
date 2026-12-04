@@ -1,3 +1,42 @@
+// supabase/functions/radin-infographic-studio/asset-repair.mjs
+var reply = (value, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
+var stable = (v) => Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v;
+async function handleStudioAssetRepair(req, { db, base }) {
+  const secret = req.headers.get("x-radin-cron-secret");
+  if (!secret) return reply({ error: "Unauthorized" }, 401);
+  const auth = await db.rpc("verify_radin_cron_secret", { candidate: secret });
+  if (auth.error || auth.data !== true) return reply({ error: "Unauthorized" }, 401);
+  let body;
+  try {
+    const raw = await req.text();
+    if (raw.length > 3e6) return reply({ error: "request_too_large" }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return reply({ error: "invalid_json" }, 400);
+  }
+  if (body.action !== "install_reviewed_asset" || !/^[a-f0-9-]{36}$/i.test(body.job_id || "") || typeof body.jpeg_base64 !== "string" || body.jpeg_base64.length > 28e5 || !/^[-A-Za-z0-9+/=]+$/.test(body.jpeg_base64)) return reply({ error: "invalid_asset_request" }, 400);
+  const loaded = await db.from("infographic_studio_jobs").select("*").eq("id", body.job_id).maybeSingle(), job = loaded.data;
+  if (loaded.error || !job || job.state !== "ready" || job.fingerprint !== body.fingerprint || job.output_url !== body.expected_url) return reply({ error: "asset_source_changed" }, 409);
+  const source = await db.rpc("infographic_studio_source", { p_actor: job.actor_id, p_id: job.source_id, p_kind: job.source_kind });
+  if (source.error || JSON.stringify(stable(source.data)) !== JSON.stringify(stable(job.input_snapshot))) return reply({ error: "source_changed" }, 409);
+  let bytes;
+  try {
+    bytes = Uint8Array.from(atob(body.jpeg_base64), (c) => c.charCodeAt(0));
+  } catch {
+    return reply({ error: "invalid_image" }, 400);
+  }
+  if (bytes.length < 4 || bytes.length > 2 * 1024 * 1024 || bytes[0] !== 255 || bytes[1] !== 216) return reply({ error: "invalid_image" }, 400);
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map((n) => n.toString(16).padStart(2, "0")).join("").slice(0, 32), path = "infographics/" + job.item_id + "-" + hash + ".jpg";
+  const stored = await db.storage.from("radin-graphics").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+  if (stored.error && String(stored.error.statusCode) !== "409") return reply({ error: "asset_store_failed" }, 503);
+  const url = db.storage.from("radin-graphics").getPublicUrl(path).data.publicUrl;
+  if (new URL(url).origin !== new URL(base).origin) return reply({ error: "invalid_storage_origin" }, 503);
+  const saved = await db.from("infographic_studio_jobs").update({ output_url: url, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "ready").eq("updated_at", job.updated_at).eq("output_url", body.expected_url).select("id").maybeSingle();
+  if (saved.error || !saved.data) return reply({ error: "asset_source_changed" }, 409);
+  await db.from("bot_activity").insert({ item_id: job.item_id, event_type: "infographic_reviewed_asset_installed", actor: "support:reviewed_asset", details: { job_id: job.id, previous_url: job.output_url, output_url: url, new_ai_calls: 0, budget_holds_unchanged: true } });
+  return reply({ ok: true, job_id: job.id, output_url: url });
+}
+
 // supabase/functions/radin-infographic-studio/index.ts
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
@@ -483,10 +522,10 @@ async function executeStudioStage({ db, job, operation, cap, request, base, toke
       await save({ state: "researched", research, error_code: null });
     } else if (operation === "design") {
       const points = job.extraction.points.map((p) => p.text), research = job.research;
-      const plan = { points: research ? [...points.map((p) => "\u0628\u0646\u0631 \u0627\u0631\u0633\u0627\u0644\u06CC (\u062A\u0623\u06CC\u06CC\u062F \u0646\u0634\u062F\u0647): " + p), ...research.points.map((p) => p.text)] : points, ...research ? { sources: research.sources } : {} };
+      const plan = { points: research ? [...points.map((p) => "\u0628\u0646\u0631 \u0627\u0631\u0633\u0627\u0644\u06CC: " + p), ...research.points.map((p) => p.text)] : points, ...research ? { sources: research.sources } : {} };
       if (plan.points.length < 2 || plan.points.join("").length > 1300) throw Error("summary_too_long_edit_first");
       external = true;
-      const raw = await generateInfographic({ title: research ? job.extraction.title : "\u0628\u0646\u0631 \u0627\u0631\u0633\u0627\u0644\u06CC (\u062A\u0623\u06CC\u06CC\u062F \u0646\u0634\u062F\u0647): " + job.extraction.title, plan, brand, apiKey: key, request, record });
+      const raw = await generateInfographic({ title: job.extraction.title, plan, brand, apiKey: key, request, record });
       const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
       if (bytes[0] !== 255 || bytes[1] !== 216) throw Error("studio_image_invalid");
       if (await sourceChanged(db, job)) throw Error("source_changed");
@@ -506,10 +545,10 @@ async function executeStudioStage({ db, job, operation, cap, request, base, toke
 async function sourceChanged(db, job) {
   const r = await db.rpc("infographic_studio_source", { p_actor: job.actor_id, p_id: job.source_id, p_kind: job.source_kind });
   if (r.error) throw Error("source_check_unavailable");
-  return JSON.stringify(stable(r.data)) !== JSON.stringify(stable(job.input_snapshot));
+  return JSON.stringify(stable2(r.data)) !== JSON.stringify(stable2(job.input_snapshot));
 }
-function stable(v) {
-  return Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v;
+function stable2(v) {
+  return Array.isArray(v) ? v.map(stable2) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable2(v[k])])) : v;
 }
 
 // supabase/functions/radin-infographic-studio/index.ts
@@ -517,6 +556,11 @@ var json = (v, status = 200) => new Response(JSON.stringify(v), { status, header
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
   const base = Deno.env.get("SUPABASE_URL") || "", key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", secret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") || "";
+  if (req.headers.has("x-radin-cron-secret")) {
+    if (!key || !base) return json({ error: "server_configuration_missing" }, 503);
+    const repairDb = createClient(base, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    return handleStudioAssetRepair(req, { db: repairDb, base });
+  }
   if (!key || !secret || req.headers.get("authorization") !== "Bearer " + key || req.headers.get("x-radin-telegram-secret") !== secret) return json({ error: "Unauthorized" }, 401);
   let body;
   try {
