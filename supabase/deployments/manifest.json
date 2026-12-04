@@ -215,15 +215,15 @@
       "slug": "radin-publish-news",
       "name": "radin-publish-news",
       "status": "ACTIVE",
-      "version": 57,
+      "version": 58,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "56f0b98124815bef00bcbc976178273694715e309be5973a946d4b605d47badd",
+      "ezbr_sha256": "962609d7bf38063d54b469b1ad5a9ccfb006b4592d15b2ec9fb617cdcb06addd",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-publish-news/index.ts",
-          "sha256": "85783eb6dc966a3b7d17e872f093acb38f7f6f243cdbda18627540b0c0b3a0c9"
+          "sha256": "429c0533c5bf0f1051f8e19f31c28f5fc98d48d1a13797c73862795684c046e8"
         },
         {
           "name": "deno.json",
@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 132,
+      "version": 133,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "db3f2732cf7c1387598cfdbc889fbd84a81bec75a985172f7d457d3357975d08",
+      "ezbr_sha256": "6f5d0add6e6e69c83bdad977e6f6d345a323ce51b927246881f6f57ec3f92285",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "90f8c40615beb1ec2c198ed71b8cdb679df0203eb1367211507cbf867a8415ea"
+          "sha256": "0db85de8aaac3d27717944f7ed209ad784eba5a12b87a2ee9690f861fb1e283f"
         },
         {
           "name": "deno.json",

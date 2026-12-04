@@ -2,7 +2,7 @@ export type EditorialPayload = { title: string; body: string; category: string; 
 export function editorialText(value: unknown): string { return String(value ?? '').normalize('NFKC').replace(/\u0000/g,'').trim(); }
 export function cleanEditorialBody(value: unknown, sourceType: string): string {
   const text=editorialText(value);
-  return sourceType==='telegram'?text.replace(/https?:\/\/[^\s<>]+|(?:www\.)?t\.me\/[^\s<>]+|telegram\.me\/[^\s<>]+/gi,'').replace(/(?:^|\s)@[a-z0-9_]+/gi,' ').split(/\r?\n/).filter(line=>/[\p{L}\p{N}]/u.test(line)).join('\n').replace(/\n{3,}/g,'\n\n').trim():text;
+  return sourceType==='telegram'?text.replace(/(?<![a-z0-9._-])(?:https?:\/\/)?(?:www\.)?akharinkhabar\.ir(?:\/[^\s<>|]*)?(?![a-z0-9._-])/gi,'').replace(/https?:\/\/[^\s<>]+|(?:www\.)?t\.me\/[^\s<>]+|telegram\.me\/[^\s<>]+/gi,'').replace(/(?<![a-z0-9_])@[a-z0-9_]+/gi,' ').split(/\r?\n/).filter(line=>/[\p{L}\p{N}]/u.test(line)).join('\n').replace(/\n{3,}/g,'\n\n').trim():text;
 }
 export function canonicalEditorial(item: Record<string, any>): EditorialPayload {
   const source=editorialText(item.source_type);
@@ -17,15 +17,16 @@ export function editorialCaption(payload: EditorialPayload, channel: string, pre
   // The source remains stored internally for audit and traceability.
   const source='';
   const prefix=[preview?'پیش‌نمایش — هنوز منتشر نشده':'',title,category].filter(Boolean).join('\n\n');
-  const suffix=preview?'':'📣 '+editorialEscape(channel);
+  const suffix=preview?'':String(channel).toLowerCase()==='@radinnews'?'📣 @RadinNews| khabarradin.ir':'📣 '+editorialEscape(channel);
   // Clip plain text before escaping, so HTML entities can never be split.
   const budget=preview?3900:980;
   const room=Math.max(0,budget-prefix.length-suffix.length-4);
-  const characters=Array.from(String(payload.body||''));
+  const cleanedBody=cleanEditorialBody(payload.body,payload.source_type);
+  const characters=Array.from(cleanedBody);
   let low=0,high=characters.length;
   while(low<high){const mid=Math.ceil((low+high)/2);if(editorialEscape(characters.slice(0,mid).join('')).length<=room)low=mid;else high=mid-1;}
   let text=characters.slice(0,low).join('');
-  if(text!==payload.body&&text.length>1)text=Array.from(text).slice(0,-1).join('')+'…';
+  if(text!==cleanedBody&&text.length>1)text=Array.from(text).slice(0,-1).join('')+'…';
   return [prefix,editorialEscape(text),source,suffix].filter(Boolean).join('\n\n');
 }
 export function editorialPlainPreview(payload: EditorialPayload): string {

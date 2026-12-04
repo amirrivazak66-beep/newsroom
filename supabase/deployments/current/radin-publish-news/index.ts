@@ -85,8 +85,9 @@ function instagramPublicationPlan(payload,channel){
  if(instagramBlockedAuthor(payload.source_name)||blockedNewsSource({title:payload.source_name,text:payload.body}))throw Error('blocked_source_policy');
  const media=validateInstagramStoredMedia(payload.instagram_media);const title=cleanInstagramCaption(payload.title),body=cleanInstagramCaption(payload.body);
  if(!title||!body||!/^@[A-Za-z0-9_]{5,32}$/.test(channel))throw Error('instagram_text_invalid');
- const full=[title,body,'📣 '+channel].join('\n\n'),long=Array.from(full).length>950;
- const caption=long?igEscape(title.slice(0,300))+'\n\nادامهٔ متن در پاسخ همین خبر\n\n📣 '+igEscape(channel):igEscape(full);
+ const signature=channel.toLowerCase()==='@radinnews'?'📣 @RadinNews| khabarradin.ir':'📣 '+channel;
+ const full=[title,body,signature].join('\n\n'),long=Array.from(full).length>950;
+ const caption=long?igEscape(title.slice(0,300))+'\n\nادامهٔ متن در پاسخ همین خبر\n\n'+igEscape(signature):igEscape(full);
  const plan=[];let at=0;while(at<media.length){const left=media.length-at,count=left===11?9:Math.min(10,left);const group=media.slice(at,at+count).map(m=>({type:m.type,media:m.file_id,...(m.type==='video'?{supports_streaming:true,...(m.cover?{cover:m.cover}:{})}:{})}));if(at===0)Object.assign(group[0],{caption,parse_mode:'HTML'});
   plan.push(count===1?{method:group[0].type==='video'?'sendVideo':'sendPhoto',body:{[group[0].type==='video'?'video':'photo']:group[0].media,...(at===0?{caption,parse_mode:'HTML'}:{}),...(group[0].type==='video'?{supports_streaming:true,...(group[0].cover?{cover:group[0].cover}:{})}:{})}}:{method:'sendMediaGroup',body:{media:group}});at+=count;
  }
@@ -159,7 +160,7 @@ export type EditorialPayload = { title: string; body: string; category: string; 
 export function editorialText(value: unknown): string { return String(value ?? '').normalize('NFKC').replace(/\u0000/g,'').trim(); }
 export function cleanEditorialBody(value: unknown, sourceType: string): string {
   const text=editorialText(value);
-  return sourceType==='telegram'?text.replace(/https?:\/\/[^\s<>]+|(?:www\.)?t\.me\/[^\s<>]+|telegram\.me\/[^\s<>]+/gi,'').replace(/(?:^|\s)@[a-z0-9_]+/gi,' ').split(/\r?\n/).filter(line=>/[\p{L}\p{N}]/u.test(line)).join('\n').replace(/\n{3,}/g,'\n\n').trim():text;
+  return sourceType==='telegram'?text.replace(/(?<![a-z0-9._-])(?:https?:\/\/)?(?:www\.)?akharinkhabar\.ir(?:\/[^\s<>|]*)?(?![a-z0-9._-])/gi,'').replace(/https?:\/\/[^\s<>]+|(?:www\.)?t\.me\/[^\s<>]+|telegram\.me\/[^\s<>]+/gi,'').replace(/(?<![a-z0-9_])@[a-z0-9_]+/gi,' ').split(/\r?\n/).filter(line=>/[\p{L}\p{N}]/u.test(line)).join('\n').replace(/\n{3,}/g,'\n\n').trim():text;
 }
 export function canonicalEditorial(item: Record<string, any>): EditorialPayload {
   const source=editorialText(item.source_type);
@@ -174,15 +175,16 @@ export function editorialCaption(payload: EditorialPayload, channel: string, pre
   // The source remains stored internally for audit and traceability.
   const source='';
   const prefix=[preview?'پیش‌نمایش — هنوز منتشر نشده':'',title,category].filter(Boolean).join('\n\n');
-  const suffix=preview?'':'📣 '+editorialEscape(channel);
+  const suffix=preview?'':String(channel).toLowerCase()==='@radinnews'?'📣 @RadinNews| khabarradin.ir':'📣 '+editorialEscape(channel);
   // Clip plain text before escaping, so HTML entities can never be split.
   const budget=preview?3900:980;
   const room=Math.max(0,budget-prefix.length-suffix.length-4);
-  const characters=Array.from(String(payload.body||''));
+  const cleanedBody=cleanEditorialBody(payload.body,payload.source_type);
+  const characters=Array.from(cleanedBody);
   let low=0,high=characters.length;
   while(low<high){const mid=Math.ceil((low+high)/2);if(editorialEscape(characters.slice(0,mid).join('')).length<=room)low=mid;else high=mid-1;}
   let text=characters.slice(0,low).join('');
-  if(text!==payload.body&&text.length>1)text=Array.from(text).slice(0,-1).join('')+'…';
+  if(text!==cleanedBody&&text.length>1)text=Array.from(text).slice(0,-1).join('')+'…';
   return [prefix,editorialEscape(text),source,suffix].filter(Boolean).join('\n\n');
 }
 export function editorialPlainPreview(payload: EditorialPayload): string {

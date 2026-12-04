@@ -11,7 +11,7 @@ import {posterChoiceMarkup,parsePosterChoice} from "../_shared/poster-choice.mjs
 import {handleBudgetControls} from "../_shared/budget-controls.mjs";
 import {aiCostRange,formatAiCostReport} from "../_shared/ai-cost-report.mjs";
 import {prepareInfographicPublication,publishInfographic} from "../_shared/infographic-publication.mjs";
-import {canonicalEditorial,editorialCaption} from "../_shared/editorial.ts";
+import {canonicalEditorial,editorialCaption,cleanEditorialBody} from "../_shared/editorial.ts";
 import { handleTrialBrandSetup, loadTrialBrand, buildTrialBrandSvg } from "../_shared/trial-branding.mjs";
 import { activeAssistantIds, assistantCallbackAllowed, handleAssistantFlow } from "../_shared/assistant-access.mjs";
 import { buildNewsroomMenu } from "../_shared/bot-menu.mjs";
@@ -1551,7 +1551,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     if (forwardedFromTelegram && forwardedChannelHandle) {
       cleaned = stripSourceTagAndAdjacentEmoji(cleaned, forwardedChannelHandle);
     }
-    return cleaned
+    return cleanEditorialBody(cleaned,'telegram')
       .split(/\r?\n/)
       .filter((line: string) => !/^\s*(?:[🔗🌐📢📰]\s*)?(?:منبع(?:\s+خبر)?|لینک(?:\s+منبع)?|source|channel)\s*[:：-]/i.test(line))
       .filter(Boolean)

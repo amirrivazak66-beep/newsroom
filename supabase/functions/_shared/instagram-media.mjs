@@ -32,8 +32,9 @@ export function instagramPublicationPlan(payload,channel){
  if(instagramBlockedAuthor(payload.source_name)||blockedNewsSource({title:payload.source_name,text:payload.body}))throw Error('blocked_source_policy');
  const media=validateInstagramStoredMedia(payload.instagram_media);const title=cleanInstagramCaption(payload.title),body=cleanInstagramCaption(payload.body);
  if(!title||!body||!/^@[A-Za-z0-9_]{5,32}$/.test(channel))throw Error('instagram_text_invalid');
- const full=[title,body,'📣 '+channel].join('\n\n'),long=Array.from(full).length>950;
- const caption=long?igEscape(title.slice(0,300))+'\n\nادامهٔ متن در پاسخ همین خبر\n\n📣 '+igEscape(channel):igEscape(full);
+ const signature=channel.toLowerCase()==='@radinnews'?'📣 @RadinNews| khabarradin.ir':'📣 '+channel;
+ const full=[title,body,signature].join('\n\n'),long=Array.from(full).length>950;
+ const caption=long?igEscape(title.slice(0,300))+'\n\nادامهٔ متن در پاسخ همین خبر\n\n'+igEscape(signature):igEscape(full);
  const plan=[];let at=0;while(at<media.length){const left=media.length-at,count=left===11?9:Math.min(10,left);const group=media.slice(at,at+count).map(m=>({type:m.type,media:m.file_id,...(m.type==='video'?{supports_streaming:true,...(m.cover?{cover:m.cover}:{})}:{})}));if(at===0)Object.assign(group[0],{caption,parse_mode:'HTML'});
   plan.push(count===1?{method:group[0].type==='video'?'sendVideo':'sendPhoto',body:{[group[0].type==='video'?'video':'photo']:group[0].media,...(at===0?{caption,parse_mode:'HTML'}:{}),...(group[0].type==='video'?{supports_streaming:true,...(group[0].cover?{cover:group[0].cover}:{})}:{})}}:{method:'sendMediaGroup',body:{media:group}});at+=count;
  }

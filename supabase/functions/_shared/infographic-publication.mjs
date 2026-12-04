@@ -10,7 +10,7 @@ export function researchPublicationCaption(item,channel,research){
  if(new Set(picked.map(url=>new URL(url).hostname.replace(/^www\./,''))).size<2){const other=sources.find(s=>!picked.some(url=>new URL(url).hostname===new URL(s.url).hostname));if(other)picked.push(other.url);}
  if(picked.length<2)throw new Error('invalid_infographic_research');
  const title=String(item.original_title||item.title||'').slice(0,120);
- return '<b>گزارش ارسالی: '+esc(title)+'</b>\n\nاطلاعات زمینه‌ای؛ این بخش تأیید مستقل ادعای کپشن نیست.\n\n'+points.map(p=>esc(p.text)).join('\n\n')+'\n\nمنابع: '+picked.slice(0,4).map(url=>'<a href="'+esc(url)+'">'+esc(new URL(url).hostname.replace(/^www\./,'').slice(0,35))+'</a>').join(' • ')+'\n\n📣 '+esc(channel);
+ return '<b>گزارش ارسالی: '+esc(title)+'</b>\n\nاطلاعات زمینه‌ای؛ این بخش تأیید مستقل ادعای کپشن نیست.\n\n'+points.map(p=>esc(p.text)).join('\n\n')+'\n\nمنابع: '+picked.slice(0,4).map(url=>'<a href="'+esc(url)+'">'+esc(new URL(url).hostname.replace(/^www\./,'').slice(0,35))+'</a>').join(' • ')+'\n\n'+(channel.toLowerCase()==='@radinnews'?'📣 @RadinNews| khabarradin.ir':'📣 '+esc(channel));
 }
 export function infographicPublicationUrl(value,projectUrl){
  const u=new URL(String(value));if(u.protocol!=='https:'||u.origin!==new URL(projectUrl).origin||!/^\/storage\/v1\/object\/public\/radin-graphics\/infographics\/[a-f0-9-]+\.jpg$/.test(u.pathname)||u.search||u.hash||u.username||u.password)throw new Error('invalid_infographic_asset');return u.href;
