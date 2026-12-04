@@ -1,3 +1,25 @@
+// Read video geometry from bounded ISO BMFF boxes, never from media sample strings.
+function mp4VideoGeometry(bytes){
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+ const boxes=(start,end)=>{const out=[];for(let at=start;at+8<=end;){let size=v.getUint32(at),h=8;if(size===1){if(at+16>end)throw Error('video_geometry_invalid');size=v.getUint32(at+8)*4294967296+v.getUint32(at+12);h=16;}if(size===0)size=end-at;if(!Number.isSafeInteger(size)||size<h||at+size>end)throw Error('video_geometry_invalid');out.push({type:tag(at+4),start:at+h,end:at+size});at+=size;}return out;};
+ const child=(b,t)=>boxes(b.start,b.end).find(b=>b.type===t),moov=boxes(0,bytes.length).find(b=>b.type==='moov');if(!moov)throw Error('video_geometry_missing');
+ for(const trak of boxes(moov.start,moov.end).filter(b=>b.type==='trak')){
+  const mdia=child(trak,'mdia'),hdlr=mdia&&child(mdia,'hdlr');if(!hdlr||hdlr.start+12>hdlr.end||tag(hdlr.start+8)!=='vide')continue;
+  const tkhd=child(trak,'tkhd');if(!tkhd)throw Error('video_geometry_missing');const offset=bytes[tkhd.start]===1?88:bytes[tkhd.start]===0?76:-1;if(offset<0||tkhd.start+offset+8>tkhd.end)throw Error('video_geometry_invalid');
+  const w=v.getUint32(tkhd.start+offset)/65536,h=v.getUint32(tkhd.start+offset+4)/65536;
+  const matrix=tkhd.start+offset-36,a=v.getInt32(matrix)/65536,b=v.getInt32(matrix+4)/65536,c=v.getInt32(matrix+12)/65536,d=v.getInt32(matrix+16)/65536;
+  const width=Math.round(Math.abs(a)*w+Math.abs(c)*h),height=Math.round(Math.abs(b)*w+Math.abs(d)*h);
+  const minf=child(mdia,'minf'),stbl=minf&&child(minf,'stbl'),stsd=stbl&&child(stbl,'stsd');let codedWidth=null,codedHeight=null,sar=null;
+  if(stsd&&stsd.start+8<=stsd.end){const entry=boxes(stsd.start+8,stsd.end)[0];if(entry&&entry.start+78<=entry.end){codedWidth=v.getUint16(entry.start+24);codedHeight=v.getUint16(entry.start+26);const pasp=boxes(entry.start+78,entry.end).find(b=>b.type==='pasp');if(pasp&&pasp.start+8<=pasp.end)sar=[v.getUint32(pasp.start),v.getUint32(pasp.start+4)];}}
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>16384||height>16384)throw Error('video_geometry_invalid');return {width,height,codedWidth,codedHeight,sar};
+ }throw Error('video_geometry_missing');
+}
+function telegramVideoGeometry(bytes){const {width,height}=mp4VideoGeometry(bytes);return {width,height};}
+// A Telegram resize is acceptable; a changed aspect ratio is not.
+function assertTelegramVideoGeometry(video,expected){
+ if(!Number.isSafeInteger(video?.width)||!Number.isSafeInteger(video?.height)||video.width<1||video.height<1||Math.abs(video.width*expected.height/(video.height*expected.width)-1)>.01)throw Error('video_telegram_geometry_mismatch');
+}
+
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 function assistantId(value){
  const id=String(value||'').trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
@@ -186,9 +208,9 @@ async function processVideoPersian({db,job,telegram,fetcher=fetch,env=k=>Deno.en
    const bytes=await source(),content=subtitleEditedContent(job),srt=persianSrt(content.segments,content.lines);external=true;const output=await render(bytes,srt,job.id,{style:subtitleStyle(job.subtitle_style||{}),revision:job.style_revision||0,progress:job.render_progress||{},batchSize:1});if(output?.pending===true){await save({state:'translated',render_progress:{...output.progress,recoveries:Number(job.render_progress?.recoveries||0)},error_code:null});return;}const r=await db.storage.from('instagram-imports').upload(path,output,{contentType:'video/mp4',upsert:true});if(r.error)throw Error('video_render_receipt_uncertain');await save({state:'rendered',output_path:path,rendered_style_revision:job.style_revision||0});return;
   }
   if(step==='delivering'){
-   if(!['subtitles/'+job.id+'/persian.mp4',subtitleStyledPath(job)].includes(job.output_path))throw Error('video_result_invalid');const r=await db.storage.from('instagram-imports').createSignedUrl(job.output_path,3600);if(r.error||!r.data?.signedUrl)throw Error('video_result_unavailable');external=true;
-   const sent=await telegram('sendVideo',{chat_id:job.actor_id,video:r.data.signedUrl,supports_streaming:true,caption:'🎬 پیش‌نمایش زیرنویس فارسی — منتشر نشده\n\n'+job.translation.headline_fa+'\n\n'+job.translation.caption_fa.slice(0,650),reply_markup:{inline_keyboard:[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+job.id}],[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+job.id}]]}});
-   const file=sent.result?.result?.video?.file_id;if(!sent.response?.ok||!sent.result?.ok||!file)throw Error('video_private_preview_unknown');await save({state:'review',output_file_id:file});return;
+   if(!['subtitles/'+job.id+'/persian.mp4',subtitleStyledPath(job)].includes(job.output_path))throw Error('video_result_invalid');const r=await db.storage.from('instagram-imports').createSignedUrl(job.output_path,3600);if(r.error||!r.data?.signedUrl)throw Error('video_result_unavailable');const stored=await db.storage.from('instagram-imports').download(job.output_path);if(stored.error||!stored.data||stored.data.size>40*1024*1024)throw Error('video_result_unavailable');const geometry=telegramVideoGeometry(new Uint8Array(await stored.data.arrayBuffer()));external=true;
+   const sent=await telegram('sendVideo',{chat_id:job.actor_id,video:r.data.signedUrl,...geometry,supports_streaming:true,caption:'🎬 پیش‌نمایش زیرنویس فارسی — منتشر نشده\n\n'+job.translation.headline_fa+'\n\n'+job.translation.caption_fa.slice(0,650),reply_markup:{inline_keyboard:[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+job.id}],[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+job.id}]]}});
+   const file=sent.result?.result?.video?.file_id;if(!sent.response?.ok||!sent.result?.ok||!file)throw Error('video_private_preview_unknown');assertTelegramVideoGeometry(sent.result.result.video,geometry);await save({state:'review',output_file_id:file});return;
   }
  }catch(e){if(reservation)await db.rpc('finish_ai_budget',{p_id:reservation,p_state:external?'unknown':'failed'});const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'video_persian_failed';await db.from('video_persian_jobs').update({state:external?'unknown':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state',step);}
 }

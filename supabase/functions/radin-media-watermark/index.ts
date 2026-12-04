@@ -1,3 +1,4 @@
+import {mp4VideoGeometry,telegramVideoGeometry,assertTelegramVideoGeometry} from '../_shared/mp4-video-geometry.mjs';
 import {cleanSubtitleVideo} from '../_shared/subtitle-layout-source.mjs';
 import {videoWatermarkVersion,SUBTITLE_WATERMARK_VERSION} from '../_shared/video-layout.mjs';
 import {assertWatermarkAudioPreserved} from '../_shared/media-watermark.mjs';
@@ -37,6 +38,11 @@ Deno.serve(async(req:Request)=>{
   const suffix='v'+asset.version+'/'+asset.public_id+'.'+asset.format;
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(suffix+secret)));let binary='';for(const b of digest)binary+=String.fromCharCode(b);const sig=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
   return wmBoundedBytes(await fetch('https://res.cloudinary.com/'+cloud+'/'+type+'/authenticated/s--'+sig+'--/'+suffix,{redirect:'error',signal:AbortSignal.timeout(25000)}),type==='video'?25*1024*1024:10*1024*1024);
+ }
+ if(body.op==='inspect_subtitle_geometry'){
+  if(!uuid(body.job_id))return json({error:'invalid_job'},400);
+  const r=await db.from('video_persian_jobs').select('id,source_path,output_path').eq('id',body.job_id).maybeSingle();if(r.error||!r.data)return json({error:'video_not_found'},404);
+  try{const result={};for(const [kind,path]of Object.entries({source:r.data.source_path,subtitled:r.data.output_path,watermarked:'subtitles/'+r.data.id+'/watermark-layout-v2.mp4'})){if(!path)continue;const f=await db.storage.from('instagram-imports').download(String(path));if(f.error||!f.data){result[kind]={missing:true};continue;}if(f.data.size>40*1024*1024)throw Error('video_geometry_size_limit');result[kind]=mp4VideoGeometry(new Uint8Array(await f.data.arrayBuffer()));}return json({ok:true,geometry:result});}catch{return json({error:'video_geometry_inspection_failed'},422);}
  }
  if(body.op==='provision_logo'){
   if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(body.logo||''))return json({error:'invalid_logo'},400);
@@ -90,9 +96,9 @@ Deno.serve(async(req:Request)=>{
     const path='watermark/'+item.id+'/'+hash+'.png';const saved=await db.storage.from('radin-graphics').upload(path,output,{contentType:'image/png',upsert:false});if(saved.error)throw Error('watermark_storage_failed');
     result={url:db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl,kind:type,bytes:output.length};
    }else{
-    const form=new FormData();form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':'🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.');form.append('supports_streaming','true');form.append('disable_notification','true');
+    const geometry=type==='video'?telegramVideoGeometry(output):null;const form=new FormData();if(geometry)for(const [k,v]of Object.entries(geometry))form.append(k,String(v));form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':'🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.');form.append('supports_streaming','true');form.append('disable_notification','true');
     const r=await fetch('https://api.telegram.org/bot'+bot+'/'+(type==='video'?'sendVideo':'sendPhoto'),{method:'POST',body:form,signal:AbortSignal.timeout(30000)});const sent=await r.json();const fileId=type==='video'?sent.result?.video?.file_id:sent.result?.photo?.at(-1)?.file_id;if(!r.ok||!sent.ok||!fileId)throw Error('watermark_private_preview_failed');
-    result={file_id:fileId,kind:type,bytes:output.length,preview_id:sent.result.message_id,...(previewUrl?{url:previewUrl}:{})};
+    if(geometry)assertTelegramVideoGeometry(sent.result.video,geometry);result={file_id:fileId,...(geometry||{}),kind:type,bytes:output.length,preview_id:sent.result.message_id,...(previewUrl?{url:previewUrl}:{})};
    }
    const done=await db.from('media_watermark_jobs').update({state:'ready',result,updated_at:new Date().toISOString()}).eq('source_hash',hash).eq('state','processing');if(done.error)throw Error('watermark_receipt_uncertain');return result;
   }catch(e){await db.from('media_watermark_jobs').update({state:submitted?'unknown':'failed',error_code:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_failed',updated_at:new Date().toISOString()}).eq('source_hash',hash).eq('state','processing');throw e;}

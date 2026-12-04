@@ -1,3 +1,25 @@
+// Read video geometry from bounded ISO BMFF boxes, never from media sample strings.
+function mp4VideoGeometry(bytes){
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+ const boxes=(start,end)=>{const out=[];for(let at=start;at+8<=end;){let size=v.getUint32(at),h=8;if(size===1){if(at+16>end)throw Error('video_geometry_invalid');size=v.getUint32(at+8)*4294967296+v.getUint32(at+12);h=16;}if(size===0)size=end-at;if(!Number.isSafeInteger(size)||size<h||at+size>end)throw Error('video_geometry_invalid');out.push({type:tag(at+4),start:at+h,end:at+size});at+=size;}return out;};
+ const child=(b,t)=>boxes(b.start,b.end).find(b=>b.type===t),moov=boxes(0,bytes.length).find(b=>b.type==='moov');if(!moov)throw Error('video_geometry_missing');
+ for(const trak of boxes(moov.start,moov.end).filter(b=>b.type==='trak')){
+  const mdia=child(trak,'mdia'),hdlr=mdia&&child(mdia,'hdlr');if(!hdlr||hdlr.start+12>hdlr.end||tag(hdlr.start+8)!=='vide')continue;
+  const tkhd=child(trak,'tkhd');if(!tkhd)throw Error('video_geometry_missing');const offset=bytes[tkhd.start]===1?88:bytes[tkhd.start]===0?76:-1;if(offset<0||tkhd.start+offset+8>tkhd.end)throw Error('video_geometry_invalid');
+  const w=v.getUint32(tkhd.start+offset)/65536,h=v.getUint32(tkhd.start+offset+4)/65536;
+  const matrix=tkhd.start+offset-36,a=v.getInt32(matrix)/65536,b=v.getInt32(matrix+4)/65536,c=v.getInt32(matrix+12)/65536,d=v.getInt32(matrix+16)/65536;
+  const width=Math.round(Math.abs(a)*w+Math.abs(c)*h),height=Math.round(Math.abs(b)*w+Math.abs(d)*h);
+  const minf=child(mdia,'minf'),stbl=minf&&child(minf,'stbl'),stsd=stbl&&child(stbl,'stsd');let codedWidth=null,codedHeight=null,sar=null;
+  if(stsd&&stsd.start+8<=stsd.end){const entry=boxes(stsd.start+8,stsd.end)[0];if(entry&&entry.start+78<=entry.end){codedWidth=v.getUint16(entry.start+24);codedHeight=v.getUint16(entry.start+26);const pasp=boxes(entry.start+78,entry.end).find(b=>b.type==='pasp');if(pasp&&pasp.start+8<=pasp.end)sar=[v.getUint32(pasp.start),v.getUint32(pasp.start+4)];}}
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>16384||height>16384)throw Error('video_geometry_invalid');return {width,height,codedWidth,codedHeight,sar};
+ }throw Error('video_geometry_missing');
+}
+function telegramVideoGeometry(bytes){const {width,height}=mp4VideoGeometry(bytes);return {width,height};}
+// A Telegram resize is acceptable; a changed aspect ratio is not.
+function assertTelegramVideoGeometry(video,expected){
+ if(!Number.isSafeInteger(video?.width)||!Number.isSafeInteger(video?.height)||video.width<1||video.height<1||Math.abs(video.width*expected.height/(video.height*expected.width)-1)>.01)throw Error('video_telegram_geometry_mismatch');
+}
+
 const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:65,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
@@ -172,6 +194,11 @@ Deno.serve(async(req:Request)=>{
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(suffix+secret)));let binary='';for(const b of digest)binary+=String.fromCharCode(b);const sig=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
   return wmBoundedBytes(await fetch('https://res.cloudinary.com/'+cloud+'/'+type+'/authenticated/s--'+sig+'--/'+suffix,{redirect:'error',signal:AbortSignal.timeout(25000)}),type==='video'?25*1024*1024:10*1024*1024);
  }
+ if(body.op==='inspect_subtitle_geometry'){
+  if(!uuid(body.job_id))return json({error:'invalid_job'},400);
+  const r=await db.from('video_persian_jobs').select('id,source_path,output_path').eq('id',body.job_id).maybeSingle();if(r.error||!r.data)return json({error:'video_not_found'},404);
+  try{const result={};for(const [kind,path]of Object.entries({source:r.data.source_path,subtitled:r.data.output_path,watermarked:'subtitles/'+r.data.id+'/watermark-layout-v2.mp4'})){if(!path)continue;const f=await db.storage.from('instagram-imports').download(String(path));if(f.error||!f.data){result[kind]={missing:true};continue;}if(f.data.size>40*1024*1024)throw Error('video_geometry_size_limit');result[kind]=mp4VideoGeometry(new Uint8Array(await f.data.arrayBuffer()));}return json({ok:true,geometry:result});}catch{return json({error:'video_geometry_inspection_failed'},422);}
+ }
  if(body.op==='provision_logo'){
   if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(body.logo||''))return json({error:'invalid_logo'},400);
   try{const bytes=Uint8Array.from(atob(body.logo.split(',')[1]),c=>c.charCodeAt(0));if(bytes.length>800000||!watermarkMagic(bytes,'image'))return json({error:'invalid_logo'},400);const a=await upload(bytes,'image',WATERMARK_LOGO,true);return json({ok:true,logo_id:a.public_id});}catch{return json({error:'logo_provision_failed'},502);}
@@ -224,9 +251,9 @@ Deno.serve(async(req:Request)=>{
     const path='watermark/'+item.id+'/'+hash+'.png';const saved=await db.storage.from('radin-graphics').upload(path,output,{contentType:'image/png',upsert:false});if(saved.error)throw Error('watermark_storage_failed');
     result={url:db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl,kind:type,bytes:output.length};
    }else{
-    const form=new FormData();form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':'🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.');form.append('supports_streaming','true');form.append('disable_notification','true');
+    const geometry=type==='video'?telegramVideoGeometry(output):null;const form=new FormData();if(geometry)for(const [k,v]of Object.entries(geometry))form.append(k,String(v));form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':'🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.');form.append('supports_streaming','true');form.append('disable_notification','true');
     const r=await fetch('https://api.telegram.org/bot'+bot+'/'+(type==='video'?'sendVideo':'sendPhoto'),{method:'POST',body:form,signal:AbortSignal.timeout(30000)});const sent=await r.json();const fileId=type==='video'?sent.result?.video?.file_id:sent.result?.photo?.at(-1)?.file_id;if(!r.ok||!sent.ok||!fileId)throw Error('watermark_private_preview_failed');
-    result={file_id:fileId,kind:type,bytes:output.length,preview_id:sent.result.message_id,...(previewUrl?{url:previewUrl}:{})};
+    if(geometry)assertTelegramVideoGeometry(sent.result.video,geometry);result={file_id:fileId,...(geometry||{}),kind:type,bytes:output.length,preview_id:sent.result.message_id,...(previewUrl?{url:previewUrl}:{})};
    }
    const done=await db.from('media_watermark_jobs').update({state:'ready',result,updated_at:new Date().toISOString()}).eq('source_hash',hash).eq('state','processing');if(done.error)throw Error('watermark_receipt_uncertain');return result;
   }catch(e){await db.from('media_watermark_jobs').update({state:submitted?'unknown':'failed',error_code:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_failed',updated_at:new Date().toISOString()}).eq('source_hash',hash).eq('state','processing');throw e;}
