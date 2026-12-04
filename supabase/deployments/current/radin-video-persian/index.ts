@@ -92,8 +92,9 @@ function subtitleCardSvg(lines,fontSize,style){
 }
 function subtitleTimedLayer(pid,c,appearance){
  const duration=c.end-c.start,ms=Math.max(1,Math.min(180,Math.floor(duration*1000/4)));
+ const frameFit=appearance.theme&&appearance.theme!=='plain'?',c_fit,h_0.28':'';
  const effect=appearance.motion==='fade'?'du_'+duration.toFixed(3)+'/e_fade:'+ms+'/e_fade:-'+ms+'/':'';
- return 'l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+'/'+effect+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end));
+ return 'l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+frameFit+'/'+effect+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end));
 }
 let renderAssets;
 async function subtitleAssets(fetcher){
