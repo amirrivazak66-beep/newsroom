@@ -6,6 +6,8 @@
     "test": "node --test *.test.mjs && node preview-queue-db.mjs && node forwarded-publication-db.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.3.14"
+    "@electric-sql/pglite": "0.3.14",
+    "fast-png": "^6.4.0",
+    "jpeg-js": "^0.4.4"
   }
 }

@@ -52,3 +52,11 @@ The Telegram adapter preserves FormData and lets fetch set the multipart boundar
 Workflow status such as “بنر ارسالی (تأیید نشده)” is not injected into the graphic title. Provenance and independent-verification status remain in the bot/caption; source-only content is not falsely marked independently verified.
 
 The internal maintenance route accepts only `install_reviewed_asset` with the existing verified cron credential. It cannot run any AI action. It replaces a ready job's cached JPEG only when the expected current URL, fingerprint, full current source snapshot and row timestamp match. It uploads a separate content-hashed file, preserves captions, approvals, publication state and all budget holds, and writes an audit record. It does not overwrite the old object or send/publish anything.
+
+## Radin logo on generated infographics
+
+The owner explicitly enabled Radin branding for generated infographics only. Studio staff outputs receive the official logo after image generation through a deterministic JPEG/PNG compositor. Economic/paid news posters, covers and ordinary forwarded-video rules are not changed. Existing customer-brand rendering is preserved.
+
+The original image occupies its exact pixel region. A small navy footer is appended, with an alpha-composited official logo on the right, outside all original titles, text, charts and source notes. No Cloudinary transformation or extra AI request is made. The official asset is embedded at a small size, derived from `bot/media_watermark/assets/radin-watermark.png`. JPEG comments carry `radin-infographic-footer-v1`; applying it again returns the same bytes rather than adding a second footer. Input resolution and memory are bounded. The output cache key includes the branding version.
+
+Internal `brand_existing_asset` uses the same compositor on an already stored ready image, with the same credential, expected-URL, source fingerprint and conditional-update checks as reviewed-asset replacement. Existing objects, monetary holds and publications are preserved; the new cached file is separately hashed and audited. No image-generation operation is invoked.
