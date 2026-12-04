@@ -1,7 +1,7 @@
 import {subtitleStyle,SUBTITLE_PRESETS} from './subtitle-style.mjs';
 // Visible, explicit choices: opening a category never changes the saved value.
 export const SUBTITLE_CHOICES=Object.freeze({
- q:{key:'theme',title:'قالب گرافیکی',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
+ q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
  a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت'],['fade','ورود و خروج نرم']]},
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},

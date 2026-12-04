@@ -16,3 +16,9 @@
 - Cloudinary documentation: https://cloudinary.com/documentation/video_playback_effects#fade_in_out
 - A public demo image overlay using the same duration/fade/placement structure returned a valid three-second MP4. This verifies transformation acceptance, not a visual acceptance test of the user's own video.
 - No user video, shared default, paid AI generation or channel publication was used for the test. Final visual acceptance uses the selected video's new private preview.
+
+## گالری قالب و ادامهٔ مستقیم
+
+دکمهٔ تمام‌عرض «انتخاب قالب اختصاصی زیرنویس» ابتدا گالری پنج نمونهٔ ثابت را نشان می‌دهد. تصاویر از همان تابع SVG قالب واقعی ساخته شده‌اند و دیدن آن‌ها تماس AI یا پردازش ویدیو ندارد. پس از انتخاب، نمونهٔ همان قالب با دکمهٔ ادامه در پیام تازه می‌آید: برای درخواست منتظر شروع، تأیید و شروع ترجمه؛ برای ویدیوی ترجمه‌شده، ساخت پیش‌نمایش تازه. تأیید خروجی قدیمی با سبک تغییریافته نشان داده نمی‌شود. پس از آماده‌شدن پیش‌نمایش، تأیید ترجمه و انتخاب کاور از مسیر موجود نمایش داده می‌شود.
+
+مدیر و دستیار فعال گالری و انتخاب ویدیوی خودشان را دارند؛ پیش‌فرض مشترک فقط با مدیر است. شکست دریافت نمونه پیام واضح و کنترل ادامه را حفظ می‌کند. تصاویر عمومی فقط نمونهٔ ساختگی‌اند و در انتشار سایت تنها مسیر مشخص assets/subtitle-presets-v1 اضافه شده است؛ فایل‌های سرور یا اطلاعات خصوصی در سایت کپی نمی‌شوند.
