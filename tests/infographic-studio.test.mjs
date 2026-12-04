@@ -13,3 +13,11 @@ test('banner requests use strict supported JSON schema with explicit JSON input'
  const d=studioProviderDiagnostic({error:{code:'invalid_json_schema',type:'invalid_request_error',param:'text.format',message:'private source data',secret:'must not log'}},400);
  assert.equal(d.provider_error_code,'invalid_json_schema');assert.equal(d.provider_error_param,'text.format');assert.ok(!JSON.stringify(d).includes('private'));assert.ok(!JSON.stringify(d).includes('secret'));
 });
+test('paraphrased points recover only from complete exact transcript lines, preserving all slides',async()=>{
+ const {prepareBannerExtraction}=await import('../supabase/functions/radin-infographic-studio/core.mjs');
+ const slides=Array.from({length:5},(_,i)=>({index:i+1,text:'آمار استان‌ها در هفتهٔ سی و ششم\nدرصد موارد مثبت در استان منتخب ۴۴ درصد است.\nمنبع: گزارش وزارت بهداشت',unreadable:false}));
+ const value={title:'آمار گزارش‌شده',slides,points:[{slide:2,text:'این یک بازنویسی متفاوت و بدون نقل قول است.'}]};
+ const result=prepareBannerExtraction(value,5);assert.equal(result.points.length,5);assert.equal(result.slides.length,5);assert.equal(result.excerpt_method,'exact_source_lines');assert.equal(result.approved,false);assert.equal(result.needs_manual_summary,false);assert.doesNotThrow(()=>validateBannerExtraction(result,5));assert.ok(!result.points.some(p=>p.text.includes('بازنویسی')));
+ assert.throws(()=>prepareBannerExtraction({...value,slides:slides.slice(1)},5));assert.throws(()=>prepareBannerExtraction({...value,slides:slides.map(s=>({...s,text:'Radio Farda خبر منبع ممنوع در این متن است.'}))},5));
+ assert.throws(()=>prepareBannerExtraction({...value,slides:slides.map(s=>({...s,text:'الف'.repeat(200)}))},5));
+});

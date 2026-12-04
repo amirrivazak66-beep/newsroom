@@ -357,6 +357,28 @@ function validateBannerExtraction(value, count) {
   if (blockedNewsSource({ text: slides.map((s) => s.text).join("\n") })) throw Error("blocked_source_policy");
   return { title: value.title.trim(), slides, points, approved: false };
 }
+function prepareBannerExtraction(value, count) {
+  try {
+    return validateBannerExtraction(value, count);
+  } catch (error) {
+    if (error.message !== "banner_fact_not_in_slide") throw error;
+    const slides = value.slides.map((s) => ({ ...s, text: s.text.replace(/\\n/g, "\n") }));
+    const checked = validateBannerExtraction({ ...value, slides, points: [] }, count);
+    const choices = checked.slides.filter((s) => !s.unreadable).map((s) => {
+      const lines = s.text.split(/\r?\n/).map((x) => infographicSource(x)).filter(Boolean);
+      let quote = "";
+      for (const line of lines) {
+        const next = quote ? quote + " " + line : line;
+        if (next.length > 180) break;
+        quote = next;
+      }
+      return quote.length >= 15 ? { slide: s.index, text: quote } : null;
+    });
+    const points = choices.filter(Boolean);
+    if (points.length < 2 || choices.some((p) => p === null)) throw Error("banner_extraction_invalid");
+    return { ...checked, points, excerpt_method: "exact_source_lines", needs_manual_summary: false };
+  }
+}
 function studioSourceCaption(extraction) {
   return [extraction.title, "\u0628\u0631\u06AF\u0631\u0641\u062A\u0647 \u0627\u0632 \u0645\u062D\u062A\u0648\u0627\u06CC \u0628\u0646\u0631\u0647\u0627/\u0645\u062A\u0646 \u0627\u0631\u0633\u0627\u0644\u06CC\u061B \u0627\u062F\u0639\u0627\u0647\u0627 \u0645\u0633\u062A\u0642\u0644\u0627\u064B \u0631\u0627\u0633\u062A\u06CC\u200C\u0622\u0632\u0645\u0627\u06CC\u06CC \u0646\u0634\u062F\u0647\u200C\u0627\u0646\u062F.", ...extraction.points.map((p) => p.text)].join("\n\n");
 }
@@ -433,7 +455,7 @@ async function executeStudioStage({ db, job, operation, cap, request, base, toke
       let extraction = null;
       const text = (out.output || []).flatMap((o) => o.type === "message" ? o.content || [] : []).filter((p) => p.type === "output_text").map((p) => p.text).join("");
       try {
-        if (out.status === "completed") extraction = validateBannerExtraction(JSON.parse(text), images.length || 1);
+        if (out.status === "completed") extraction = prepareBannerExtraction(JSON.parse(text), images.length || 1);
       } catch {
       }
       await record({ task: "infographic_banner_read", status: extraction ? "succeeded" : "failed", usage: { ...out.usage, validation: extraction ? "accepted" : "rejected", response_text: extraction ? void 0 : text.slice(0, 15e3) } });
