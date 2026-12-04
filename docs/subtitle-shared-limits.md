@@ -1,0 +1,11 @@
+# Shared long-video quota and Persian subtitle access
+
+Videos strictly longer than 90 seconds (up to the existing 180-second ceiling) have a single shared pool of three distinct subtitle jobs per Tehran calendar day. Owners and active assistants draw from exactly the same pool; the quota RPC has no owner override or personal allowance. Videos at or below 90 seconds do not consume this pool. Existing AI monetary budgets and account permissions remain in effect.
+
+The worker validates actual MP4 duration and audio before reserving a slot, prior to paid transcription. Translation/render stages also enforce the reservation for existing jobs. PostgreSQL uses a shared advisory lock and a unique job receipt to prevent concurrent over-allocation and duplicate counting. A failed/uncertain or retried reserved job retains its original slot; it never consumes another slot or silently refunds uncertain work. Historical jobs with saved transcripts and durations over 90 seconds are backfilled to their original Tehran creation day. At activation there were three such jobs on the current day.
+
+When the shared pool is full, the job stops with `video_long_shared_daily_limit`. Its status offers an explicit retry confirmation; it does not automatically retry paid work. After the new day begins the same job may be confirmed again, with cached transcripts reused as available. Existing queued jobs are processed by the existing queue order, with no role-based priority.
+
+Whisper now detects the source language rather than being forced to English. Persian is detected from the returned language or predominantly Persian transcript text. Only configured owners may continue Persian jobs. Assistants stop before translation/render/delivery; their first language detection may still incur transcription cost, disclosed in the confirmation/help text. Existing Persian results are also denied at apply time by a service-only SQL wrapper, and render-only recovery has the same owner check. This policy does not retract previously delivered media.
+
+Validation covers global pool sharing across owners and two assistants, the exact 90-second boundary, duplicate reservation, exhaustion, the next day, anonymous denial, Persian apply denial, language-label/script detection, and stopping an assistant before provider/render work.

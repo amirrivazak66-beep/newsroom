@@ -1,0 +1,2 @@
+export function isPersianTranscript(t){const text=String(t?.text||''),fa=(text.match(/[آ-ی]/g)||[]).length,letters=(text.match(/\p{L}/gu)||[]).length;return ['fa','fas','persian','farsi','فارسی'].includes(String(t?.language||'').toLowerCase())||fa>0&&fa>letters*.2;}
+export function subtitleOwner(actor,env=k=>globalThis.Deno?.env?.get(k)){return [...String(env('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'].map(s=>s.trim()).includes(String(actor));}
