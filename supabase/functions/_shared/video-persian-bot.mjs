@@ -1,3 +1,4 @@
+import {withTomanDisplay} from './toman-display.mjs';
 export function videoErrorHelp(job){
  const code=String(job.error_code||''),state=job.state;
  if(code==='worker_interrupted_no_automatic_retry')return 'پردازش بیش از پنج دقیقه بدون ثبت نتیجه مانده است. ممکن است سرویس نتیجه را ساخته باشد ولی رسید آن ذخیره نشده باشد؛ این کد به‌تنهایی نشانهٔ تمام‌شدن بودجه نیست.\nبرای جلوگیری از هزینه و ارسال تکراری، شروع دوباره قفل است. مدیر باید رسید مرحله و فایل ذخیره‌شده را بررسی کند؛ این دکمه فقط وضعیت را می‌خواند.';
@@ -12,6 +13,7 @@ export function videoSupportButton(id){return {text:'💬 پشتیبانی و ر
 export function videoPersianMarkup(itemId){return {text:'🎬 زیرنویس و ترجمه فارسی',callback_data:'ig:fa:start:'+itemId};}
 export function videoPersianState(state){return ({confirm:'منتظر تأیید هزینه',queued:'در صف',transcribing:'در حال استخراج گفتار',transcribed:'گفتار آماده؛ منتظر ترجمه',translating:'در حال ترجمه',translated:'ترجمه آماده؛ منتظر ساخت ویدیو',rendering:'در حال ساخت ویدیوی زیرنویس‌دار',rendered:'خروجی آماده؛ منتظر پیش‌نمایش',delivering:'در حال ارسال پیش‌نمایش',review:'آمادهٔ بازبینی و تأیید',applied:'ترجمه تأیید شده؛ انتخاب کاور',unknown:'نتیجهٔ مرحله نامشخص است؛ برای جلوگیری از هزینه یا ارسال تکراری خودکار تکرار نمی‌شود',failed:'این مرحله ناموفق بود؛ خودکار تکرار نمی‌شود',cancelled:'خبر تغییر کرده یا دسترسی لغو شده؛ پردازش متوقف شد'})[state]||'وضعیت نامشخص';}
 export async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}){
+ telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
  const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply|extend|help):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
  if(!match){await answerCallback(String(cb.id),'گزینه معتبر نیست.');return true;}

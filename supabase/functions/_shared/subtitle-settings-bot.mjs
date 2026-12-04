@@ -1,6 +1,8 @@
+import {withTomanDisplay} from './toman-display.mjs';
 import {SUBTITLE_CHOICES,subtitleChoiceLabel,subtitleChoiceValue,subtitleChoicesMenu,subtitleSettingsSummary} from './subtitle-settings-ui.mjs';
 import {SUBTITLE_STYLE_DEFAULT,subtitleStyle,subtitleEditedContent} from './subtitle-style.mjs';
 export async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}){
+ telegram=withTomanDisplay(db,telegram);
  if(chat?.type!=='private'||String(chat.id)!==String(actor))return false;
  const cb=update.callback_query,m=update.message,text=String(m?.text||'').trim(),data=String(cb?.data||''),owner=ownerIds.map(String).includes(String(actor));
  const menu=text==='🎨 تنظیمات زیرنویس'||/^\/subtitles(?:@\w+)?$/.test(text),callback=data.startsWith('ig:ss:');

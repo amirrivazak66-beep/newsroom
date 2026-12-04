@@ -1,8 +1,10 @@
+import {withTomanDisplay} from './toman-display.mjs';
 import {handleSubtitleSettings} from './subtitle-settings-bot.mjs';
 import {handleVideoPersian} from './video-persian-bot.mjs';
 import {instagramUrl,cleanInstagramCaption} from './instagram-media.mjs';
 import {processInstagramImport,offerInstagramMode,instagramSignedImage} from './instagram-import.mjs';
 export async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ownerIds,botToken,providerKey,waitUntil,offerPosterChoice,deliverPreview}){
+ telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text??m?.caption??'').trim();
  const command=text.split(/\s+/)[0].split('@')[0],link=(m?.entities||m?.caption_entities||[]).find(e=>e.type==='text_link')?.url||text.match(/https?:\/\/[^\s<>]+/)?.[0]?.replace(/[)\],.!؟،]+$/g,'');
  let instagram=false;try{instagram=['instagram.com','www.instagram.com','m.instagram.com'].includes(new URL(link).hostname.toLowerCase());}catch{}

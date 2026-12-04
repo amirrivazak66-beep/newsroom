@@ -26,15 +26,15 @@
       "slug": "radin-preview-queue",
       "name": "radin-preview-queue",
       "status": "ACTIVE",
-      "version": 16,
+      "version": 17,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "d0a20cf3f45b6e3ddca98427666b3dfa6daf5a8695f18893b1a202fa46873bce",
+      "ezbr_sha256": "c33711ff2144db38f383b00091de1ab938edb45174e297ed3f7cc05e314f4879",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-preview-queue/index.ts",
-          "sha256": "5655e3e3ed0f7d72abe06a9335df335f6a4eac9211d4ccc1302679f39593d3bd"
+          "sha256": "65636b263f88cb7f87936c0bef6d669a139ffd14abfc352f7b14dc2526f91556"
         },
         {
           "name": "deno.json",
@@ -84,15 +84,15 @@
       "slug": "radin-assistant-budget-alerts",
       "name": "radin-assistant-budget-alerts",
       "status": "ACTIVE",
-      "version": 1,
+      "version": 2,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "1d0fd8688b69aa01da80c579cedfd01108dbc6abbbf82ae10ab7455a238e75c8",
+      "ezbr_sha256": "2f176a9feceed8070c777d6c1963b7d60bfa8d98dc352d1fd50892af924487de",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-assistant-budget-alerts/index.ts",
-          "sha256": "65fe70aaf623f74762c20994dfd82008c34ea6e7732940020b3cee64cd3eb3e2"
+          "sha256": "34340c8ed3ae608f7426e92601c55de466de722d1637b9d700d45ecb574382a9"
         },
         {
           "name": "deno.json",
@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 139,
+      "version": 140,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "ec000b8f117149e1af1139c7489588f355860a7c5769c0186095eebab8021985",
+      "ezbr_sha256": "d38c0058c3be052b874e4af3c6101f3c038a2059633156b5b6cafe07b49719e1",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "ce598ea97ddb96f68da1c4154d8512e191cff1142579abe55b93ce1fdc765dbd"
+          "sha256": "c1cb52ce66cfe468737ceeeaae91d1faa563d7765dcc6ad8eedbc8797b4789bc"
         },
         {
           "name": "deno.json",

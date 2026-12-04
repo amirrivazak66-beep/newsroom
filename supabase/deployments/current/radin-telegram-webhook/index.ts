@@ -1,3 +1,26 @@
+// Presentation only: never rewrite callback_data, provider amounts, or editorial media captions.
+async function readTomanRate(db){
+ try{const r=await db.from('ai_cost_settings').select('fx_toman').eq('id',true).maybeSingle();const n=Number(r.data?.fx_toman);return !r.error&&Number.isFinite(n)&&n>0?n:null;}catch{return null;}
+}
+function displayTomanText(text,rate){
+ const value=String(text);const format=n=>Number.isFinite(rate)&&rate>0?new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(Math.sign(Number(n))*Math.ceil(Math.abs(Number(n))*rate))+' تومان':'مبلغ تومانی نامشخص (نرخ در دسترس نیست)';
+ return value.replace(/\$(-?[0-9]+(?:\.[0-9]+)?)(?![0-9.])/g,(_,n)=>format(n)).replace(/\b([0-9]+(?:\.[0-9]+)?) دلار/g,(_,n)=>format(n));
+}
+function withTomanDisplay(db,telegram){
+ let ratePromise;
+ return async(method,body)=>{
+  const buttons=body.reply_markup?.inline_keyboard;
+  const costPanel=/^(?:💰|💳|⚠️ هشدار|🎬 ترجمه و زیرنویس فارسی|سقف این درخواست|🎬 وضعیت ترجمه|📥 دریافت پست و ریلز عمومی اینستاگرام)/u.test(String(body.text||''));
+  const hasMoney=s=>/\$-?[0-9]|[0-9] دلار/.test(String(s||''));
+  const costButton=buttons?.flat().some(b=>/^(?:ig:fa:|botbudget:|rpr:|igf:)/.test(b.callback_data||'')&&hasMoney(b.text));
+  const eligible=['sendMessage','editMessageText'].includes(method)&&(costPanel||costButton);
+  if(!eligible||!hasMoney(body.text)&&!buttons?.flat().some(b=>hasMoney(b.text)))return telegram(method,body);
+  ratePromise??=readTomanRate(db);const rate=await ratePromise;
+  const converted={...body,text:displayTomanText(body.text,rate)};
+  if(buttons)converted.reply_markup={...body.reply_markup,inline_keyboard:buttons.map(row=>row.map(b=>({...b,text:displayTomanText(b.text,rate)})))};
+  return telegram(method,converted);
+ };
+}
 const studioUuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(v||''));
 const igHome={text:'📊 آلبوم‌ها و درخواست‌های من',callback_data:'igf:home'};
 const igErrors={album_receiving:'ارسال آلبوم هنوز کامل نشده است؛ چند ثانیه بعد دوباره بررسی کنید.',album_over_10:'آلبوم بیشتر از ۱۰ اسلاید دارد؛ چیزی بی‌صدا حذف نشد. آن را به آلبوم‌های حداکثر ۱۰اسلایدی تقسیم کنید.',album_images_only:'این آلبوم رسانهٔ غیرتصویری دارد؛ نسخهٔ فقط عکس تا ۱۰ اسلاید بفرستید.',source_changed:'محتوا یا تعداد اسلایدها تغییر کرده است؛ از آلبوم/خبر دوباره وارد شوید و خلاصهٔ تازه را تأیید کنید.',quote_expired_or_changed:'استعلام منقضی شده یا محتوا تغییر کرده است؛ دوباره استعلام بگیرید.',unreadable_slides:'بعضی اسلایدها ناخوانا هستند؛ تصویر واضح‌تر بفرستید یا خلاصه را دستی اصلاح کنید. چیزی حدس زده نمی‌شود.',operation_locked:'این مرحله در حال اجرا یا نتیجهٔ آن نامشخص است؛ برای جلوگیری از هزینهٔ تکراری دوباره شروع نمی‌شود.',approve_summary_first:'ابتدا خلاصهٔ استخراج‌شده را تأیید کنید.',summary_too_long_edit_first:'حجم متن برای یک اینفوگرافیک زیاد است؛ خلاصه را کوتاه‌تر و تأیید کنید.',banner_source_upload_required:'تصویر اصلی در دسترس خواندن نیست؛ بنر را به‌صورت عکس در تلگرام بفرستید.',web_evidence_insufficient:'منابع مستقل کافی پیدا نشد؛ نتیجهٔ بدون سند ساخته نمی‌شود. می‌توانید از محتوای خود بنر طراحی کنید.'};
@@ -14,6 +37,7 @@ async function handleInfographicStudio({db,telegram,answerCallback,update,staffI
  if(!data.startsWith('igf:')&&!old&&!/^\/infographics(?:@\w+)?$/.test(text)&&text!=='📊 اینفوگرافیک از بنر و آلبوم'&&!editReply)return false;
  const allowed=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!allowed){if(cb)await answerCallback(String(cb.id),'فقط مدیر و دستیار فعال در گفت‌وگوی خصوصی.');return true;}
+ telegram=withTomanDisplay(db,telegram);
  if(cb)await answerCallback(String(cb.id));
  const send=(text,rows=[])=>telegram('sendMessage',{chat_id:chat.id,text,reply_markup:{inline_keyboard:rows},disable_web_page_preview:true});
  const call=async(action,id=null,kind=null,edit=null)=>{const r=await api({actor:Number(actor),action,id,kind,edit});if(r.error)throw Error(r.error);return r;};
@@ -116,6 +140,7 @@ async function handleManualNewsSchedule({db,telegram,answerCallback,update,staff
 const SUPPORT_SECTIONS={video:'🎬 زیرنویس و ترجمه',instagram:'📥 دریافت اینستاگرام',preview:'🎨 پوستر و کاور و آماده‌سازی',media:'🏷 واترمارک و رسانه',publication:'📣 صف و انتشار',infographic:'📊 انتشار اینفوگرافیک',ai:'💳 هزینه و درخواست‌های AI',other:'⚙️ سایر خطاهای ثبت‌شده'};
 const SUPPORT_GUIDES={translation_retry_requires_consent:'پاسخ ترجمه معتبر نبوده است. مدیر می‌تواند فقط یک بار ترجمه را با سرویس جایگزین و گفتار ذخیره‌شده تکرار کند؛ رونویسی مجدد انجام نمی‌شود. هزینه/رزرو نامشخص قبلی حفظ می‌شود و صفر فرض نمی‌شود.',render_checkpoint_available:'گفتار و ترجمه موجود است؛ فقط ساخت ویدیو از پیشرفت ذخیره‌شده ادامه می‌یابد. انتشار انجام نمی‌شود.',existing_provider_run_only:'فقط نتیجهٔ درخواست موجود دریافت می‌شود؛ درخواست پولی تازه به سرویس اینستاگرام ارسال نمی‌شود.',preview_ready:'پیش‌نمایش آماده است؛ بازیابی لازم نیست. صاحب خبر از وضعیت زیرنویس آن را بازبینی کند.',check_channel_receipt_no_resend:'ابتدا کانال و رسید ارسال را بررسی کنید. مرکز تعمیر، انتشار یا ارسال نامشخص را دوباره اجرا نمی‌کند.',check_usage_and_budget_no_rebill:'هزینه و رزرو همین حساب را بررسی کنید. رزرو نامشخص آزاد و درخواست AI دوباره اجرا نمی‌شود. مدیر از تنظیم بودجه سقف‌ها را بررسی کند.',use_original_design_and_budget_consent:'برای تولید دوباره از مسیر اصلی خبر، روش اقتصادی یا خلاقانه را انتخاب و هزینه را تأیید کنید. این مرکز انتخاب قبلی را بدون بررسی تکرار نمی‌کند.',check_media_receipt_no_duplicate_overlay:'رسید فایل و نتیجهٔ پردازش باید بررسی شود. واترمارک روی خروجی قبلی دوباره قرار نمی‌گیرد و کاور اقتصادی/خلاقانه واترمارک اضافه نمی‌گیرد.',publication_or_source_locked:'خبر منتشر، رد یا درگیر ارسال است. ابتدا نتیجهٔ انتشار بررسی شود؛ قفل برای تعمیر برداشته نمی‌شود.',technical_review_required:'برای این خطا تعمیر خودکار تأییدشده وجود ندارد. کد، شناسه و گزارش را برای بررسی فنی نگه دارید.',recovery_queued:'بازیابی در صف ثبت شده است؛ این پیام به معنی تکمیل خروجی نیست. از گزارش نتیجه وضعیت زنده را بررسی کنید.'};
 async function handleBotSupportCenter({db,telegram,answerCallback,update,staffIds,ownerIds}){
+ telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text||'').trim();
  if(!data.startsWith('rpr:')&&!/^\/repair(?:@\w+)?$/.test(text)&&text!=='🛠 پشتیبانی و تعمیر')return false;
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor,owner=ownerIds.map(String).includes(actor);
@@ -163,11 +188,11 @@ function formatActorAiCosts(report,actor){
  if(!report||String(report.actor_id)!==String(actor)||!Array.isArray(report.rows))throw Error('actor_cost_unavailable');
  const fa=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n),usd=n=>'$'+Number(n).toFixed(6);
  const lines=['🧾 ریز هزینهٔ AI حساب خودتان — امروز ایران'];
- for(const row of report.rows){for(const k of ['requests','unpriced','usd','toman','rial'])if(!Number.isFinite(Number(row[k]))||Number(row[k])<0)throw Error('actor_cost_invalid');lines.push(row.label+' — '+fa(row.requests)+' درخواست'+(row.failed?'؛ '+fa(row.failed)+' ناموفق':''),'کل: '+usd(row.usd)+' | '+fa(row.toman)+' تومان | '+fa(row.rial)+' ریال',row.priced>0?'میانگین قیمت‌گذاری‌شده: '+usd(row.usd/row.priced):'میانگین: —',...(row.unpriced?['⚠️ '+fa(row.unpriced)+' هزینهٔ نامشخص؛ صفر فرض نشده است.']:[]));}
- lines.push('جمع هزینهٔ ثبت‌شدهٔ خودتان: '+usd(report.usd)+' | '+fa(report.toman)+' تومان | '+fa(report.rial)+' ریال','نرخ هر رویداد از حافظهٔ هزینه خوانده شده است؛ این اعداد برآورد سامانه‌اند.');return lines.join('\n');
+ for(const row of report.rows){for(const k of ['requests','unpriced','usd','toman','rial'])if(!Number.isFinite(Number(row[k]))||Number(row[k])<0)throw Error('actor_cost_invalid');lines.push(row.label+' — '+fa(row.requests)+' درخواست'+(row.failed?'؛ '+fa(row.failed)+' ناموفق':''),'کل: '+fa(row.toman)+' تومان',row.priced>0?'میانگین قیمت‌گذاری‌شده: '+fa(row.toman/row.priced)+' تومان':'میانگین: —',...(row.unpriced?['⚠️ '+fa(row.unpriced)+' هزینهٔ نامشخص؛ صفر فرض نشده است.']:[]));}
+ lines.push('جمع هزینهٔ ثبت‌شدهٔ خودتان: '+fa(report.toman)+' تومان','نرخ هر رویداد از حافظهٔ هزینه خوانده شده است؛ این اعداد برآورد سامانه‌اند.');return lines.join('\n');
 }
 
-function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس تا ۱۸۰ ثانیه؛ گفتار فارسی برای مدیر و حساب‌های مجازشده توسط مدیر قابل پردازش است. ویدیوهای بیشتر از ۹۰ ثانیه، روزانه مجموعاً ۳ مورد برای مدیر و دستیارها سهمیهٔ مشترک دارند. فرمت فایل MP4 و حجم آن حداکثر ۲۰ مگابایت است. پیش از شروع، سقف هزینهٔ $0.03 برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
+function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس تا ۱۸۰ ثانیه؛ گفتار فارسی برای مدیر و حساب‌های مجازشده توسط مدیر قابل پردازش است. ویدیوهای بیشتر از ۹۰ ثانیه، روزانه مجموعاً ۳ مورد برای مدیر و دستیارها سهمیهٔ مشترک دارند. فرمت فایل MP4 و حجم آن حداکثر ۲۰ مگابایت است. پیش از شروع، سقف هزینه به تومان برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
 
 const SUBTITLE_CHOICES=Object.freeze({
  q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
@@ -212,6 +237,7 @@ const SUBTITLE_PRESETS=Object.freeze({
 });
 
 async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}){
+ telegram=withTomanDisplay(db,telegram);
  if(chat?.type!=='private'||String(chat.id)!==String(actor))return false;
  const cb=update.callback_query,m=update.message,text=String(m?.text||'').trim(),data=String(cb?.data||''),owner=ownerIds.map(String).includes(String(actor));
  const menu=text==='🎨 تنظیمات زیرنویس'||/^\/subtitles(?:@\w+)?$/.test(text),callback=data.startsWith('ig:ss:');
@@ -295,6 +321,7 @@ function videoSupportButton(id){return {text:'💬 پشتیبانی و رفع خ
 function videoPersianMarkup(itemId){return {text:'🎬 زیرنویس و ترجمه فارسی',callback_data:'ig:fa:start:'+itemId};}
 function videoPersianState(state){return ({confirm:'منتظر تأیید هزینه',queued:'در صف',transcribing:'در حال استخراج گفتار',transcribed:'گفتار آماده؛ منتظر ترجمه',translating:'در حال ترجمه',translated:'ترجمه آماده؛ منتظر ساخت ویدیو',rendering:'در حال ساخت ویدیوی زیرنویس‌دار',rendered:'خروجی آماده؛ منتظر پیش‌نمایش',delivering:'در حال ارسال پیش‌نمایش',review:'آمادهٔ بازبینی و تأیید',applied:'ترجمه تأیید شده؛ انتخاب کاور',unknown:'نتیجهٔ مرحله نامشخص است؛ برای جلوگیری از هزینه یا ارسال تکراری خودکار تکرار نمی‌شود',failed:'این مرحله ناموفق بود؛ خودکار تکرار نمی‌شود',cancelled:'خبر تغییر کرده یا دسترسی لغو شده؛ پردازش متوقف شد'})[state]||'وضعیت نامشخص';}
 async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}){
+ telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
  const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply|extend|help):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
  if(!match){await answerCallback(String(cb.id),'گزینه معتبر نیست.');return true;}
@@ -357,6 +384,7 @@ function formatAssistantAiStatus(status){
 async function handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds=[],isAssistant=false}){
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,text=String(m?.text||'').trim(),data=String(cb?.data||'');
  const requested=['💳 هزینه کارهای AI','🤖 مصرف AI','/my_ai_costs'].includes(text)||data.startsWith('assistantcost:');if(!requested)return false;const owner=ownerIds.map(String).includes(actor);
+ telegram=withTomanDisplay(db,telegram);
  const send=text=>telegram('sendMessage',{chat_id:chat.id,text});
  if(chat?.type!=='private'||String(chat.id)!==actor||(!isAssistant&&!owner)){if(cb)await answerCallback(String(cb.id),'این گزارش فقط برای حساب فعال خودتان در گفت‌وگوی خصوصی است.');else if(chat)await send('این گزارش فقط برای دستیار فعال، در گفت‌وگوی خصوصی خودش در دسترس است.');return true;}
  if(cb){if(data!=='assistantcost:refresh'){await answerCallback(String(cb.id),'گزینهٔ گزارش معتبر نیست.');return true;}await answerCallback(String(cb.id));}
@@ -563,6 +591,7 @@ async function processInstagramImport({db,jobId,telegram,botToken,providerKey}){
 }
 
 async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ownerIds,botToken,providerKey,waitUntil,offerPosterChoice,deliverPreview}){
+ telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text??m?.caption??'').trim();
  const command=text.split(/\s+/)[0].split('@')[0],link=(m?.entities||m?.caption_entities||[]).find(e=>e.type==='text_link')?.url||text.match(/https?:\/\/[^\s<>]+/)?.[0]?.replace(/[)\],.!؟،]+$/g,'');
  let instagram=false;try{instagram=['instagram.com','www.instagram.com','m.instagram.com'].includes(new URL(link).hostname.toLowerCase());}catch{}
@@ -767,15 +796,19 @@ async function handleBudgetControls({db,telegram,answerCallback,update,ownerIds}
  const data=String(cb?.data||'');if(!data.startsWith('botbudget:')&&!/^\/budget(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(text))return false;
  const privateOwner=ownerIds.includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateOwner){if(cb)await answerCallback(String(cb.id),'تنظیم بودجه فقط در اختیار مدیر اصلی و در گفت‌وگوی خصوصی است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'تنظیم بودجه فقط در اختیار مدیر اصلی است.'});return true;}
+ telegram=withTomanDisplay(db,telegram);
  if(cb)await answerCallback(String(cb.id));
  const send=body=>telegram('sendMessage',{chat_id:chat.id,...body});
  let key,value,assistant;
  const command=text.split(/\s+/);const parts=data.split(':');
+ const tomanCommand=command[1]==='set_toman'||command[1]==='assistant_toman';
+ if(command[1]==='set_toman')command[1]='set';if(command[1]==='assistant_toman')command[1]='assistant';
  if(command[1]==='set'&&command.length===4){key=command[2];value=Number(command[3]);}
  else if(command[1]==='assistant'&&command.length===4){key='assistant';assistant=command[2];value=Number(command[3]);}
  else if(parts[1]==='set'&&parts.length===4){key=parts[2];value=Number(parts[3]);}
  else if(parts[1]==='allocate'&&parts.length===4){key='assistant';assistant=parts[2];value=Number(parts[3]);}
  if(key){
+  if(tomanCommand){if(!['daily','monthly','assistant','minimum'].includes(key)){await send({text:'این کلید مبلغ تومانی نیست.'});return true;}const rate=await readTomanRate(db);if(!rate){await send({text:'نرخ تبدیل در دسترس نیست؛ بودجه تغییر نکرد.'});return true;}value=value/rate;}
   if(!['daily','monthly','assistant','posters','retries','minimum','warning'].includes(key)||!Number.isFinite(value)||value<0||assistant&&!/^[1-9][0-9]{0,15}$/.test(assistant)) {await send({text:'مقدار یا شناسه معتبر نیست.'});return true;}
   if(key==='posters'){if(!Number.isInteger(value)||value>500){await send({text:'سقف پوستر باید عدد صحیح از ۰ تا ۵۰۰ باشد.'});return true;}const {data:ok,error}=await db.rpc('set_assistant_poster_quota',{p_limit:value,p_actor:'telegram:'+actor});if(error||ok!==true){await send({text:'سقف تعداد پوستر ذخیره نشد.'});return true;}}else{
   const {error}=await db.rpc('update_ai_budget_policy',{p_key:key,p_value:value,p_actor:'telegram:'+actor,p_assistant:assistant?Number(assistant):null});
@@ -798,9 +831,10 @@ async function handleBudgetControls({db,telegram,answerCallback,update,ownerIds}
   keyboard.push([{text:'👥 تخصیص اختصاصی دستیار',callback_data:'botbudget:assistants'}]);
  }
  keyboard.push([{text:'🔄 بودجه و محدودیت‌ها',callback_data:'botbudget:show'}]);
- await send({text:budgetPolicyText(status)+'\n\nمقدار دلخواه با دستور:\n/budget set daily 1.5\n/budget set monthly 30\n/budget assistant ID 2\n/budget set posters 30\nکلیدها: daily / monthly / assistant / posters / retries / minimum / warning',reply_markup:{inline_keyboard:keyboard}});return true;
+ await send({text:budgetPolicyText(status)+'\n\nمبلغ دلخواه به تومان با دستور:\n/budget set_toman daily 454500\n/budget set_toman monthly 9090000\n/budget assistant_toman ID 606000\nدستورهای قدیمی set و assistant همچنان ورودی دلاری دارند\n/budget set posters 30\nکلیدها: daily / monthly / assistant / posters / retries / minimum / warning',reply_markup:{inline_keyboard:keyboard}});return true;
 }
 async function deliverBudgetAlerts(db,telegram,ownerIds){
+ telegram=withTomanDisplay(db,telegram);
  const {data:pending,error}=await db.from('ai_budget_alerts').select('id,scope,assistant_id,threshold,spent_usd,limit_usd').eq('state','pending').order('created_at',{ascending:true}).limit(20);
  if(error)return;
  for(const alert of pending||[]){
@@ -823,12 +857,12 @@ function aiCostRange(period='charge',now=new Date()){
 function formatAiCostReport(report){
  const fa=n=>new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(Number(n)||0);
  const usd=n=>Number(n||0).toFixed(4);
- const lines=['💳 هزینهٔ کارهای AI — برآورد، نه صورتحساب','بازه UTC: '+report.from.slice(0,10)+' تا '+report.until.slice(0,10),'نرخ فعلی دلار: '+fa(report.settings.fx_toman)+' تومان','مجموع: $'+usd(report.total_usd)+' | '+fa(report.total_toman)+' تومان | '+fa(report.total_rial)+' ریال',''];
+ const lines=['💳 هزینهٔ کارهای AI — برآورد، نه صورتحساب','بازه UTC: '+report.from.slice(0,10)+' تا '+report.until.slice(0,10),'نرخ فعلی دلار: '+fa(report.settings.fx_toman)+' تومان','مجموع: '+fa(report.total_toman)+' تومان',''];
  for(const row of report.rows||[]){
-  lines.push(row.label+' — '+fa(row.requests)+' درخواست'+(row.failed?'؛ '+fa(row.failed)+' ناموفق':''),'کل: $'+usd(row.usd)+' | '+fa(row.toman)+' تومان | '+fa(row.rial)+' ریال',row.unit_usd==null?'هر درخواست: نامشخص':'میانگین هر درخواست قیمت‌گذاری‌شده: $'+usd(row.unit_usd)+' | '+fa(row.unit_toman)+' تومان',...(row.unpriced?['⚠️ '+fa(row.unpriced)+' مورد با هزینهٔ نامشخص']:[]),'');
+  lines.push(row.label+' — '+fa(row.requests)+' درخواست'+(row.failed?'؛ '+fa(row.failed)+' ناموفق':''),'کل: '+fa(row.toman)+' تومان',row.unit_usd==null?'هر درخواست: نامشخص':'میانگین هر درخواست قیمت‌گذاری‌شده: '+fa(row.unit_toman)+' تومان',...(row.unpriced?['⚠️ '+fa(row.unpriced)+' مورد با هزینهٔ نامشخص']:[]),'');
  }
  const credit=report.credit;
- lines.push('شروع حافظهٔ شارژ: '+(credit.since?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(credit.since)):'—'),'شارژ اعلام‌شده: $'+usd(credit.reported_topups_usd)+' | '+fa(credit.reported_topups_toman)+' تومان','مصرف از شارژ: $'+usd(credit.estimated_spend_usd)+' | '+fa(credit.estimated_spend_toman)+' تومان','ماندهٔ محاسباتی پس از شارژ: $'+usd(credit.estimated_remaining_usd)+' | '+fa(credit.estimated_remaining_toman)+' تومان | '+fa(credit.estimated_remaining_rial)+' ریال',credit.unpriced_events?'⚠️ هزینه‌های نامشخص در مانده کسر نشده‌اند.':'','این موجودی رسمی OpenAI نیست. نرخ‌های مرجع تخمینی‌اند؛ هزینهٔ ثبت‌شدهٔ usage، در صورت وجود، جایگزین نرخ مرجع می‌شود. نرخ جدید فقط برای کارهای بعدی است.');
+ lines.push('شروع حافظهٔ شارژ: '+(credit.since?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(credit.since)):'—'),'شارژ اعلام‌شده: '+fa(credit.reported_topups_toman)+' تومان','مصرف از شارژ: '+fa(credit.estimated_spend_toman)+' تومان','ماندهٔ محاسباتی پس از شارژ: '+fa(credit.estimated_remaining_toman)+' تومان',credit.unpriced_events?'⚠️ هزینه‌های نامشخص در مانده کسر نشده‌اند.':'','این موجودی رسمی OpenAI نیست. نرخ‌های مرجع تخمینی‌اند؛ هزینهٔ ثبت‌شدهٔ usage، در صورت وجود، جایگزین نرخ مرجع می‌شود. نرخ جدید فقط برای کارهای بعدی است.');
  return lines.filter(x=>x!==undefined).join('\n');
 }
 

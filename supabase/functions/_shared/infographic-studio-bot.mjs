@@ -1,3 +1,4 @@
+import {withTomanDisplay} from './toman-display.mjs';
 const studioUuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(v||''));
 const igHome={text:'📊 آلبوم‌ها و درخواست‌های من',callback_data:'igf:home'};
 const igErrors={album_receiving:'ارسال آلبوم هنوز کامل نشده است؛ چند ثانیه بعد دوباره بررسی کنید.',album_over_10:'آلبوم بیشتر از ۱۰ اسلاید دارد؛ چیزی بی‌صدا حذف نشد. آن را به آلبوم‌های حداکثر ۱۰اسلایدی تقسیم کنید.',album_images_only:'این آلبوم رسانهٔ غیرتصویری دارد؛ نسخهٔ فقط عکس تا ۱۰ اسلاید بفرستید.',source_changed:'محتوا یا تعداد اسلایدها تغییر کرده است؛ از آلبوم/خبر دوباره وارد شوید و خلاصهٔ تازه را تأیید کنید.',quote_expired_or_changed:'استعلام منقضی شده یا محتوا تغییر کرده است؛ دوباره استعلام بگیرید.',unreadable_slides:'بعضی اسلایدها ناخوانا هستند؛ تصویر واضح‌تر بفرستید یا خلاصه را دستی اصلاح کنید. چیزی حدس زده نمی‌شود.',operation_locked:'این مرحله در حال اجرا یا نتیجهٔ آن نامشخص است؛ برای جلوگیری از هزینهٔ تکراری دوباره شروع نمی‌شود.',approve_summary_first:'ابتدا خلاصهٔ استخراج‌شده را تأیید کنید.',summary_too_long_edit_first:'حجم متن برای یک اینفوگرافیک زیاد است؛ خلاصه را کوتاه‌تر و تأیید کنید.',banner_source_upload_required:'تصویر اصلی در دسترس خواندن نیست؛ بنر را به‌صورت عکس در تلگرام بفرستید.',web_evidence_insufficient:'منابع مستقل کافی پیدا نشد؛ نتیجهٔ بدون سند ساخته نمی‌شود. می‌توانید از محتوای خود بنر طراحی کنید.'};
@@ -14,6 +15,7 @@ export async function handleInfographicStudio({db,telegram,answerCallback,update
  if(!data.startsWith('igf:')&&!old&&!/^\/infographics(?:@\w+)?$/.test(text)&&text!=='📊 اینفوگرافیک از بنر و آلبوم'&&!editReply)return false;
  const allowed=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!allowed){if(cb)await answerCallback(String(cb.id),'فقط مدیر و دستیار فعال در گفت‌وگوی خصوصی.');return true;}
+ telegram=withTomanDisplay(db,telegram);
  if(cb)await answerCallback(String(cb.id));
  const send=(text,rows=[])=>telegram('sendMessage',{chat_id:chat.id,text,reply_markup:{inline_keyboard:rows},disable_web_page_preview:true});
  const call=async(action,id=null,kind=null,edit=null)=>{const r=await api({actor:Number(actor),action,id,kind,edit});if(r.error)throw Error(r.error);return r;};
