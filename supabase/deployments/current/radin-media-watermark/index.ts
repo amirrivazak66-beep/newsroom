@@ -149,7 +149,7 @@ const WATERMARK_VERSION='radin-v1';
 const WATERMARK_LOGO='newsroom/radin-watermark-v1';
 function watermarkTransform(type,subtitled=false){
  if(!['image','video'].includes(type))throw Error('watermark_type_invalid');
- if(type==='video'&&subtitled)return subtitleLogoTransform();
+ if(type==='video')return subtitleLogoTransform();
  return 'l_newsroom:radin-watermark-v1,fl_relative,w_0.14,o_75/fl_layer_apply,g_south_east,x_0.10,y_0.22/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
 async function cloudSignature(params,secret){
