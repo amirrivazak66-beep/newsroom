@@ -52,7 +52,7 @@ function subtitleOutputPath(jobId){if(!/^[a-f0-9-]{36}$/i.test(jobId))throw Erro
 const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:65,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
- if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');return s;
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40,56,64].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');return s;
 }
 function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
@@ -60,6 +60,14 @@ function subtitleEditedContent(job){
  let end=0;segments.forEach((s,i)=>{if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||s.end>Math.min(181,Number(job.duration)||181)||typeof lines[i]!=='string'||!lines[i].trim()||lines[i].length>240||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(lines[i]))throw Error('subtitle_segments_invalid');end=s.end;});return {lines:lines.map(s=>s.trim().replace(/\s+/g,' ')),segments};
 }
 function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
+
+const SUBTITLE_PRESETS=Object.freeze({
+ plain:{...SUBTITLE_STYLE_DEFAULT,theme:'plain',motion:'none'},
+ gold:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'gold',motion:'fade'},
+ red:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'red',motion:'fade'},
+ blue:{color:'#FFFFFF',background:'#101C35',opacity:65,size:64,font:'bold',position:'bottom',theme:'blue',motion:'fade'},
+ light:{color:'#101C35',background:'#FFFFFF',opacity:85,size:64,font:'bold',position:'bottom',theme:'light',motion:'fade'}
+});
 
 function persianSrt(segments,lines){
  if(!Array.isArray(segments)||segments.length!==lines?.length||segments.length>160)throw Error('subtitle_segments_invalid');
@@ -72,8 +80,20 @@ function subtitleCues(srt){
 }
 function subtitleSvg(text,fontSize=32,style={}){
  const appearance=subtitleStyle(style);const words=String(text).trim().split(/\s+/);let lines=[words.join(' ')];if(lines[0].length>48){let split=1,score=Infinity;for(let i=1;i<words.length;i++){const left=words.slice(0,i).join(' '),right=words.slice(i).join(' '),candidate=Math.max(left.length,right.length);if(candidate<score){score=candidate;split=i;}}lines=[words.slice(0,split).join(' '),words.slice(split).join(' ')];}if(lines.length>VIDEO_LAYOUT.subtitles.maxLines||lines.some(s=>s.length>120))throw Error('subtitle_line_too_long');
+ if(appearance.theme&&appearance.theme!=='plain')return subtitleCardSvg(lines,fontSize,appearance);
  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');const height=lines.length*76+30;
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect width="1024" height="'+height+'" rx="8" fill="'+appearance.background+'" fill-opacity="'+appearance.opacity/100+'"/>'+lines.map((l,i)=>'<text x="512" y="'+(65+i*76)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(appearance.font==='bold'?700:400)+'" fill="'+appearance.color+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
+}
+function subtitleCardSvg(lines,fontSize,style){
+ const accent={gold:'#FFD43B',red:'#DC2638',blue:'#46E7FF',light:'#C79916'}[style.theme],height=lines.length*90+70;
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const band=style.theme==='red'&&lines.length>1?'<rect x="26" y="116" width="958" height="100" rx="18" fill="#A81528"/>':'';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="'+height+'"><rect x="3" y="3" width="1018" height="'+(height-6)+'" rx="32" fill="'+style.background+'" fill-opacity="'+style.opacity/100+'" stroke="'+accent+'" stroke-width="3"/>'+band+'<rect x="998" y="24" width="10" height="'+(height-48)+'" rx="5" fill="'+accent+'"/>'+lines.map((l,i)=>'<text x="504" y="'+(90+i*90)+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="'+(style.font==='bold'?700:400)+'" fill="'+(i===1&&['gold','blue'].includes(style.theme)?accent:style.color)+'" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+esc(l)+'</text>').join('')+'</svg>';
+}
+function subtitleTimedLayer(pid,c,appearance){
+ const duration=c.end-c.start,ms=Math.max(1,Math.min(180,Math.floor(duration*1000/4)));
+ const effect=appearance.motion==='fade'?'du_'+duration.toFixed(3)+'/e_fade:'+ms+'/e_fade:-'+ms+'/':'';
+ return 'l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+'/'+effect+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end));
 }
 let renderAssets;
 async function subtitleAssets(fetcher){
@@ -87,10 +107,10 @@ async function renderPersianCloud(bytes,srt,id,{fetcher=fetch,env=k=>Deno.env.ge
  const upload=async(data,type,publicId,transformation)=>{const p={public_id:publicId,timestamp:Math.floor(Date.now()/1000),overwrite:'false',type:'authenticated',...(transformation?{transformation}:{})};const form=new FormData();for(const [k,v]of Object.entries(p))form.append(k,String(v));form.append('api_key',key);form.append('signature_algorithm','sha256');form.append('signature',await cloudSignature(p,secret));form.append('file',new Blob([data]),type==='image'?'caption.png':'source.mp4');const r=await fetcher('https://api.cloudinary.com/v1_1/'+cloud+'/'+type+'/upload',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(type==='image'?30000:90000)}),out=await r.json();if(!r.ok||out.error||!out.public_id)throw Error('subtitle_cloud_upload_failed:'+String(out.error?.message||r.status).slice(0,160));return out;};
  if(!Number.isInteger(batchSize)||batchSize<0||batchSize>8)throw Error('subtitle_batch_invalid');const next=progress.revision===revision?progress.next||0:0;if(!Number.isInteger(next)||next<0||next>cues.length)throw Error('subtitle_progress_invalid');const stop=batchSize?Math.min(next+batchSize,cues.length):cues.length;
  const assets=next<stop?await assetsLoader(fetcher):null,Resvg=assets?.Resvg,font=assets?(appearance.font==='regular'?assets.regular:assets.font):null;const layers=[];
- for(let i=next;i<stop;i++){const c=cues[i];if(c.start<0||c.end<=c.start||c.end>181)throw Error('subtitle_time_invalid');let png=null;for(let fs=appearance.size;fs>=18;fs-=2){const raster=new Resvg(subtitleSvg(c.text,fs,appearance),{font:{fontBuffers:[font],defaultFontFamily:'Vazirmatn',loadSystemFonts:false}});const bounds=raster.getBBox();if(!bounds||bounds.x<0||bounds.x+bounds.width>1025){raster.free();continue;}const rendered=raster.render();png=rendered.asPng();rendered.free();raster.free();break;}if(!png)throw Error('subtitle_text_overflow');const pid='newsroom/subtitles/'+assetKey+'/'+id+'/cue_'+i;await upload(png,'image',pid);layers.push('l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+'/'+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end)));}
+ for(let i=next;i<stop;i++){const c=cues[i];if(c.start<0||c.end<=c.start||c.end>181)throw Error('subtitle_time_invalid');let png=null;for(let fs=appearance.size;fs>=18;fs-=2){const raster=new Resvg(subtitleSvg(c.text,fs,appearance),{font:{fontBuffers:[font],defaultFontFamily:'Vazirmatn',loadSystemFonts:false}});const bounds=raster.getBBox();if(!bounds||bounds.x<0||bounds.x+bounds.width>1025){raster.free();continue;}const rendered=raster.render();png=rendered.asPng();rendered.free();raster.free();break;}if(!png)throw Error('subtitle_text_overflow');const pid='newsroom/subtitles/'+assetKey+'/'+id+'/cue_'+i;await upload(png,'image',pid);layers.push(subtitleTimedLayer(pid,c,appearance));}
  if(batchSize&&next<stop||stop<cues.length)return {pending:true,progress:{revision,next:stop}};
  // Rebuild every timed layer from confirmed cue identities, including earlier batches.
- layers.length=0;for(let i=0;i<cues.length;i++){const c=cues[i],pid='newsroom/subtitles/'+assetKey+'/'+id+'/cue_'+i;layers.push('l_authenticated:'+pid.replaceAll('/',':')+',fl_relative,w_'+VIDEO_LAYOUT.subtitles.width.toFixed(2)+'/'+(appearance.position==='middle'?'fl_layer_apply,g_center,so_'+c.start.toFixed(3)+',eo_'+c.end.toFixed(3):subtitleLayerPlacement(c.start,c.end)));}
+ layers.length=0;for(let i=0;i<cues.length;i++){const c=cues[i],pid='newsroom/subtitles/'+assetKey+'/'+id+'/cue_'+i;layers.push(subtitleTimedLayer(pid,c,appearance));}
  const expectedId='newsroom/subtitled/'+assetKey+'/'+id;
  let asset=progress.revision===revision?progress.asset:null;
  if(asset&&(asset.public_id!==expectedId||asset.format!=='mp4'||!Number.isSafeInteger(asset.version)||asset.version<=0))throw Error('subtitle_asset_receipt_invalid');

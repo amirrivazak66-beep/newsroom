@@ -55,21 +55,23 @@ function formatActorAiCosts(report,actor){
 function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس برای گفتار انگلیسی تا ۱۸۰ ثانیه و فایل MP4 تا ۲۰ مگابایت است. پیش از شروع، سقف هزینهٔ $0.03 برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
 
 const SUBTITLE_CHOICES=Object.freeze({
+ q:{key:'theme',title:'قالب گرافیکی',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
+ a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت'],['fade','ورود و خروج نرم']]},
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},
  o:{key:'opacity',title:'شدت زمینه',values:[[0,'بدون زمینه — ۰٪'],[35,'کم‌رنگ — ۳۵٪'],[65,'معمولی — ۶۵٪'],[85,'پررنگ — ۸۵٪']]},
- z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰']]},
+ z:{key:'size',title:'اندازهٔ نوشته',values:[[24,'کوچک — ۲۴'],[32,'متوسط — ۳۲'],[40,'بزرگ — ۴۰'],[56,'خیلی درشت — ۵۶'],[64,'ویژه — ۶۴']]},
  f:{key:'font',title:'فونت',values:[['regular','وزیرمتن معمولی'],['bold','وزیرمتن ضخیم']]},
  p:{key:'position',title:'جای زیرنویس',values:[['bottom','پایین تصویر'],['middle','وسط تصویر']]}
 });
-function subtitleChoiceLabel(category,style){const c=SUBTITLE_CHOICES[category];if(!c)throw Error('subtitle_choice_invalid');const s=subtitleStyle(style),v=s[c.key],found=c.values.find(([value])=>value===v);return found?found[1]:(category==='c'||category==='b'?'دلخواه '+String(v).toUpperCase():String(v));}
-function subtitleChoiceValue(category,index){const c=SUBTITLE_CHOICES[category];if(!c||!/^\d{1,2}$/.test(String(index))||!c.values[Number(index)])throw Error('subtitle_choice_invalid');return {key:c.key,value:c.values[Number(index)][0]};}
+function subtitleChoiceLabel(category,style){const c=SUBTITLE_CHOICES[category];if(!c)throw Error('subtitle_choice_invalid');const s=subtitleStyle(style),v=s[c.key]??(category==='q'?'plain':'none'),found=c.values.find(([value])=>value===v);return found?found[1]:(category==='c'||category==='b'?'دلخواه '+String(v).toUpperCase():String(v));}
+function subtitleChoiceValue(category,index){const c=SUBTITLE_CHOICES[category];if(!c||!/^\d{1,2}$/.test(String(index))||!c.values[Number(index)])throw Error('subtitle_choice_invalid');const value=c.values[Number(index)][0];return {key:c.key,value,...(category==='q'?{patch:SUBTITLE_PRESETS[value]}:{})};}
 function subtitleChoicesMenu(category,style,scope,revision){
  const c=SUBTITLE_CHOICES[category],s=subtitleStyle(style);if(!c)throw Error('subtitle_choice_invalid');
- const rows=c.values.map(([value,label],i)=>[{text:(value===s[c.key]?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
+ const rows=c.values.map(([value,label],i)=>[{text:(value===(s[c.key]??(category==='q'?'plain':'none'))?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
  if(category==='c'||category==='b')rows.push([{text:'✏️ واردکردن رنگ دلخواه',callback_data:'ig:ss:'+(category==='c'?'hex':'bg')+':'+scope+':'+revision}]);
  rows.push([{text:'↩️ همهٔ تنظیمات زیرنویس',callback_data:'ig:ss:open:'+scope}]);
- const help=category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'۰٪ زمینه را خاموش می‌کند؛ مقدار بالاتر، زمینه را پررنگ‌تر می‌کند.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
+ const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'۰٪ زمینه را خاموش می‌کند؛ مقدار بالاتر، زمینه را پررنگ‌تر می‌کند.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
  return {text:'🎨 انتخاب '+c.title+'\nانتخاب فعلی: '+subtitleChoiceLabel(category,s)+'\n\n'+help,reply_markup:{inline_keyboard:rows}};
 }
 function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map(k=>SUBTITLE_CHOICES[k].title+': '+subtitleChoiceLabel(k,style)).join('\n');}
@@ -77,7 +79,7 @@ function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map
 const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:65,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
- if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');return s;
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85].includes(s.opacity)||![24,32,40,56,64].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');return s;
 }
 function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
@@ -85,6 +87,14 @@ function subtitleEditedContent(job){
  let end=0;segments.forEach((s,i)=>{if(!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<end||s.end<=s.start||s.end>Math.min(181,Number(job.duration)||181)||typeof lines[i]!=='string'||!lines[i].trim()||lines[i].length>240||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(lines[i]))throw Error('subtitle_segments_invalid');end=s.end;});return {lines:lines.map(s=>s.trim().replace(/\s+/g,' ')),segments};
 }
 function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
+
+const SUBTITLE_PRESETS=Object.freeze({
+ plain:{...SUBTITLE_STYLE_DEFAULT,theme:'plain',motion:'none'},
+ gold:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'gold',motion:'fade'},
+ red:{color:'#FFFFFF',background:'#101C35',opacity:85,size:64,font:'bold',position:'bottom',theme:'red',motion:'fade'},
+ blue:{color:'#FFFFFF',background:'#101C35',opacity:65,size:64,font:'bold',position:'bottom',theme:'blue',motion:'fade'},
+ light:{color:'#101C35',background:'#FFFFFF',opacity:85,size:64,font:'bold',position:'bottom',theme:'light',motion:'fade'}
+});
 
 async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,chat,ownerIds}){
  if(chat?.type!=='private'||String(chat.id)!==String(actor))return false;
@@ -106,7 +116,7 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
  let style=subtitleStyle(job.subtitle_style||job.style||{}),edits=job.subtitle_edits||{},revision=scope==='g'?job.revision:job.style_revision;
  const show=async(note='')=>{
   const button=(label,a)=>({text:label,callback_data:'ig:ss:'+a+':'+scope+':'+revision});
-  const rows=[[button('رنگ متن: '+subtitleChoiceLabel('c',style),'c'),button('رنگ زمینه: '+subtitleChoiceLabel('b',style),'b')],[button('شدت زمینه: '+subtitleChoiceLabel('o',style),'o'),button('اندازه: '+subtitleChoiceLabel('z',style),'z')],[button('فونت: وزیرمتن '+(style.font==='bold'?'ضخیم':'معمولی'),'f'),button('محل: '+(style.position==='bottom'?'پایین':'وسط'),'p')],[button('✏️ رنگ دلخواه متن','hex'),button('✏️ رنگ دلخواه زمینه','bg')]];
+  const rows=[[button('قالب: '+subtitleChoiceLabel('q',style),'q'),button('حرکت: '+subtitleChoiceLabel('a',style),'a')],[button('رنگ متن: '+subtitleChoiceLabel('c',style),'c'),button('رنگ زمینه: '+subtitleChoiceLabel('b',style),'b')],[button('شدت زمینه: '+subtitleChoiceLabel('o',style),'o'),button('اندازه: '+subtitleChoiceLabel('z',style),'z')],[button('فونت: وزیرمتن '+(style.font==='bold'?'ضخیم':'معمولی'),'f'),button('محل: '+(style.position==='bottom'?'پایین':'وسط'),'p')],[button('✏️ رنگ دلخواه متن','hex'),button('✏️ رنگ دلخواه زمینه','bg')]];
   if(scope!=='g'&&job.translation){rows.push([button('📝 نمایش خطوط و زمان‌ها','lines')],[button('✏️ اصلاح متن یک خط','text'),button('⏱ اصلاح زمان یک خط','time')]);}
   rows.push([button('↩️ بازگشت به پیش‌فرض','reset')]);
   if(scope!=='g')rows.push(job.state==='confirm'?[{text:'✅ شروع ترجمه با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]:[button('🎬 ساخت پیش‌نمایش تغییرات','preview')]);
@@ -131,7 +141,7 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
   if(action==='reply'){
    if(['color','background'].includes(prompt.kind)){if(!/^#[0-9a-f]{6}$/i.test(text))throw Error();style[prompt.kind]=text.toUpperCase();}
    else{const c=subtitleEditedContent(job),parts=text.split('|').map(s=>s.trim()),i=Number(parts[0])-1;if(!Number.isInteger(i)||i<0||i>=c.lines.length)throw Error();edits={lines:[...c.lines],segments:c.segments.map(s=>({start:s.start,end:s.end}))};if(prompt.kind==='line'){if(parts.length!==2)throw Error();edits.lines[i]=parts[1];}else{if(parts.length!==3||!parts[1]||!parts[2])throw Error();edits.segments[i]={start:Number(parts[1]),end:Number(parts[2])};}subtitleEditedContent({...job,subtitle_edits:edits});}
-  }else if(action==='set'){const choice=subtitleChoiceValue(token[5],token[6]);style[choice.key]=choice.value;}else if(action==='reset'){const d=await db.from('subtitle_style_defaults').select('style').eq('id',true).maybeSingle();if(d.error)throw Error();style=scope==='g'?{...SUBTITLE_STYLE_DEFAULT}:subtitleStyle(d.data?.style||{});edits={};}else if(action!=='preview')throw Error();
+  }else if(action==='set'){const choice=subtitleChoiceValue(token[5],token[6]);if(choice.patch)style={...choice.patch};else style[choice.key]=choice.value;}else if(action==='reset'){const d=await db.from('subtitle_style_defaults').select('style').eq('id',true).maybeSingle();if(d.error)throw Error();style=scope==='g'?{...SUBTITLE_STYLE_DEFAULT}:subtitleStyle(d.data?.style||{});edits={};}else if(action!=='preview')throw Error();
   style=subtitleStyle(style);if(scope!=='g'&&job.translation)subtitleEditedContent({...job,subtitle_edits:edits});
  }catch{await show('مقدار معتبر نیست؛ کد رنگ، شماره خط یا زمان را بررسی کنید.');return true;}
  const result=await db.rpc('set_subtitle_draft',{p_actor:Number(actor),p_job:scope==='g'?null:scope,p_revision:revision,p_style:style,p_edits:edits,p_preview:action==='preview',p_owner:owner});
