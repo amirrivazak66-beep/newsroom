@@ -40,3 +40,9 @@ A stored failed response may be recovered without a second AI call only after va
 ## Existing image after a preflight denial
 
 A budget or unresolved-receipt denial occurs before any provider call. If a valid design was already stored and a later stage is denied at this check, keep the job ready so its existing preview remains visible. Preserve the denial code and all monetary holds. Genuine network/provider uncertainty still produces an unknown state; it is not called a preflight denial. Restoring a cached preview is conditional on the current source, stored JPEG, successful design event and exact job state, with an audit entry and no provider call.
+
+## Telegram preview delivery
+
+A public storage URL is not sufficient proof that Telegram fetched the image. Ready previews download the job-bound JPEG from the project's own `radin-graphics` bucket, verify the expected infographic path, JPEG header and 8 MiB limit, then upload it as multipart `photo` bytes. No external URL download is followed by the bot.
+
+The Telegram adapter preserves FormData and lets fetch set the multipart boundary; existing JSON messages are unchanged. Only a successful Telegram response with a message ID permits sending the output caption and publication controls. Rejection, download failure or uncertain delivery displays an explicit warning; no paid render or automatic upload retry occurs. A user-triggered status refresh can resend the same stored file without AI generation.

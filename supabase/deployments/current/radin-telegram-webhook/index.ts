@@ -32,6 +32,19 @@ async function collectInfographicAlbum({db,telegram,update,staffIds,ownerIds}){
  if(r.data.first||r.data.overflow)await telegram('sendMessage',{chat_id:m.chat.id,text:r.data.overflow?'⚠️ بیش از ۱۰ اسلاید دریافت شد؛ آلبوم را تقسیم کنید. هیچ اسلایدی برای طراحی بی‌صدا کنار گذاشته نمی‌شود.':'📥 بنر/آلبوم در حال دریافت است. پس از پایان ارسال، «بررسی اسلایدها» را بزنید. تا پیش از استعلام و تأیید، خواندن پولی یا طراحی شروع نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'📑 بررسی اسلایدها و استعلام خواندن',callback_data:'igf:album:'+r.data.id}],[igHome]]}});return true;
 }
 function studioManualEdit(text,existing){const lines=String(text||'').trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean),title=lines.shift();if(!title||title.length>180||lines.length<2||lines.length>10||lines.some(s=>s.length<15||s.length>180)||/[\u0000-\u0008<>]/.test(text))throw Error('invalid_edit');return {...existing,title,points:lines.map(text=>({slide:null,text})),manual:true,approved:false};}
+async function uploadStudioPreview({db,telegram,job,chatId}){
+ let sending=false;
+ try{
+  const url=new URL(job.output_url),prefix='/storage/v1/object/public/radin-graphics/',path=url.pathname.startsWith(prefix)?decodeURIComponent(url.pathname.slice(prefix.length)):'';
+  if(!/^[a-f0-9-]{36}$/i.test(job.item_id)||!new RegExp('^infographics/'+job.item_id+'-[a-f0-9]{32}\\.jpg$','i').test(path))return {ok:false,reason:'invalid_image_path'};
+  const downloaded=await db.storage.from('radin-graphics').download(path);if(downloaded.error||!downloaded.data||downloaded.data.size>8*1024*1024)return {ok:false,reason:'image_download_failed'};
+  const bytes=new Uint8Array(await downloaded.data.arrayBuffer());if(bytes.length<4||bytes[0]!==255||bytes[1]!==216)return {ok:false,reason:'invalid_image'};
+  const form=new FormData();form.set('chat_id',String(chatId));form.set('caption','📊 پیش‌نمایش اینفوگرافیک — هنوز منتشر نشده است.');form.set('photo',new Blob([bytes],{type:'image/jpeg'}),'infographic.jpg');
+  sending=true;const sent=await telegram('sendPhoto',form);const messageId=sent.result?.result?.message_id;
+  if(!sent.response?.ok||sent.result?.ok!==true||!Number.isSafeInteger(messageId))return {ok:false,reason:sent.result?.ok===false?'telegram_rejected':'delivery_uncertain'};
+  return {ok:true,messageId};
+ }catch{return {ok:false,reason:sending?'delivery_uncertain':'image_download_failed'};}
+}
 async function handleInfographicStudio({db,telegram,answerCallback,update,staffIds,ownerIds,api,schedule=p=>p,preparePublication}){
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,data=String(cb?.data||''),text=String(m?.text||'').trim(),old=data.match(/^insta:export:([a-f0-9-]{36}):i$/),editReply=m?.reply_to_message?.text?.startsWith('✏️ اصلاح خلاصهٔ اینفوگرافیک');
  if(!data.startsWith('igf:')&&!old&&!/^\/infographics(?:@\w+)?$/.test(text)&&text!=='📊 اینفوگرافیک از بنر و آلبوم'&&!editReply)return false;
@@ -57,7 +70,7 @@ async function handleInfographicStudio({db,telegram,answerCallback,update,staffI
    }
   }
   rows.push([{text:'🔄 وضعیت تازه',callback_data:'igf:status:'+job.id}],[igHome]);await send(body.slice(0,3900),rows);
-  if(job.state==='ready'&&job.output_url){await telegram('sendPhoto',{chat_id:chat.id,photo:job.output_url,caption:'📊 پیش‌نمایش اینفوگرافیک — هنوز منتشر نشده است.'});for(let i=0;i<job.output_caption.length;i+=3500)await send(job.output_caption.slice(i,i+3500));if(preparePublication){try{const button=await preparePublication(job,actor);if(button)await send('انتشار فقط با تأیید شما و وجود رسید خبر اصلی انجام می‌شود.',[[button]]);}catch{await send('خروجی ذخیره شده است؛ انتشار هنوز ثبت نشده. از مسیر خبر اصلی و پس از بررسی رسید انتشار اقدام کنید.');}}}
+  if(job.state==='ready'&&job.output_url){const delivered=await uploadStudioPreview({db,telegram,job,chatId:chat.id});if(!delivered.ok){await send('بنر ساخته و ذخیره شده است، اما تحویل عکس تأیید نشد. '+(delivered.reason==='delivery_uncertain'?'نتیجهٔ ارسال نامشخص است؛ ارسال خودکار تکرار نمی‌شود.':'ارسال عکس انجام نشد؛ تولید AI را تکرار نکنید. برای ارسال مجدد فایل موجود، «وضعیت تازه» را بزنید.'),[[{text:'🔄 وضعیت تازه / دریافت بنر موجود',callback_data:'igf:status:'+job.id}],[igHome]]);return;}for(let i=0;i<job.output_caption.length;i+=3500)await send(job.output_caption.slice(i,i+3500));if(preparePublication){try{const button=await preparePublication(job,actor);if(button)await send('انتشار فقط با تأیید شما و وجود رسید خبر اصلی انجام می‌شود.',[[button]]);}catch{await send('خروجی ذخیره شده است؛ انتشار هنوز ثبت نشده. از مسیر خبر اصلی و پس از بررسی رسید انتشار اقدام کنید.');}}}
  };
  try{
   if(editReply){const r=await db.from('infographic_studio_jobs').select('*').eq('actor_id',actor).eq('edit_message_id',m.reply_to_message.message_id).gt('edit_until',new Date().toISOString()).maybeSingle();if(r.error||!r.data)throw Error('edit_expired');const edited=studioManualEdit(text,r.data.extraction);const out=await call('edit',r.data.id,null,edited);await db.from('infographic_studio_jobs').update({edit_message_id:null,edit_until:null}).eq('id',r.data.id).eq('actor_id',actor);await show(out.job);return true;}
@@ -1300,11 +1313,12 @@ Deno.serve(async (req: Request) => {
   catch { return json({ ok: false, error: "invalid_json" }, 400); }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const telegram = async (method: string, body: Record<string, unknown>) => {
+  const telegram = async (method: string, body: Record<string, unknown> | FormData) => {
+    const multipart = typeof FormData !== "undefined" && body instanceof FormData;
     const response = await fetch("https://api.telegram.org/bot" + botToken + "/" + method, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      headers: multipart ? undefined : { "content-type": "application/json" },
+      body: multipart ? body as FormData : JSON.stringify(body),
       signal: AbortSignal.timeout(method === "answerCallbackQuery" ? 3000 : 25000),
     });
     let result: any = {};

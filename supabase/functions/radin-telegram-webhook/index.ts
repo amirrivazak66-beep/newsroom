@@ -56,11 +56,12 @@ Deno.serve(async (req: Request) => {
   catch { return json({ ok: false, error: "invalid_json" }, 400); }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const telegram = async (method: string, body: Record<string, unknown>) => {
+  const telegram = async (method: string, body: Record<string, unknown> | FormData) => {
+    const multipart = typeof FormData !== "undefined" && body instanceof FormData;
     const response = await fetch("https://api.telegram.org/bot" + botToken + "/" + method, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      headers: multipart ? undefined : { "content-type": "application/json" },
+      body: multipart ? body as FormData : JSON.stringify(body),
       signal: AbortSignal.timeout(method === "answerCallbackQuery" ? 3000 : 25000),
     });
     let result: any = {};
