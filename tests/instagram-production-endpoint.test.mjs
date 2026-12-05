@@ -8,3 +8,9 @@ test('production endpoint verifies paired server credentials and staff; status/r
  const auth={authorization:'Bearer server-key','x-radin-telegram-secret':'secret'};assert.equal((await send(999,auth)).status,403);assert.equal(rpcs,0);
  const r=await send(123,auth);assert.equal(r.status,200);assert.equal(stages,0);assert.equal(rpcs,1);assert.ok(!JSON.stringify(await r.json()).includes('private'));
 });
+test('verified maintenance credentials permit render-only recovery, never a new paid read',async()=>{
+ let handler,renderRequests=0;const db={rpc:async(name,p)=>{if(name==='verify_radin_cron_secret')return {data:p.candidate==='cron-secret'};renderRequests++;assert.equal(p.p_action,'render');return {data:{job:{id,state:'ready'},reused:true}};}};
+ vm.runInNewContext(source,{createClient:()=>db,activeAssistantIds:async()=>['123'],executePosterRead:()=>assert.fail('no paid reading'),executePosterRender:()=>assert.fail('ready work reused'),budgetedAiFetch:()=>assert.fail('no paid request'),Deno:{serve:fn=>handler=fn,env:{get:k=>({SUPABASE_URL:'https://test',SUPABASE_SERVICE_ROLE_KEY:'server-key'})[k]}},Response,Request,console});
+ const send=(action,secret='cron-secret')=>handler(new Request('https://test/production',{method:'POST',headers:{'content-type':'application/json','x-radin-cron-secret':secret},body:JSON.stringify({actor:123,action,id})}));
+ assert.equal((await send('read')).status,403);assert.equal(renderRequests,0);assert.equal((await send('render','wrong')).status,401);assert.equal(renderRequests,0);assert.equal((await send('render')).status,200);assert.equal(renderRequests,1);
+});

@@ -9,7 +9,7 @@ For existing completed imports, use the existing Instagram status/refresh button
 Installed components:
 
 - Migration `20261205105751_explicit_instagram_original_watermark_and_poster_choices`.
-- `radin-instagram-production` v1: server-authenticated staff endpoint.
+- `radin-instagram-production` v4: server-authenticated staff endpoint with CPU-bounded render checkpoints.
 - `radin-media-watermark` v19: explicit no-watermark choices and safe external-band transform.
 - `radin-instagram-import` v18 and `radin-telegram-webhook` v148: three-choice menu activated for private active managers and assistants.
 
@@ -23,7 +23,7 @@ Active managers and assistants can choose independently for their own Instagram 
 
 ## Costs and safety
 
-The quote cap is `$0.020 + $0.003 × source_count`; it is a conservative estimate, not the final charge or an official OpenAI invoice. Real token usage is recorded under `instagram_poster_read_and_copy` with the stored reporting exchange rate and existing actor budget enforcement. No live paid generation was used to verify this release. Infrastructure/storage/transfer are separate. A failed or uncertain provider receipt is never silently billed as a successful output or automatically retried. Known render-only failures can continue from stored copy without another paid read. Large carousels checkpoint and return for explicit continuation before the worker deadline. Unknown Telegram delivery remains locked.
+The quote cap is `$0.020 + $0.003 × source_count`; it is a conservative estimate, not the final charge or an official OpenAI invoice. Real token usage is recorded under `instagram_poster_read_and_copy` with the stored reporting exchange rate and existing actor budget enforcement. No live paid generation was used to verify this release. Infrastructure/storage/transfer are separate. A failed or uncertain provider receipt is never silently billed as a successful output or automatically retried. Known render-only failures can continue from stored copy without another paid read. Each render invocation creates one slide and checkpoints its private receipt. Carousels return to the existing explicit continuation button, using stored copy without a repeated paid read. Unknown Telegram delivery remains locked.
 
 All mutation RPCs are service-role only, and the HTTP endpoint requires the paired internal bearer and secret headers. Staff status is checked server-side; source ownership, editorial revision, original-media snapshot, publication state and schedules are rechecked transactionally. Published, rejected, scheduled, sending and unknown-publication stories cannot be changed through this feature. Quotes expire after 15 minutes. Repeated consent does not repeat the provider call. New outputs start pending review and have no scheduled time or channel receipt.
 
@@ -32,3 +32,21 @@ Existing rows default to `instagram_processing_choice=legacy`, preserving their 
 ## Verification
 
 362 full-suite tests passed, including the publication and preview queue database checks; 44 targeted tests passed for the new routes, full signed webhook, ownership, staff gating, consent, no-watermark service behavior and boot parsing. Additional focused tests cover source changes and idempotent output adoption. A real WebP Tehran source was converted and rendered locally at 1080×1350 with Persian text and the 153% statistic, with no AI or Cloudinary call. New backend endpoints returned 401 to unauthenticated probes, confirming they boot and retain authorization. Installed edge-function files were read back byte-for-byte. Live Cloudinary quota-consuming processing and paid vision generation remain untested until a user's per-item confirmation.
+
+
+## CPU-limit recovery (2026-12-05)
+
+The first live rendering attempt for job `99cb01e0-a987-4a29-ab00-f6fd3810d285` was terminated by Supabase at 2178 ms CPU (`CPU Time exceeded`), before any output object or private-send receipt existed. The approved OCR/copy remained intact. The bottleneck was the combined original WebP decode/PNG encoding, WASM initialization and raster work in one edge execution. Reading succeeded; this was not an AI-credit failure.
+
+The renderer now reads Telegram's existing bounded JPEG photo rendition instead of decoding/re-encoding original WebP for normal photos. Full original images are still used by the separately approved OCR stage. Raster output keeps the 4:5 aspect ratio at 864×1080 with Persian bold type. One slide is rasterized per invocation. Legacy video thumbnails retain a tightly bounded local WebP fallback.
+
+Migration `20261205113445_instagram_poster_render_cpu_checkpoints` adds persisted render phase/index. Pre-send interruptions (`preparing`, `rasterizing`, `storing`, or `checkpointed`) become a known render-only failure after lease expiry, exposing the existing resume-from-copy button. `sending` or unclassified interruption remains unknown and cannot auto-resend. Every phase transition is checked before work proceeds. Ready receipts are reused, and no quote/reading stage is invoked by rendering recovery. Verified cron maintenance credentials permit only the render action; they cannot start a paid read.
+
+The affected request was resumed only after verifying no output object, no saved media receipt, unchanged source revision, unpublished/unlocked ownership and retained approved copy. It reached `ready`, one private poster receipt (message 5601), and zero publication. The per-job AI usage count remained one. An initial conservative JPEG pixel guard was adjusted to accept the actual 1440×1798 Telegram photo. The recovered stored PNG was downloaded and checked at 864×1080. The backend HTTP recovery returned 200/ready.
+
+The main webhook remains v148. An optional automatic carousel loop was not installed after deployment review rejected main-file replacement; the existing explicit continuation UI already supports slide-by-slide render recovery. The fix was completed in the worker and database without changing that webhook or introducing an alternate deployment path.
+
+
+The recovered copy included descriptive words inside the highlight, exposing a fixed-font overflow during visual verification. Highlight text now wraps and sizes inside its own card region; label wrapping is bounded separately. Renderer paths include `jpeg-layout-v2`, so a revised layout cannot point at a previously stored fixed-path image. The earlier private output was preserved in the `instagram_poster_layout_repair` audit record before render-only replacement; neither source text nor its AI receipt was changed. Layout regression tests cover a long `۱۵۳٪ قیمت مسکن` highlight.
+
+Final recovery verification: backend v4 was read back exactly, job `99cb01e0-a987-4a29-ab00-f6fd3810d285` returned to `ready/complete` with one current output and private message 5622. The old message 5601 is retained in the layout-repair audit history. The final stored image was inspected and the statistic/label fit inside separate regions. The news remained unpublished and the per-job AI-read count remained one. The full suite passed 367 tests; 21 final focused checks passed after the layout adjustment.

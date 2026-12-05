@@ -23,6 +23,8 @@ test('three Instagram production routes enforce actor ownership, explicit cost c
   // Changed source invalidates every old quote; unknown work cannot be silently retried.
   q=(await action(123,'quote')).job;await db.query('update news_items set editorial_revision=editorial_revision+1 where id=$1',[id]);assert.equal((await action(123,'read',q.id)).error,'source_changed');
   q=(await action(123,'quote')).job;await db.query("update instagram_poster_jobs set state='unknown' where id=$1",[q.id]);assert.equal((await action(123,'read',q.id)).reused,true);
+  await db.query("update instagram_poster_jobs set state='rendering',render_phase='rasterizing',copy='{}',updated_at=now()-interval '6 minutes' where id=$1",[q.id]);let interrupted=(await action(123,'status',q.id)).job;assert.equal(interrupted.state,'failed');assert.equal(interrupted.error_code,'poster_render_interrupted_safe_resume');assert.equal((await action(123,'render',q.id)).execute,'render');
+  await db.query("update instagram_poster_jobs set render_phase='sending',updated_at=now()-interval '6 minutes' where id=$1",[q.id]);interrupted=(await action(123,'status',q.id)).job;assert.equal(interrupted.state,'unknown');assert.equal((await action(123,'render',q.id)).reused,true);
   await db.query("update news_items set publication_state='unknown' where id=$1",[id]);assert.equal((await action(123,'direct')).error,'story_locked');
   await db.exec('set role anon');await assert.rejects(db.query('select * from instagram_poster_jobs'));await assert.rejects(action(123,'quote'));await db.exec('reset role');
  }finally{await db.close();}

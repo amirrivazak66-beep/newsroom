@@ -5,7 +5,7 @@ create table public.instagram_poster_jobs(
  source_revision integer not null,input_snapshot jsonb not null,output_count integer not null check(output_count between 1 and 10),
  cap_usd numeric not null,fx_toman numeric not null,state text not null default 'quoted'
  check(state in('quoted','reading','review','rendering','ready','applied','failed','unknown')),
- copy jsonb,provider_receipt jsonb,outputs jsonb not null default '[]',error_code text,
+ render_phase text,render_index integer not null default 0,copy jsonb,provider_receipt jsonb,outputs jsonb not null default '[]',error_code text,
  expires_at timestamptz not null default now()+interval '15 minutes',created_at timestamptz not null default now(),updated_at timestamptz not null default now()
 );
 alter table public.instagram_poster_jobs enable row level security;
@@ -32,7 +32,7 @@ begin
  if d.id is not null and (d.source_revision<>n.editorial_revision or d.input_snapshot<>snapshot) then return jsonb_build_object('error','source_changed');end if;
  if p_action='status' then
   if d.state in('reading','rendering') and d.updated_at<now()-interval '5 minutes' then
-   update public.instagram_poster_jobs set state='unknown',error_code='worker_interrupted_no_automatic_retry',updated_at=now() where id=d.id returning * into d;
+   update public.instagram_poster_jobs set state=case when d.state='rendering' and d.render_phase in('preparing','rasterizing','storing','checkpointed') then 'failed' else 'unknown' end,error_code=case when d.state='rendering' and d.render_phase in('preparing','rasterizing','storing','checkpointed') then 'poster_render_interrupted_safe_resume' else 'worker_interrupted_no_automatic_retry' end,updated_at=now() where id=d.id returning * into d;
   end if;
   return jsonb_build_object('job',to_jsonb(d));
  end if;
@@ -59,7 +59,7 @@ begin
  if p_action in('read','render') then
   if (p_action='read' and d.state<>'quoted') or (p_action='render' and not (d.state='review' or (d.state='failed' and d.copy is not null))) then return jsonb_build_object('job',to_jsonb(d),'reused',true);end if;
   if p_action='read' and d.expires_at<now() then return jsonb_build_object('error','quote_expired');end if;
-  update public.instagram_poster_jobs set state=case when p_action='read' then 'reading' else 'rendering' end,updated_at=now() where id=d.id returning * into d;
+  update public.instagram_poster_jobs set state=case when p_action='read' then 'reading' else 'rendering' end,render_phase=case when p_action='render' then 'preparing' else render_phase end,render_index=jsonb_array_length(outputs),updated_at=now() where id=d.id returning * into d;
   return jsonb_build_object('job',to_jsonb(d),'execute',p_action);
  end if;
  if p_action='apply' then
