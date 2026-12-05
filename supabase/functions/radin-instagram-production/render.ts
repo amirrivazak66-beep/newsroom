@@ -1,12 +1,13 @@
 import {Resvg,initWasm} from 'npm:@resvg/resvg-wasm@2.6.2';
 import {buildReproductionPoster} from './core.mjs';
+import {POSTER_RENDER_VERSION} from './reference-poster.mjs';
 import {posterRenderImage} from './render-input.mjs';
 import {renderablePosterImage} from './image-codec.ts';
 let assets:Promise<Uint8Array[]>|null=null,wasmReady:Promise<void>|null=null;
 async function fonts(){
  assets??=(async()=>{
   wasmReady??=(async()=>{const wasm=await fetch('https://unpkg.com/@resvg/resvg-wasm@2.6.2/index_bg.wasm',{signal:AbortSignal.timeout(15000)});if(!wasm.ok)throw Error('poster_renderer_unavailable');await initWasm(await wasm.arrayBuffer());})().catch(e=>{wasmReady=null;throw e;});await wasmReady;
-  return Promise.all(['Bold'].map(async weight=>{const r=await fetch('https://unpkg.com/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-'+weight+'.ttf',{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('poster_font_unavailable');return new Uint8Array(await r.arrayBuffer());}));
+  return Promise.all(['Black'].map(async weight=>{const r=await fetch('https://unpkg.com/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-'+weight+'.ttf',{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('poster_font_unavailable');return new Uint8Array(await r.arrayBuffer());}));
  })().catch(e=>{assets=null;throw e;});return assets;
 }
 export async function executePosterRender({db,job,botToken}:{db:any,job:any,botToken:string}){
@@ -16,14 +17,14 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
   await phase('preparing');const fontBuffers=await fonts();
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
-   const poster=job.copy.posters[i],source=await posterRenderImage(db,job,poster.source_index-1,{botToken}),imageData=await renderablePosterImage(source),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count});
+   const poster=job.copy.posters[i],source=await posterRenderImage(db,job,poster.source_index-1,{botToken}),imageData=await renderablePosterImage(source),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot});
    await phase('rasterizing');const png=new Resvg(svg,{fitTo:{mode:'width',value:864},font:{fontBuffers,defaultFontFamily:'Vazirmatn',loadSystemFonts:false},languages:['fa','en']}).render().asPng();
-   await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-jpeg-layout-v2.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
+   await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+POSTER_RENDER_VERSION+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
    const url=db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl;
    const form=new FormData();form.append('chat_id',String(job.actor_id));form.append('photo',new Blob([png],{type:'image/png'}),'poster.png');form.append('caption','🎨 بازتولید پوستر — اسلاید '+(i+1)+' از '+job.output_count+'\nپیش‌نمایش خصوصی؛ منتشر نشده است.');
    await phase('sending');sending=true;const r=await fetch('https://api.telegram.org/bot'+botToken+'/sendPhoto',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),sent=await r.json();
    if(!r.ok||!sent.ok||!sent.result?.photo?.at(-1)?.file_id)throw Error('poster_preview_receipt_uncertain');
-   outputs.push({index:i,type:'photo',file_id:sent.result.photo.at(-1).file_id,url,preview_id:sent.result.message_id});
+   outputs.push({index:i,type:'photo',file_id:sent.result.photo.at(-1).file_id,url,preview_id:sent.result.message_id,render_version:POSTER_RENDER_VERSION});
    const saved=await db.from('instagram_poster_jobs').update({outputs,render_phase:'checkpointed',updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(saved.error||!saved.data)throw Error('poster_preview_receipt_uncertain');sending=false;
   }
   const done=await db.from('instagram_poster_jobs').update({state:outputs.length===job.output_count?'ready':'review',render_phase:outputs.length===job.output_count?'complete':'checkpointed',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(done.error||!done.data)throw Error('poster_receipt_uncertain');

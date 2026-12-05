@@ -63,3 +63,13 @@ Status reads can deterministically revalidate a retained completed response for 
 The affected job was recovered to `review`, with the complete 216-character body, no error, one existing AI-read event and unpublished news. Backend v5 was read back exactly. No new paid reading or automatic poster rendering was used to recover this request. The existing webhook and Telegram buttons remain unchanged.
 
 The full suite passed 369 tests after this change, including the saved 216-character receipt regression, complete visible-body preservation, factual-number rejection, actor/timestamp compare-and-swap, private endpoint authorization and publication queue checks. The live maintenance status recovery returned HTTP 200/review.
+
+## Approved navy/gold reference alignment (2026-12-05)
+
+The earlier deterministic template simplified the approved reference too far. Backend v6 replaces it with `reference-gold-v3`: a full-bleed photographic header fading into navy, gold topic pill, large cream/gold headline lines, a large numeric metric beside a cream label panel with an angled gold divider, concise summary, source pill, decorative city strokes and centered Telegram/web footer. A single slide no longer shows a redundant 1/1 counter. The renderer uses one Vazirmatn Black font and bounded text sizing; no SVG filters or paid image-generation service is involved. Photographic crop coordinates can exclude original source lettering without obscuring it with a new logo.
+
+Future vision output includes bounded presentation fields and crop coordinates. Existing body, caption and extracted slides are retained, but the full narrative is no longer placed on the image; detailed content remains in the caption. Source names are shown only when supplied, and existing numeric-source validation includes the new display text while excluding geometric crop values.
+
+For job `58b0463b-0c62-4913-90f6-55abd3c67e37`, the previous copy/output was audited before a guarded render-only replacement. The retained text was aligned with the user's approved reference without a new provider read or change to its receipt. The live render returned HTTP 200/ready, private message 5651 and a versioned stored PNG at 864×1080. The stored image was downloaded and visually inspected. A subsequent user action adopted the output; the news remained unpublished, unscheduled and idle at verification. Other routes, the main webhook and the infographic workflow were not changed.
+
+The deployed v6 source was read back byte-for-byte. All 371 tests and both database queue suites passed; 12 focused checks include reference composition, numeric-only highlights, crop validation, retained copy and rendering receipts.
