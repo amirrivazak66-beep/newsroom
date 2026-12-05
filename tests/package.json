@@ -7,6 +7,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
+    "@jsquash/webp": "1.5.0",
     "fast-png": "^6.4.0",
     "jpeg-js": "^0.4.4"
   }

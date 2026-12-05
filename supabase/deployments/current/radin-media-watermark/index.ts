@@ -152,6 +152,10 @@ function watermarkTransform(type,subtitled=false){
  if(type==='video')return subtitleLogoTransform();
  return 'l_newsroom:radin-watermark-v1,fl_relative,w_0.14,o_75/fl_layer_apply,g_south_east,x_0.10,y_0.22/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
+function instagramSafeFooterTransform(type){
+ if(!['image','video'].includes(type))throw Error('watermark_type_invalid');
+ return 'c_pad,w_1.0,h_1.16,fl_relative,g_north,b_rgb:071426/l_newsroom:radin-watermark-v1,c_fit,fl_relative,w_0.12,h_0.08,o_90/fl_layer_apply,g_south_east,x_0.03,y_0.02/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
+}
 async function cloudSignature(params,secret){
  const input=Object.keys(params).sort().map(k=>k+'='+params[k]).join('&')+secret;
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -187,12 +191,14 @@ Deno.serve(async(req:Request)=>{
  const base=Deno.env.get('SUPABASE_URL')||'',key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',internal=Deno.env.get('TELEGRAM_WEBHOOK_SECRET')||'';
  if(!base||!key)return json({error:'server_configuration_missing'},503);
  const db=createClient(base,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ let instagramFooter=false;
  let allowed=Boolean(internal&&req.headers.get('authorization')==='Bearer '+key&&req.headers.get('x-radin-telegram-secret')===internal);
  const cron=req.headers.get('x-radin-cron-secret');if(!allowed&&cron){const r=await db.rpc('verify_radin_cron_secret',{candidate:cron});allowed=!r.error&&r.data===true;}
  if(!allowed)return json({error:'Unauthorized'},401);
  let body:any;try{const text=await req.text();if(text.length>1100000)return json({error:'request_too_large'},413);body=JSON.parse(text);}catch{return json({error:'invalid_json'},400);}
  const cloud=(Deno.env.get('CLOUDINARY_CLOUD_NAME')||'').trim(),api=(Deno.env.get('CLOUDINARY_API_KEY')||'').trim(),secret=(Deno.env.get('CLOUDINARY_API_SECRET')||'').trim(),bot=Deno.env.get('BOT_TOKEN')||'';
- if(!/^[a-z0-9_-]+$/i.test(cloud)||!/^\d+$/.test(api)||!secret||!bot)return json({error:'watermark_not_configured'},503);
+ const configured=/^[a-z0-9_-]+$/i.test(cloud)&&/^\d+$/.test(api)&&Boolean(secret&&bot);
+ if((body.op||body.asset_url)&&!configured)return json({error:'watermark_not_configured'},503);
  async function upload(bytes:Uint8Array,type:string,id:string,logo=false,subtitled=false){
   if(!logo){
    const usageResponse=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/usage',{headers:{authorization:'Basic '+btoa(api+':'+secret)},redirect:'error',signal:AbortSignal.timeout(10000)});
@@ -200,7 +206,7 @@ Deno.serve(async(req:Request)=>{
    const used=Number(usage.credits?.usage),limit=Number(usage.credits?.limit);if(!Number.isFinite(used)||!Number.isFinite(limit)||limit<=0)throw Error('watermark_quota_unavailable');if(used>=limit*0.8)throw Error('watermark_quota_limit');
   }
   const params:any={public_id:id,timestamp:Math.floor(Date.now()/1000),overwrite:'false',type:logo?'upload':'authenticated'};
-  if(!logo)params.transformation=watermarkTransform(type,subtitled);
+  if(!logo)params.transformation=instagramFooter?instagramSafeFooterTransform(type):watermarkTransform(type,subtitled);
   const form=new FormData();for(const [k,v]of Object.entries(params))form.append(k,String(v));form.append('api_key',api);form.append('signature_algorithm','sha256');form.append('signature',await cloudSignature(params,secret));form.append('file',new Blob([bytes],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'media.mp4':'media.png');
   const response=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/'+type+'/upload',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(65000)});const out=await response.json();
   if(!response.ok||out.error||!out.public_id)throw Error('watermark_provider_rejected');
@@ -237,7 +243,7 @@ Deno.serve(async(req:Request)=>{
   }catch(e){return json({ok:false,error:/^(?:watermark|template)_[a-z_]+$/.test(String(e.message))?e.message:'watermark_test_failed'},502);}
  }
  if(!uuid(body.item_id))return json({error:'invalid_item'},400);
- const {data:item,error}=await db.from('news_items').select('id,source_type,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,telegram_subtitle_job_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state').eq('id',body.item_id).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,source_type,telegram_chat_id,published,review_status,graphic_image_url,original_image_url,video_file_id,telegram_subtitle_job_id,instagram_mode,instagram_media,telegram_generate_graphic,editorial_revision,publication_state,instagram_processing_choice').eq('id',body.item_id).maybeSingle();
  if(error||!item||(item.published&&!body.asset_url)||item.review_status==='rejected')return json({error:'watermark_item_unavailable'},409);
  if(!body.asset_url&&body.op!=='preview_subtitle_layout'&&['claimed','sending','unknown','sent'].includes(item.publication_state))return json({error:'watermark_publication_locked'},409);
  const owners=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'9129058355','269401462'];
@@ -247,12 +253,15 @@ Deno.serve(async(req:Request)=>{
   const preference=await db.from('plain_video_watermark_preferences').select('enabled').eq('actor_id',item.telegram_chat_id).maybeSingle();if(preference.error)return json({error:'watermark_policy_unavailable'},503);
   if(preference.data?.enabled!==true)return json({ok:true,processed:0,skipped:'plain_telegram_video_watermark_disabled'});
  }
+ if(!body.asset_url&&['direct','poster'].includes(item.instagram_processing_choice)&&!item.telegram_subtitle_job_id&&!item.instagram_media?.some((m:any)=>m.subtitle_job_id))return json({ok:true,processed:0,skipped:'instagram_explicit_no_watermark'});
+ if(!configured)return json({error:'watermark_not_configured'},503);
+ instagramFooter=item.instagram_processing_choice==='watermark'&&item.instagram_mode==='original';
  const daily=await db.from('media_watermark_jobs').select('source_hash',{count:'exact',head:true}).gte('created_at',new Date(Date.now()-86400000).toISOString());
  if(daily.error)return json({error:'watermark_cache_unavailable'},503);
  const started=Date.now();
  async function transform(source:string,type:string,index:number){
   const subtitle=type==='video'?await cleanSubtitleVideo(db,item,source):null;
-  const version=subtitle?SUBTITLE_WATERMARK_VERSION:WATERMARK_VERSION;
+  const version=instagramFooter?'radin-safe-footer-v1':subtitle?SUBTITLE_WATERMARK_VERSION:WATERMARK_VERSION;
   const hash=await sha(version+'|'+item.id+'|'+type+'|'+(subtitle?.identity||source));
   const prior=await db.from('media_watermark_jobs').select('*').eq('source_hash',hash).maybeSingle();if(prior.error)throw Error('watermark_cache_unavailable');
   if(prior.data){if(prior.data.state==='ready')return prior.data.result;throw Error(prior.data.state==='processing'?'watermark_pending':'watermark_requires_review');}
@@ -295,7 +304,7 @@ Deno.serve(async(req:Request)=>{
   if(item.instagram_mode==='original'&&Array.isArray(item.instagram_media)){
    let cover=null;
    if(item.telegram_generate_graphic&&item.graphic_image_url&&item.instagram_media.some((m:any)=>m.type==='video')){cover=cleanGraphic||item.graphic_image_url;}
-   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&m.watermark_version!==expected){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
+   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=instagramFooter?'radin-safe-footer-v1':videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&m.watermark_version!==expected){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
   }else{
    if(body.op!=='clean_templates'&&item.graphic_image_url&&!cleanGraphic&&!item.graphic_image_url.includes('/watermark/')){const out=await transform(item.graphic_image_url,'image',0);update.graphic_image_url=out.url;count++;}
    if(body.op!=='clean_templates'&&item.video_file_id){const prior=await db.from('media_watermark_jobs').select('result').eq('item_id',item.id).eq('kind','video').eq('state','ready');if(prior.error)throw Error('watermark_cache_unavailable');if(!prior.data.some((r:any)=>r.result?.file_id===item.video_file_id)){const out=await transform(item.video_file_id,'video',1);update.video_file_id=out.file_id;count++;}}

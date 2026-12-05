@@ -13,5 +13,5 @@ test('ready import materializes once and offers choices privately, without gener
  const dataFor=table=>table==='instagram_import_settings'?{enabled:true}:table==='instagram_import_jobs'?job:{id,telegram_chat_id:123,published:false,review_status:'pending',title:'تیتر خبر',instagram_media:media};
  const db={from:table=>({select(){return this},eq(){return this},single:async()=>({data:dataFor(table)}),maybeSingle:async()=>({data:dataFor(table)})}),rpc:async(name,args)=>{rpc.push({name,args});return {data:id}},storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'https://storage.example/signed.jpg'}})})}};
  await processInstagramImport({db,jobId:id,telegram:async(name,body)=>{calls.push({name,body});return {result:{ok:true}}},botToken:'test',providerKey:'configured'});
- assert.deepEqual(rpc.map(x=>x.name),['materialize_instagram_import']);assert.equal(calls.length,1);assert.equal(calls[0].body.chat_id,123);assert.equal(calls[0].name,'sendMessage');assert.ok(calls[0].body.reply_markup.inline_keyboard[0][0].callback_data.includes(':original'));
+ assert.deepEqual(rpc.map(x=>x.name),['materialize_instagram_import']);assert.equal(calls.length,1);assert.equal(calls[0].body.chat_id,123);assert.equal(calls[0].name,'sendMessage');assert.ok(calls[0].body.reply_markup.inline_keyboard[0][0].callback_data==='igp:direct:'+id);
 });

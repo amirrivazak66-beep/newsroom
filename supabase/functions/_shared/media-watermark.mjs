@@ -8,6 +8,10 @@ export function watermarkTransform(type,subtitled=false){
  if(type==='video')return subtitleLogoTransform();
  return 'l_newsroom:radin-watermark-v1,fl_relative,w_0.14,o_75/fl_layer_apply,g_south_east,x_0.10,y_0.22/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
+export function instagramSafeFooterTransform(type){
+ if(!['image','video'].includes(type))throw Error('watermark_type_invalid');
+ return 'c_pad,w_1.0,h_1.16,fl_relative,g_north,b_rgb:071426/l_newsroom:radin-watermark-v1,c_fit,fl_relative,w_0.12,h_0.08,o_90/fl_layer_apply,g_south_east,x_0.03,y_0.02/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
+}
 export async function cloudSignature(params,secret){
  const input=Object.keys(params).sort().map(k=>k+'='+params[k]).join('&')+secret;
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input)))].map(x=>x.toString(16).padStart(2,'0')).join('');

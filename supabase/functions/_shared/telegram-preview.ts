@@ -11,7 +11,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }
 export async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string,botToken:string,canPublish:boolean,existingMessageId:number|null=null){
- const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic').eq('id',itemId).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_processing_choice').eq('id',itemId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected')throw new Error('preview_story_unavailable');
  await ensureMediaWatermark(db,itemId);
  const sealed=await db.rpc('seal_editorial_version',{p_item_id:itemId});
@@ -20,12 +20,13 @@ export async function deliverEditorialPreview(db:any,itemId:string,chatId:number
  const invalid=editorialPublishError(payload,'@radinnews');
  const originalAlbum=payload.instagram_mode==='original'&&Array.isArray(payload.instagram_media);
  const hasVideoCover=Boolean(payload.video_file_id)||(originalAlbum&&payload.instagram_media.some((m:any)=>m.type==='video'&&m.cover===payload.graphic_url));
- const footer=(originalAlbum?'\n📚 بازنشر اصل '+payload.instagram_media.length+' رسانه'+(hasVideoCover?'؛ همراه کاور ویدئو':'؛ بدون ساخت پوستر'):item.poster_style==='economic'?'\n🖼 پوستر اقتصادی؛ بدون تصویرسازی پولی AI':'')+'\n\nنسخه '+revision+' • پیگیری '+String(trace_id).slice(0,8)+(item.graphic_quality_status==='review'?'\n⚠️ پوستر نیاز به تأیید کیفیت مدیر دارد.':'')+(invalid==='caption_too_long'?'\n⚠️ متن برای انتشار باید کوتاه‌تر شود.':'');
+ const footer=(originalAlbum?'\n'+(item.instagram_processing_choice==='poster'?'🎨 پوستر بازتولیدشده؛ ':item.instagram_processing_choice==='watermark'?'🏷 واترمارک در نوار امن؛ ':'📚 بازنشر اصل ')+payload.instagram_media.length+' رسانه'+(item.instagram_processing_choice==='poster'?'':hasVideoCover?'؛ همراه کاور ویدئو':'؛ بدون ساخت پوستر'):item.poster_style==='economic'?'\n🖼 پوستر اقتصادی؛ بدون تصویرسازی پولی AI':'')+'\n\nنسخه '+revision+' • پیگیری '+String(trace_id).slice(0,8)+(item.graphic_quality_status==='review'?'\n⚠️ پوستر نیاز به تأیید کیفیت مدیر دارد.':'')+(invalid==='caption_too_long'?'\n⚠️ متن برای انتشار باید کوتاه‌تر شود.':'');
  const content=editorialPlainPreview(payload);const photo=!originalAlbum&&!!payload.graphic_url;
  const limit=photo?950:3900;const text=(content.length>limit?content.slice(0,limit-45)+'\n… پیش‌نمایش کوتاه شده؛ متن را ویرایش کنید.':content)+footer;
  const markup=editorialPreviewKeyboard(itemId,revision,canPublish&&!invalid,item.graphic_quality_status);
  if(hasVideoCover)for(const row of markup.inline_keyboard)for(const button of row){if(button.callback_data==='regenerate:'+itemId+':economic')button.text='🎬 کاور اقتصادی';if(button.callback_data==='regenerate:'+itemId+':creative')button.text='✨ کاور خلاقانه AI (پولی)';if(button.callback_data==='edit:graphic:'+itemId)button.text='🎨 ویرایش کاور AI (پولی)';}
  if(originalAlbum&&!hasVideoCover){markup.inline_keyboard=markup.inline_keyboard.filter((row:any[])=>!row.some(button=>/^(?:regenerate:|edit:graphic:)/.test(button.callback_data||'')));markup.inline_keyboard.push([{text:'🎨 ساخت پوستر از همین خبر',callback_data:'ig:mode:'+itemId+':poster'}]);}
+ if(originalAlbum&&['direct','watermark','poster'].includes(item.instagram_processing_choice)){markup.inline_keyboard=markup.inline_keyboard.map((row:any[])=>row.filter(b=>!/^edit:headline:/.test(b.callback_data||''))).filter((row:any[])=>row.length);markup.inline_keyboard.push([{text:'↩️ اصل رسانه، واترمارک یا طراحی پوستر',callback_data:'igp:menu:'+itemId}]);}
  const post=async(method:string,body:any)=>{
   const response=await fetch('https://api.telegram.org/bot'+botToken+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
   const result=await response.json().catch(()=>({}));return {ok:response.ok&&result.ok===true,result};

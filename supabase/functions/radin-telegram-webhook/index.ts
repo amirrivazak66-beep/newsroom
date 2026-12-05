@@ -1,3 +1,4 @@
+import {handleInstagramProduction} from '../_shared/instagram-production-bot.mjs';
 import {collectInfographicAlbum,handleInfographicStudio} from '../_shared/infographic-studio-bot.mjs';
 import {handlePlainVideoWatermark} from '../_shared/plain-video-watermark-controls.mjs';
 import {handleManualNewsSchedule} from '../_shared/manual-news-schedule.mjs';
@@ -199,7 +200,7 @@ Deno.serve(async (req: Request) => {
   };
   const getBotQueueCounts = async () => {
     const base = () => db.from("news_items").select("id", { count: "exact", head: true })
-      .eq("published", false).in("source_type", ["telegram", "website"]).neq("review_status", "rejected");
+      .eq("published", false).in("source_type", ["telegram", "website", "instagram"]).neq("review_status", "rejected");
     const [allResult, scheduledResult, nextResult] = await Promise.all([
       base(),
       base().not("scheduled_at", "is", null),
@@ -461,6 +462,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     await answerCallback(String(update.callback_query.id),"این بخش فقط برای ادمین اصلی فعال است.");return json({ok:true});
   }
   if(await handleEconomicTemplate({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,geminiKey:Deno.env.get("GEMINI_API_KEY")||"",aiFetch:guardedAiRequest,waitUntil:p=>EdgeRuntime.waitUntil(p)}))return json({ok:true});
+  if(await handleInstagramProduction({db,telegram,answerCallback,update,staffIds:adminIds,botToken,waitUntil:p=>EdgeRuntime.waitUntil(p),deliverPreview:deliverEditorialPreview}))return json({ok:true});
   if(await handleInstagramBot({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,providerKey:Deno.env.get("APIFY_API_TOKEN")||"",waitUntil:p=>EdgeRuntime.waitUntil(p),offerPosterChoice,deliverPreview:deliverEditorialPreview}))return json({ok:true});
   const callback = update.callback_query;
   if (callback) {

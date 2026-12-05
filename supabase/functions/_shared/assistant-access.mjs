@@ -9,7 +9,7 @@ export async function activeAssistantIds(db){
  return (data||[]).map(row=>assistantId(row.telegram_user_id)).filter(Boolean);
 }
 export function assistantCallbackAllowed(data){
- return /^(?:ig:|ect:|pstyle:|processnews:|designposter:|insta:export:|regenerate:|edit:|publish:|reject:|approve:|botqueue:|botactivity:|infopub:)/.test(data);
+ return /^(?:ig:|igp:|ect:|pstyle:|processnews:|designposter:|insta:export:|regenerate:|edit:|publish:|reject:|approve:|botqueue:|botactivity:|infopub:)/.test(data);
 }
 export async function assistantDigest(secret,value){
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);

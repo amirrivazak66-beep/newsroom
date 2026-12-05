@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 test('all archived deployment files match their recorded SHA-256 without changing gateway settings',()=>{
  const root=new URL('../supabase/deployments/',import.meta.url);
  const manifest=JSON.parse(readFileSync(new URL('manifest.json',root),'utf8'));
- assert.equal(manifest.functions.length,17);
+ assert.equal(manifest.functions.length,18);
  for(const fn of manifest.functions){
   assert.ok(Number.isInteger(fn.version)&&fn.version>0);
   assert.equal(typeof fn.verify_jwt,'boolean');

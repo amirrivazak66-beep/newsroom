@@ -6,7 +6,7 @@ import {publicSourceFetch,limitedBody} from './public-fetch.ts';
 import {blockedNewsSource} from './news-source-policy.mjs';
 const igUuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(v));
 const igRefresh=id=>({inline_keyboard:[[{text:'🔄 وضعیت دریافت اینستاگرام',callback_data:'ig:refresh:'+id}]]});
-const igMode=id=>({inline_keyboard:[[{text:'📚 بازنشر اصل رسانه‌ها',callback_data:'ig:mode:'+id+':original'}],[{text:'🎨 ساخت پوستر از محتوا',callback_data:'ig:mode:'+id+':poster'}]]});
+const igMode=id=>({inline_keyboard:[[{text:'📤 اصل رسانه و کپشن — بدون تغییر گرافیکی',callback_data:'igp:direct:'+id}],[{text:'🏷 واترمارک با تأیید جانمایی',callback_data:'igp:watermark:'+id}],[{text:'🎨 بازتولید پوستر از تصویر و کپشن',callback_data:'igp:design:'+id}]]});
 export async function instagramSignedImage(db,item){
  if(!item.instagram_import_id)return null;
  const {data:job,error}=await db.from('instagram_import_jobs').select('id,actor_id,media').eq('id',item.instagram_import_id).eq('item_id',item.id).maybeSingle();
