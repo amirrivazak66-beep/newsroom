@@ -2,16 +2,16 @@
 
 ## Release status (2026-12-05)
 
-Backend and database are installed, but **the three-button Telegram UI is not activated**. Automatic approval review rejected replacement of the large production webhook bundle twice, including after a bounded diff and passing-test evidence. No alternate deployment path was used. The existing webhook remains v147. The importer was restored to its original two-button menu (v17) so it cannot expose unhandled `igp:` callbacks while webhook activation awaits explicit approval.
+The three-option Telegram UI is **activated** after the user explicitly approved installation of the reviewed complete main bot file. The webhook v148 and importer v18 were deployed and read back byte-for-byte. The previously blocked release is retained under `supabase/deployments/pending/radin-telegram-webhook/index.ts` as the reviewed activation artifact; it now matches the active webhook. The automatic review rejection was resolved with the user's explicit approval, without an alternate deployment path.
 
-The reviewed webhook release is saved at `supabase/deployments/pending/radin-telegram-webhook/index.ts`. Canonical sources contain the new UI; `deployments/current` and its manifest describe actual deployed files. After explicit authorization, compare live webhook against archived v147, deploy the pending webhook with the existing paired authentication and `verify_jwt=false`, then update the importer to the three-option menu from `_shared/instagram-import.mjs`. Read back both releases and refresh the manifest. Do not generate paid test content or publish test news as part of activation.
+For existing completed imports, use the existing Instagram status/refresh button to display the new three-option menu. New completed imports show it directly. No paid generation, quota-consuming watermark test or channel publication was used for activation. Thirty-one activation checks passed, covering module boot, archived snapshots, signed webhook routing, ownership, staff gating and explicit consent.
 
 Installed components:
 
 - Migration `20261205105751_explicit_instagram_original_watermark_and_poster_choices`.
 - `radin-instagram-production` v1: server-authenticated staff endpoint.
 - `radin-media-watermark` v19: explicit no-watermark choices and safe external-band transform.
-- `radin-instagram-import` v17: existing menu retained until UI activation.
+- `radin-instagram-import` v18 and `radin-telegram-webhook` v148: three-choice menu activated for private active managers and assistants.
 
 ## Reviewed user flow
 

@@ -257,15 +257,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 147,
+      "version": 148,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "46ae197776dfa836cd43e83459284ec9b07236c43c81d5e6e6cff3529ecd22d2",
+      "ezbr_sha256": "8acf165fedd391550752d9b6751493919653b6c67ae961e196ec5691fdef4322",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "ceb23bd79efb8969bee511970fcbfa335ed02b55892967a9b6b9f7b3da33ff66"
+          "sha256": "df88c5fb5ed9519a4bd4ed73a5a8e1d180f216060249d33c177b4618ba8de27f"
         },
         {
           "name": "deno.json",
@@ -278,15 +278,15 @@
       "slug": "radin-instagram-import",
       "name": "radin-instagram-import",
       "status": "ACTIVE",
-      "version": 17,
+      "version": 18,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "580d8a1dda59e4931db20d7c6d677ccc6ca83555028cbe1b277f65de83802cab",
+      "ezbr_sha256": "5ba81edcf08e057982d136f45a18e50cf33574302e577e69fcdfdbdc7d206445",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-instagram-import/index.ts",
-          "sha256": "aa9a242b27e04e75dc82120effe67f44910ef6d828befb7c57975132807a292d"
+          "sha256": "beea921187db244df1193d93bf6af787ca40fa8eb9194e181f62d5393db5e8d7"
         },
         {
           "name": "deno.json",
