@@ -1,6 +1,10 @@
 import {blockedNewsSource} from '../_shared/news-source-policy.mjs';
 export const POSTER_READ_MODEL='gpt-4.1-mini';
 export const POSTER_COPY_SCHEMA={type:'json_schema',name:'instagram_poster_copy',strict:true,schema:{type:'object',additionalProperties:false,required:['slides','posters','caption'],properties:{slides:{type:'array',items:{type:'object',additionalProperties:false,required:['index','text','unreadable'],properties:{index:{type:'integer'},text:{type:'string'},unreadable:{type:'boolean'}}}},posters:{type:'array',items:{type:'object',additionalProperties:false,required:['source_index','headline','body','highlight','highlight_label','photo_top','photo_bottom'],properties:{source_index:{type:'integer'},headline:{type:'string'},body:{type:'string'},highlight:{type:'string'},highlight_label:{type:'string'},photo_top:{type:'number'},photo_bottom:{type:'number'}}}},caption:{type:'string'}}}};
+// Constrain future provider copy; retained older receipts can use the adaptive layout envelope.
+for(const [field,max] of Object.entries({headline:85,body:200,highlight:25,highlight_label:70}))POSTER_COPY_SCHEMA.schema.properties.posters.items.properties[field].maxLength=max;
+POSTER_COPY_SCHEMA.schema.properties.caption.maxLength=3500;
+POSTER_COPY_SCHEMA.schema.properties.slides.items.properties.text.maxLength=1800;
 export function posterBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
 const normalizedDigits=s=>String(s).replace(/[۰-۹٠-٩]/g,c=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c)%10]);
 export function validatePosterCopy(value,job){
@@ -11,8 +15,8 @@ export function validatePosterCopy(value,job){
  const numbers=new Set(normalizedDigits(source).match(/\d+(?:[.,٫٬]\d+)*/g)||[]);
  for(const p of value.posters){
   if(!Number.isInteger(p.source_index)||p.source_index<1||p.source_index>count)throw Error('poster_source_invalid');
-  for(const [key,max] of [['headline',85],['body',200],['highlight',25],['highlight_label',70]])if(typeof p[key]!=='string'||p[key].length>max)throw Error('poster_copy_too_long');
-  posterTextLines(p.headline,26,3);posterTextLines(p.body,43,5);posterTextLines(p.highlight_label,32,3);
+  for(const [key,max] of [['headline',140],['body',600],['highlight',60],['highlight_label',120]])if(typeof p[key]!=='string'||p[key].length>max)throw Error('poster_copy_too_long');
+  posterLayouts(p);
   if(p.headline.trim().length<5||p.body.trim().length<12||!Number.isFinite(p.photo_top)||!Number.isFinite(p.photo_bottom)||p.photo_top<0||p.photo_bottom>1||p.photo_bottom-p.photo_top<.15)throw Error('poster_copy_invalid');
  }
  const produced=JSON.stringify({posters:value.posters.map(({source_index,photo_top,photo_bottom,...copy})=>copy),caption:value.caption});
@@ -36,6 +40,36 @@ export function posterTextLines(value,width=24,maxLines=4){
  for(const word of words){if(word.length>width+5)throw Error('poster_word_too_long');if(line&&(line+' '+word).length>width){lines.push(line);line=word;}else line=line?line+' '+word:word;}
  if(line)lines.push(line);if(lines.length>maxLines)throw Error('poster_text_does_not_fit');return lines;
 }
+function fitPosterText(value,{max,min,width,height,spacing=1.45}){
+ for(let size=max;size>=min;size--){
+  try{const lines=posterTextLines(value,Math.floor(width*max/size),40),step=size*spacing;
+   if(size+Math.max(0,lines.length-1)*step<=height)return {lines,size,step};
+  }catch(error){if(!['poster_word_too_long','poster_text_does_not_fit'].includes(error.message))throw error;}
+ }
+ throw Error('poster_text_does_not_fit');
+}
+export function posterLayouts(poster){
+ const title=fitPosterText(poster.headline,{max:51,min:34,width:26,height:205,spacing:1.45});
+ const body=fitPosterText(poster.body,{max:29,min:18,width:43,height:260});
+ const label=fitPosterText(poster.highlight_label,{max:25,min:18,width:24,height:135});
+ const lines=[];let current='';for(const word of String(poster.highlight||'').trim().split(/\s+/)){if(current&&(current+' '+word).length>12){lines.push(current);current=word;}else current=current?current+' '+word:word;}if(current)lines.push(current);
+ const size=Math.floor(Math.min(100,145/Math.max(1,lines.length)/1.25,390/Math.max(1,...lines.map(s=>Array.from(s).length))/.8));
+ if(size<16)throw Error('poster_text_does_not_fit');
+ return {title,body,label,highlight:{lines,size,step:size*1.25}};
+}
+export function posterCopyFromReceipt(receipt,job){
+ if(receipt?.status!=='completed')throw Error('poster_response_incomplete');
+ const text=(receipt.output||[]).flatMap(o=>o.type==='message'?o.content||[]:[]).filter(p=>p.type==='output_text').map(p=>p.text).join('');
+ return validatePosterCopy(JSON.parse(text),job);
+}
+export async function recoverStoredPosterCopy(db,job){
+ if(job?.state!=='failed'||!['poster_copy_too_long','poster_text_does_not_fit','poster_word_too_long'].includes(job.error_code)||!job.provider_receipt)return false;
+ let copy;try{copy=posterCopyFromReceipt(job.provider_receipt,job);}catch{return false;}
+ const result=await db.from('instagram_poster_jobs').update({copy,state:'review',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('actor_id',job.actor_id).eq('state','failed').eq('error_code',job.error_code).eq('updated_at',job.updated_at).select('id').maybeSingle();
+ if(result.error||!result.data)return false;
+ await db.from('bot_activity').insert({event_type:'instagram_poster_copy_recovered',item_id:job.item_id,actor:'telegram:'+job.actor_id,details:{job_id:job.id,previous_error:job.error_code,new_ai_calls:0,method:'adaptive_layout_from_saved_receipt'}});
+ return true;
+}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 export function posterImageGeometry(data){
  const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0)),v=new DataView(bytes.buffer);let width,height;
@@ -48,13 +82,11 @@ export function posterImageGeometry(data){
 }
 export function buildReproductionPoster({poster,imageData,index,count}){
  if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(imageData))throw Error('poster_image_invalid');
- const title=posterTextLines(poster.headline,26,3),body=posterTextLines(poster.body,43,5),label=posterTextLines(poster.highlight_label,24,4);
- const highlightLines=[];let current='';for(const word of String(poster.highlight||'').trim().split(/\s+/)){if(current&&(current+' '+word).length>12){highlightLines.push(current);current=word;}else current=current?current+' '+word:word;}if(current)highlightLines.push(current);
- const highlightSize=Math.floor(Math.min(100,145/Math.max(1,highlightLines.length)/1.25,390/Math.max(1,...highlightLines.map(s=>Array.from(s).length))/.8)),highlightStep=highlightSize*1.25,highlightY=845-(highlightLines.length-1)*highlightStep/2+highlightSize*.35;
+ const layout=posterLayouts(poster),title=layout.title.lines,body=layout.body.lines,label=layout.label.lines,highlightLines=layout.highlight.lines,highlightSize=layout.highlight.size,highlightStep=layout.highlight.step,highlightY=845-(highlightLines.length-1)*highlightStep/2+highlightSize*.35;
  const text=(lines,y,size,color,step=size*1.5)=>lines.map((s,i)=>'<text x="540" y="'+(y+i*step)+'" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="'+size+'" fill="'+color+'">'+escape(s)+'</text>').join('');
  // Contain the selected photographic band; text is typeset separately, never generated into pixels by an image model.
  const cropH=poster.photo_bottom-poster.photo_top,geometry=posterImageGeometry(imageData),w=geometry.width,h=geometry.height;
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><clipPath id="photo"><rect x="30" y="30" width="1020" height="440" rx="25"/></clipPath><linearGradient id="navy" x2="0" y2="1"><stop stop-color="#122c48"/><stop offset="1" stop-color="#061324"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#navy)"/><svg x="30" y="30" width="1020" height="440" viewBox="0 '+(poster.photo_top*h)+' '+w+' '+(cropH*h)+'" preserveAspectRatio="xMidYMid slice"><image href="'+imageData+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMid meet"/></svg><rect x="30" y="480" width="1020" height="3" fill="#dbb85d"/>'+text(title,550,51,'#fff5dc',75)+(poster.highlight?'<rect x="60" y="755" width="960" height="180" rx="28" fill="#f5ebd6"/>'+highlightLines.map((s,i)=>'<text x="800" y="'+(highlightY+i*highlightStep)+'" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="900" font-size="'+highlightSize+'" fill="#19364c">'+escape(s)+'</text>').join('')+''+label.map((s,i)=>'<text x="350" y="'+(855-(label.length-1)*21.5+i*43)+'" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="25" fill="#19364c">'+escape(s)+'</text>').join(''):'')+text(body,poster.highlight?995:810,29,'#e6e9ed',45)+'<rect y="1250" width="1080" height="100" fill="#030b14"/><path d="M0 1250H1080" stroke="#dbb85d" stroke-width="3"/><g transform="translate(60 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><path d="M-12 0L12 -8 6 11 0 5 -4 9 -3 2Z"/></g><text x="90" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">@RadinNews</text><g transform="translate(345 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><ellipse rx="8" ry="19"/><path d="M-18 0H18M-15 -9H15M-15 9H15"/></g><text x="375" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">khabarradin.ir</text><text x="1020" y="1313" text-anchor="end" fill="#e6e9ed" font-family="Vazirmatn" font-size="26">'+index+' / '+count+'</text></svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><clipPath id="photo"><rect x="30" y="30" width="1020" height="440" rx="25"/></clipPath><linearGradient id="navy" x2="0" y2="1"><stop stop-color="#122c48"/><stop offset="1" stop-color="#061324"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#navy)"/><svg x="30" y="30" width="1020" height="440" viewBox="0 '+(poster.photo_top*h)+' '+w+' '+(cropH*h)+'" preserveAspectRatio="xMidYMid slice"><image href="'+imageData+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMid meet"/></svg><rect x="30" y="480" width="1020" height="3" fill="#dbb85d"/>'+text(title,550,layout.title.size,'#fff5dc',layout.title.step)+(poster.highlight?'<rect x="60" y="755" width="960" height="180" rx="28" fill="#f5ebd6"/>'+highlightLines.map((s,i)=>'<text x="800" y="'+(highlightY+i*highlightStep)+'" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="900" font-size="'+highlightSize+'" fill="#19364c">'+escape(s)+'</text>').join('')+''+label.map((s,i)=>'<text x="350" y="'+(845-(label.length-1)*layout.label.step/2+layout.label.size*.35+i*layout.label.step)+'" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="'+layout.label.size+'" fill="#19364c">'+escape(s)+'</text>').join(''):'')+text(body,(poster.highlight?965:780)+layout.body.size,layout.body.size,'#e6e9ed',layout.body.step)+'<rect y="1250" width="1080" height="100" fill="#030b14"/><path d="M0 1250H1080" stroke="#dbb85d" stroke-width="3"/><g transform="translate(60 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><path d="M-12 0L12 -8 6 11 0 5 -4 9 -3 2Z"/></g><text x="90" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">@RadinNews</text><g transform="translate(345 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><ellipse rx="8" ry="19"/><path d="M-18 0H18M-15 -9H15M-15 9H15"/></g><text x="375" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">khabarradin.ir</text><text x="1020" y="1313" text-anchor="end" fill="#e6e9ed" font-family="Vazirmatn" font-size="26">'+index+' / '+count+'</text></svg>';
 }
 export async function executePosterRead({db,job,request,key}){
  let external=false,receipt=false,eventId=null;
@@ -70,8 +102,7 @@ export async function executePosterRead({db,job,request,key}){
   const recorded=await db.from('ai_usage_events').insert({item_id:job.item_id,provider:'openai',model:POSTER_READ_MODEL,task:'instagram_poster_read_and_copy',status:response.ok?'succeeded':'failed',cost_known:cost!==null,estimated_cost_usd:cost,rate_snapshot:{input_per_million:.4,output_per_million:1.6,approved_cap:job.cap_usd},raw_usage:{...usage,poster_job_id:job.id}}).select('id').single();eventId=recorded.data?.id;if(recorded.error)throw Error('poster_cost_receipt_uncertain');receipt=true;
   const saved=await db.from('instagram_poster_jobs').update({provider_receipt:out}).eq('id',job.id).eq('state','reading');if(saved.error)throw Error('poster_provider_receipt_uncertain');
   if(!response.ok)throw Error('poster_provider_rejected');if(cost===null)throw Error('poster_cost_unknown');if(cost>Number(job.cap_usd))throw Error('poster_cost_cap_exceeded');
-  const text=(out.output||[]).flatMap(o=>o.type==='message'?o.content||[]:[]).filter(p=>p.type==='output_text').map(p=>p.text).join('');
-  if(out.status!=='completed')throw Error('poster_response_incomplete');const copy=validatePosterCopy(JSON.parse(text),job);
+  const copy=posterCopyFromReceipt(out,job);
   const r=await db.from('instagram_poster_jobs').update({state:'review',copy,error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','reading').select('id').maybeSingle();if(r.error||!r.data)throw Error('poster_receipt_uncertain');
  }catch(e){const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'poster_copy_invalid';if(eventId)await db.from('ai_usage_events').update({status:'failed'}).eq('id',eventId);await db.from('instagram_poster_jobs').update({state:external&&!receipt&&!/^ai_budget/.test(code)?'unknown':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','reading');}
 }

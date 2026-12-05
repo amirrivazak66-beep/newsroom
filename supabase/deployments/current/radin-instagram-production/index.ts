@@ -109,6 +109,9 @@ function blockedNewsSource({ url = "", title = "", text = "" } = {}) {
 // supabase/functions/radin-instagram-production/core.mjs
 var POSTER_READ_MODEL = "gpt-4.1-mini";
 var POSTER_COPY_SCHEMA = { type: "json_schema", name: "instagram_poster_copy", strict: true, schema: { type: "object", additionalProperties: false, required: ["slides", "posters", "caption"], properties: { slides: { type: "array", items: { type: "object", additionalProperties: false, required: ["index", "text", "unreadable"], properties: { index: { type: "integer" }, text: { type: "string" }, unreadable: { type: "boolean" } } } }, posters: { type: "array", items: { type: "object", additionalProperties: false, required: ["source_index", "headline", "body", "highlight", "highlight_label", "photo_top", "photo_bottom"], properties: { source_index: { type: "integer" }, headline: { type: "string" }, body: { type: "string" }, highlight: { type: "string" }, highlight_label: { type: "string" }, photo_top: { type: "number" }, photo_bottom: { type: "number" } } } }, caption: { type: "string" } } } };
+for (const [field, max] of Object.entries({ headline: 85, body: 200, highlight: 25, highlight_label: 70 })) POSTER_COPY_SCHEMA.schema.properties.posters.items.properties[field].maxLength = max;
+POSTER_COPY_SCHEMA.schema.properties.caption.maxLength = 3500;
+POSTER_COPY_SCHEMA.schema.properties.slides.items.properties.text.maxLength = 1800;
 function posterBase64(bytes) {
   let s = "";
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -126,10 +129,8 @@ function validatePosterCopy(value, job) {
   const numbers = new Set(normalizedDigits(source).match(/\d+(?:[.,٫٬]\d+)*/g) || []);
   for (const p of value.posters) {
     if (!Number.isInteger(p.source_index) || p.source_index < 1 || p.source_index > count) throw Error("poster_source_invalid");
-    for (const [key, max] of [["headline", 85], ["body", 200], ["highlight", 25], ["highlight_label", 70]]) if (typeof p[key] !== "string" || p[key].length > max) throw Error("poster_copy_too_long");
-    posterTextLines(p.headline, 26, 3);
-    posterTextLines(p.body, 43, 5);
-    posterTextLines(p.highlight_label, 32, 3);
+    for (const [key, max] of [["headline", 140], ["body", 600], ["highlight", 60], ["highlight_label", 120]]) if (typeof p[key] !== "string" || p[key].length > max) throw Error("poster_copy_too_long");
+    posterLayouts(p);
     if (p.headline.trim().length < 5 || p.body.trim().length < 12 || !Number.isFinite(p.photo_top) || !Number.isFinite(p.photo_bottom) || p.photo_top < 0 || p.photo_bottom > 1 || p.photo_bottom - p.photo_top < 0.15) throw Error("poster_copy_invalid");
   }
   const produced = JSON.stringify({ posters: value.posters.map(({ source_index, photo_top, photo_bottom, ...copy }) => copy), caption: value.caption });
@@ -168,6 +169,52 @@ function posterTextLines(value, width = 24, maxLines = 4) {
   if (lines.length > maxLines) throw Error("poster_text_does_not_fit");
   return lines;
 }
+function fitPosterText(value, { max, min, width, height, spacing = 1.45 }) {
+  for (let size = max; size >= min; size--) {
+    try {
+      const lines = posterTextLines(value, Math.floor(width * max / size), 40), step = size * spacing;
+      if (size + Math.max(0, lines.length - 1) * step <= height) return { lines, size, step };
+    } catch (error) {
+      if (!["poster_word_too_long", "poster_text_does_not_fit"].includes(error.message)) throw error;
+    }
+  }
+  throw Error("poster_text_does_not_fit");
+}
+function posterLayouts(poster) {
+  const title = fitPosterText(poster.headline, { max: 51, min: 34, width: 26, height: 205, spacing: 1.45 });
+  const body = fitPosterText(poster.body, { max: 29, min: 18, width: 43, height: 260 });
+  const label = fitPosterText(poster.highlight_label, { max: 25, min: 18, width: 24, height: 135 });
+  const lines = [];
+  let current = "";
+  for (const word of String(poster.highlight || "").trim().split(/\s+/)) {
+    if (current && (current + " " + word).length > 12) {
+      lines.push(current);
+      current = word;
+    } else current = current ? current + " " + word : word;
+  }
+  if (current) lines.push(current);
+  const size = Math.floor(Math.min(100, 145 / Math.max(1, lines.length) / 1.25, 390 / Math.max(1, ...lines.map((s) => Array.from(s).length)) / 0.8));
+  if (size < 16) throw Error("poster_text_does_not_fit");
+  return { title, body, label, highlight: { lines, size, step: size * 1.25 } };
+}
+function posterCopyFromReceipt(receipt, job) {
+  if (receipt?.status !== "completed") throw Error("poster_response_incomplete");
+  const text = (receipt.output || []).flatMap((o) => o.type === "message" ? o.content || [] : []).filter((p) => p.type === "output_text").map((p) => p.text).join("");
+  return validatePosterCopy(JSON.parse(text), job);
+}
+async function recoverStoredPosterCopy(db, job) {
+  if (job?.state !== "failed" || !["poster_copy_too_long", "poster_text_does_not_fit", "poster_word_too_long"].includes(job.error_code) || !job.provider_receipt) return false;
+  let copy;
+  try {
+    copy = posterCopyFromReceipt(job.provider_receipt, job);
+  } catch {
+    return false;
+  }
+  const result = await db.from("instagram_poster_jobs").update({ copy, state: "review", error_code: null, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("actor_id", job.actor_id).eq("state", "failed").eq("error_code", job.error_code).eq("updated_at", job.updated_at).select("id").maybeSingle();
+  if (result.error || !result.data) return false;
+  await db.from("bot_activity").insert({ event_type: "instagram_poster_copy_recovered", item_id: job.item_id, actor: "telegram:" + job.actor_id, details: { job_id: job.id, previous_error: job.error_code, new_ai_calls: 0, method: "adaptive_layout_from_saved_receipt" } });
+  return true;
+}
 var escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 function posterImageGeometry(data) {
   const bytes = Uint8Array.from(atob(data.split(",")[1]), (c) => c.charCodeAt(0)), v = new DataView(bytes.buffer);
@@ -205,20 +252,10 @@ function posterImageGeometry(data) {
 }
 function buildReproductionPoster({ poster, imageData, index, count }) {
   if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(imageData)) throw Error("poster_image_invalid");
-  const title = posterTextLines(poster.headline, 26, 3), body = posterTextLines(poster.body, 43, 5), label = posterTextLines(poster.highlight_label, 24, 4);
-  const highlightLines = [];
-  let current = "";
-  for (const word of String(poster.highlight || "").trim().split(/\s+/)) {
-    if (current && (current + " " + word).length > 12) {
-      highlightLines.push(current);
-      current = word;
-    } else current = current ? current + " " + word : word;
-  }
-  if (current) highlightLines.push(current);
-  const highlightSize = Math.floor(Math.min(100, 145 / Math.max(1, highlightLines.length) / 1.25, 390 / Math.max(1, ...highlightLines.map((s) => Array.from(s).length)) / 0.8)), highlightStep = highlightSize * 1.25, highlightY = 845 - (highlightLines.length - 1) * highlightStep / 2 + highlightSize * 0.35;
+  const layout = posterLayouts(poster), title = layout.title.lines, body = layout.body.lines, label = layout.label.lines, highlightLines = layout.highlight.lines, highlightSize = layout.highlight.size, highlightStep = layout.highlight.step, highlightY = 845 - (highlightLines.length - 1) * highlightStep / 2 + highlightSize * 0.35;
   const text = (lines, y, size, color, step = size * 1.5) => lines.map((s, i) => '<text x="540" y="' + (y + i * step) + '" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="' + size + '" fill="' + color + '">' + escape(s) + "</text>").join("");
   const cropH = poster.photo_bottom - poster.photo_top, geometry = posterImageGeometry(imageData), w = geometry.width, h = geometry.height;
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><clipPath id="photo"><rect x="30" y="30" width="1020" height="440" rx="25"/></clipPath><linearGradient id="navy" x2="0" y2="1"><stop stop-color="#122c48"/><stop offset="1" stop-color="#061324"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#navy)"/><svg x="30" y="30" width="1020" height="440" viewBox="0 ' + poster.photo_top * h + " " + w + " " + cropH * h + '" preserveAspectRatio="xMidYMid slice"><image href="' + imageData + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid meet"/></svg><rect x="30" y="480" width="1020" height="3" fill="#dbb85d"/>' + text(title, 550, 51, "#fff5dc", 75) + (poster.highlight ? '<rect x="60" y="755" width="960" height="180" rx="28" fill="#f5ebd6"/>' + highlightLines.map((s, i) => '<text x="800" y="' + (highlightY + i * highlightStep) + '" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="900" font-size="' + highlightSize + '" fill="#19364c">' + escape(s) + "</text>").join("") + label.map((s, i) => '<text x="350" y="' + (855 - (label.length - 1) * 21.5 + i * 43) + '" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="25" fill="#19364c">' + escape(s) + "</text>").join("") : "") + text(body, poster.highlight ? 995 : 810, 29, "#e6e9ed", 45) + '<rect y="1250" width="1080" height="100" fill="#030b14"/><path d="M0 1250H1080" stroke="#dbb85d" stroke-width="3"/><g transform="translate(60 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><path d="M-12 0L12 -8 6 11 0 5 -4 9 -3 2Z"/></g><text x="90" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">@RadinNews</text><g transform="translate(345 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><ellipse rx="8" ry="19"/><path d="M-18 0H18M-15 -9H15M-15 9H15"/></g><text x="375" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">khabarradin.ir</text><text x="1020" y="1313" text-anchor="end" fill="#e6e9ed" font-family="Vazirmatn" font-size="26">' + index + " / " + count + "</text></svg>";
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><clipPath id="photo"><rect x="30" y="30" width="1020" height="440" rx="25"/></clipPath><linearGradient id="navy" x2="0" y2="1"><stop stop-color="#122c48"/><stop offset="1" stop-color="#061324"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#navy)"/><svg x="30" y="30" width="1020" height="440" viewBox="0 ' + poster.photo_top * h + " " + w + " " + cropH * h + '" preserveAspectRatio="xMidYMid slice"><image href="' + imageData + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid meet"/></svg><rect x="30" y="480" width="1020" height="3" fill="#dbb85d"/>' + text(title, 550, layout.title.size, "#fff5dc", layout.title.step) + (poster.highlight ? '<rect x="60" y="755" width="960" height="180" rx="28" fill="#f5ebd6"/>' + highlightLines.map((s, i) => '<text x="800" y="' + (highlightY + i * highlightStep) + '" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="900" font-size="' + highlightSize + '" fill="#19364c">' + escape(s) + "</text>").join("") + label.map((s, i) => '<text x="350" y="' + (845 - (label.length - 1) * layout.label.step / 2 + layout.label.size * 0.35 + i * layout.label.step) + '" direction="rtl" text-anchor="middle" font-family="Vazirmatn" font-weight="800" font-size="' + layout.label.size + '" fill="#19364c">' + escape(s) + "</text>").join("") : "") + text(body, (poster.highlight ? 965 : 780) + layout.body.size, layout.body.size, "#e6e9ed", layout.body.step) + '<rect y="1250" width="1080" height="100" fill="#030b14"/><path d="M0 1250H1080" stroke="#dbb85d" stroke-width="3"/><g transform="translate(60 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><path d="M-12 0L12 -8 6 11 0 5 -4 9 -3 2Z"/></g><text x="90" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">@RadinNews</text><g transform="translate(345 1303)" fill="none" stroke="#dbb85d" stroke-width="2"><circle r="19"/><ellipse rx="8" ry="19"/><path d="M-18 0H18M-15 -9H15M-15 9H15"/></g><text x="375" y="1313" fill="#f4d786" font-family="Vazirmatn" font-size="30">khabarradin.ir</text><text x="1020" y="1313" text-anchor="end" fill="#e6e9ed" font-family="Vazirmatn" font-size="26">' + index + " / " + count + "</text></svg>";
 }
 async function executePosterRead({ db, job, request, key }) {
   let external = false, receipt = false, eventId = null;
@@ -240,9 +277,7 @@ async function executePosterRead({ db, job, request, key }) {
     if (!response.ok) throw Error("poster_provider_rejected");
     if (cost === null) throw Error("poster_cost_unknown");
     if (cost > Number(job.cap_usd)) throw Error("poster_cost_cap_exceeded");
-    const text = (out.output || []).flatMap((o) => o.type === "message" ? o.content || [] : []).filter((p) => p.type === "output_text").map((p) => p.text).join("");
-    if (out.status !== "completed") throw Error("poster_response_incomplete");
-    const copy = validatePosterCopy(JSON.parse(text), job);
+    const copy = posterCopyFromReceipt(out, job);
     const r = await db.from("instagram_poster_jobs").update({ state: "review", copy, error_code: null, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "reading").select("id").maybeSingle();
     if (r.error || !r.data) throw Error("poster_receipt_uncertain");
   } catch (e) {
@@ -432,12 +467,18 @@ Deno.serve(async (req) => {
     return json({ error: "invalid_json" }, 400);
   }
   if (!Number.isSafeInteger(body.actor) || !["quote", "status", "read", "render", "apply", "direct", "watermark"].includes(body.action) || !/^[a-f0-9-]{36}$/i.test(body.id || "")) return json({ error: "invalid_action" }, 400);
-  if (cronMode && body.action !== "render") return json({ error: "render_only_maintenance" }, 403);
+  if (cronMode && !["render", "status"].includes(body.action)) return json({ error: "saved_work_only_maintenance" }, 403);
   const owners = [...(Deno.env.get("ADMIN_USER_IDS") || "").split(","), "269401462", "9129058355"], staff = [...owners, ...await activeAssistantIds(db)];
   if (!staff.includes(String(body.actor))) return json({ error: "access_denied" }, 403);
   const r = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: body.action, p_id: body.id, p_count: body.count || 1, p_owner: owners.includes(String(body.actor)) });
   if (r.error || !r.data) return json({ error: "production_unavailable" }, 503);
   if (r.data.error) return json(r.data, 409);
+  if (body.action === "status" && await recoverStoredPosterCopy(db, r.data.job)) {
+    const fresh = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: "status", p_id: body.id, p_count: 1, p_owner: owners.includes(String(body.actor)) });
+    if (fresh.error || fresh.data?.error) return json({ error: fresh.data?.error || "production_status_unavailable" }, 503);
+    r.data = fresh.data;
+    if (cronMode && body.notify === true && r.data.job?.state === "review") await fetch("https://api.telegram.org/bot" + Deno.env.get("BOT_TOKEN") + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: r.data.job.actor_id, text: "\u{1F4DD} \u0645\u062A\u0646 \u0647\u0645\u06CC\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0627\u0632 \u067E\u0627\u0633\u062E \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0634\u062F\u061B \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u0648\u0644\u06CC \u062A\u06A9\u0631\u0627\u0631 \u0646\u0634\u062F. \u0628\u0631\u0627\u06CC \u062F\u06CC\u062F\u0646 \u0645\u062A\u0646 \u0648 \u062A\u0623\u06CC\u06CC\u062F \u0633\u0627\u062E\u062A \u067E\u0648\u0633\u062A\u0631\u060C \u062F\u06A9\u0645\u0647\u0654 \u0632\u06CC\u0631 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F. \u062E\u0628\u0631 \u0645\u0646\u062A\u0634\u0631 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", reply_markup: { inline_keyboard: [[{ text: "\u{1F4DD} \u0646\u0645\u0627\u06CC\u0634 \u0645\u062A\u0646 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC\u200C\u0634\u062F\u0647 \u0648 \u062A\u0623\u06CC\u06CC\u062F \u0633\u0627\u062E\u062A", callback_data: "igp:status:" + r.data.job.id }]] } }), signal: AbortSignal.timeout(15e3) });
+  }
   if (r.data.execute && !r.data.reused) {
     if (r.data.execute === "read") await executePosterRead({ db, job: r.data.job, key: Deno.env.get("OPENAI_API_KEY") || "", request: (url, options) => budgetedAiFetch(db, r.data.job.item_id, url, options) });
     else await executePosterRender({ db, job: r.data.job, botToken: Deno.env.get("BOT_TOKEN") || "" });

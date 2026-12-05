@@ -1,0 +1,18 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {POSTER_COPY_SCHEMA,validatePosterCopy,posterLayouts,posterCopyFromReceipt,recoverStoredPosterCopy,buildReproductionPoster} from '../supabase/functions/radin-instagram-production/core.mjs';
+const id='10000000-0000-4000-8000-000000000001';
+const body='منطقه ۶ تهران طی ۱۲ ماه گذشته با رشد ۱۵۳ درصدی قیمت مسکن، بیشترین افزایش را در میان ۲۲ منطقه پایتخت ثبت کرده است. مدیریت شهری با هدف جذب سرمایه‌گذاران و رونق نوسازی، تسهیل اداری و رفع موانع ساخت‌وساز را دنبال می‌کند.';
+function fixture(){const copy={slides:[{index:1,text:'منطقه ۶ تهران در میان ۲۲ منطقه با رشد ۱۵۳ درصدی در ۱۲ ماه گذشته',unreadable:false}],posters:[{source_index:1,headline:'منطقه ۶ رکورددار افزایش قیمت مسکن تهران',body,highlight:'۱۵۳ درصد افزایش قیمت',highlight_label:'درصد رشد قیمت مسکن در یک سال',photo_top:0,photo_bottom:.75}],caption:body};const receipt={status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(copy)}]}]};const job={id,item_id:id,actor_id:123,state:'failed',error_code:'poster_copy_too_long',updated_at:'2026-12-05T11:50:00Z',output_count:1,input_snapshot:{caption:body,media:[{}]},provider_receipt:receipt};return {copy,receipt,job};}
+test('a retained 216-character response fits without deleting text or weakening factual checks',()=>{
+ const {copy,receipt,job}=fixture();assert.equal(body.length,216);const accepted=posterCopyFromReceipt(receipt,job);assert.equal(accepted.posters[0].body,body);
+ const layout=posterLayouts(accepted.posters[0]);assert.ok(layout.body.size+(layout.body.lines.length-1)*layout.body.step<=260);assert.equal(layout.body.lines.join(' '),body);
+ assert.throws(()=>validatePosterCopy({...copy,posters:[{...copy.posters[0],body:'رشد ۹۹۹ درصدی قیمت مسکن در تهران ثبت شده است.'}]},job),/number_not_in_source/);assert.throws(()=>validatePosterCopy({...copy,slides:[{...copy.slides[0],unreadable:true}]},job),/slide_unreadable/);
+ const png=Buffer.alloc(24);png[0]=137;png[1]=80;png.writeUInt32BE(1440,16);png.writeUInt32BE(1798,20);const svg=buildReproductionPoster({poster:copy.posters[0],imageData:'data:image/png;base64,'+png.toString('base64'),index:1,count:1});const visible=[...svg.matchAll(/<text x="540"[^>]*fill="#e6e9ed"[^>]*>(.*?)<\/text>/g)].map(m=>m[1]).join(' ');assert.equal(visible,body);
+ assert.equal(POSTER_COPY_SCHEMA.schema.properties.posters.items.properties.body.maxLength,200);assert.equal(POSTER_COPY_SCHEMA.schema.properties.posters.items.properties.headline.maxLength,85);
+});
+test('saved-copy recovery uses a compare-and-swap, preserves its receipt, and does not render or call a provider',async()=>{
+ const {job}=fixture(),patches=[],filters=[],events=[];const db={from:table=>table==='bot_activity'?{insert:async row=>{events.push(row);return {};}}:{update(p){patches.push(p);return this},eq(k,v){filters.push([k,v]);return this},select(){return this},maybeSingle:async()=>({data:{id}})}};
+ assert.equal(await recoverStoredPosterCopy(db,job),true);assert.equal(patches[0].state,'review');assert.equal(patches[0].copy.posters[0].body,body);assert.ok(!('provider_receipt' in patches[0]));assert.ok(filters.some(([k,v])=>k==='actor_id'&&v===123));assert.ok(filters.some(([k,v])=>k==='updated_at'&&v===job.updated_at));assert.equal(events[0].details.new_ai_calls,0);
+ for(const state of ['reading','rendering','unknown','ready','applied'])assert.equal(await recoverStoredPosterCopy({from:()=>assert.fail('no mutation')},{...job,state}),false);
+ const bad={...job,provider_receipt:{...job.provider_receipt,status:'incomplete'}};assert.equal(await recoverStoredPosterCopy({from:()=>assert.fail('no mutation')},bad),false);
+});

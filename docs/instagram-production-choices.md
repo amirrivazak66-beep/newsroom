@@ -9,7 +9,7 @@ For existing completed imports, use the existing Instagram status/refresh button
 Installed components:
 
 - Migration `20261205105751_explicit_instagram_original_watermark_and_poster_choices`.
-- `radin-instagram-production` v4: server-authenticated staff endpoint with CPU-bounded render checkpoints.
+- `radin-instagram-production` v5: server-authenticated staff endpoint with CPU-bounded render checkpoints.
 - `radin-media-watermark` v19: explicit no-watermark choices and safe external-band transform.
 - `radin-instagram-import` v18 and `radin-telegram-webhook` v148: three-choice menu activated for private active managers and assistants.
 
@@ -40,7 +40,7 @@ The first live rendering attempt for job `99cb01e0-a987-4a29-ab00-f6fd3810d285` 
 
 The renderer now reads Telegram's existing bounded JPEG photo rendition instead of decoding/re-encoding original WebP for normal photos. Full original images are still used by the separately approved OCR stage. Raster output keeps the 4:5 aspect ratio at 864×1080 with Persian bold type. One slide is rasterized per invocation. Legacy video thumbnails retain a tightly bounded local WebP fallback.
 
-Migration `20261205113445_instagram_poster_render_cpu_checkpoints` adds persisted render phase/index. Pre-send interruptions (`preparing`, `rasterizing`, `storing`, or `checkpointed`) become a known render-only failure after lease expiry, exposing the existing resume-from-copy button. `sending` or unclassified interruption remains unknown and cannot auto-resend. Every phase transition is checked before work proceeds. Ready receipts are reused, and no quote/reading stage is invoked by rendering recovery. Verified cron maintenance credentials permit only the render action; they cannot start a paid read.
+Migration `20261205113445_instagram_poster_render_cpu_checkpoints` adds persisted render phase/index. Pre-send interruptions (`preparing`, `rasterizing`, `storing`, or `checkpointed`) become a known render-only failure after lease expiry, exposing the existing resume-from-copy button. `sending` or unclassified interruption remains unknown and cannot auto-resend. Every phase transition is checked before work proceeds. Ready receipts are reused, and no quote/reading stage is invoked by rendering recovery. Verified cron maintenance credentials permit status/saved-copy recovery and rendering; they cannot start a paid read.
 
 The affected request was resumed only after verifying no output object, no saved media receipt, unchanged source revision, unpublished/unlocked ownership and retained approved copy. It reached `ready`, one private poster receipt (message 5601), and zero publication. The per-job AI usage count remained one. An initial conservative JPEG pixel guard was adjusted to accept the actual 1440×1798 Telegram photo. The recovered stored PNG was downloaded and checked at 864×1080. The backend HTTP recovery returned 200/ready.
 
@@ -50,3 +50,16 @@ The main webhook remains v148. An optional automatic carousel loop was not insta
 The recovered copy included descriptive words inside the highlight, exposing a fixed-font overflow during visual verification. Highlight text now wraps and sizes inside its own card region; label wrapping is bounded separately. Renderer paths include `jpeg-layout-v2`, so a revised layout cannot point at a previously stored fixed-path image. The earlier private output was preserved in the `instagram_poster_layout_repair` audit record before render-only replacement; neither source text nor its AI receipt was changed. Layout regression tests cover a long `۱۵۳٪ قیمت مسکن` highlight.
 
 Final recovery verification: backend v4 was read back exactly, job `99cb01e0-a987-4a29-ab00-f6fd3810d285` returned to `ready/complete` with one current output and private message 5622. The old message 5601 is retained in the layout-repair audit history. The final stored image was inspected and the statistic/label fit inside separate regions. The news remained unpublished and the per-job AI-read count remained one. The full suite passed 367 tests; 21 final focused checks passed after the layout adjustment.
+
+
+## Retained-copy length recovery (2026-12-05)
+
+A later independent request, `58b0463b-0c62-4913-90f6-55abd3c67e37`, failed with `poster_copy_too_long`. Its provider response had completed successfully and was retained; the body was 216 characters, exceeding the former runtime limit of 200. Its source revision remained current. This was a copy/layout validation failure, not another renderer CPU interruption.
+
+Provider schemas now enforce explicit field `maxLength` constraints (future body 200, headline 85, highlight 25, label 70). Retained responses use a larger bounded layout envelope with font size, wrapping and vertical-space selection shared between validation and rendering. The complete 216-character body fits in six lines without deleting text or weakening unreadable-slide, source-index, numeric-source and blocked-source checks. Content that cannot fit even at bounded minimum type sizes still fails closed.
+
+Status reads can deterministically revalidate a retained completed response for known layout/length failures and restore `review` using an actor/state/error/timestamp compare-and-swap. They never call a paid provider, render, publish, mutate the provider receipt, or create a new financial event. The existing source/revision checks run before and after recovery. Incomplete responses and unknown/sending/ready/applied states are not rewritten. A successful recovery is audited with `new_ai_calls=0` and still requires the user's separate copy approval before rendering.
+
+The affected job was recovered to `review`, with the complete 216-character body, no error, one existing AI-read event and unpublished news. Backend v5 was read back exactly. No new paid reading or automatic poster rendering was used to recover this request. The existing webhook and Telegram buttons remain unchanged.
+
+The full suite passed 369 tests after this change, including the saved 216-character receipt regression, complete visible-body preservation, factual-number rejection, actor/timestamp compare-and-swap, private endpoint authorization and publication queue checks. The live maintenance status recovery returned HTTP 200/review.
