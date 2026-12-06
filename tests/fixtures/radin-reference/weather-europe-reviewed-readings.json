@@ -1,0 +1,775 @@
+[
+  {
+    "region": "ISL",
+    "value": -2,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-isl",
+    "anchor": [
+      225.0,
+      240.6
+    ],
+    "preferred": [
+      225.0,
+      240.6
+    ],
+    "font": 31
+  },
+  {
+    "region": "FRO",
+    "value": 5,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-fro",
+    "anchor": [
+      286.4,
+      318.4
+    ],
+    "preferred": [
+      286.4,
+      318.4
+    ],
+    "font": 20
+  },
+  {
+    "region": "IRL",
+    "value": 5,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-irl",
+    "anchor": [
+      231.9,
+      445.1
+    ],
+    "preferred": [
+      231.9,
+      445.1
+    ],
+    "font": 29
+  },
+  {
+    "region": "GBR",
+    "value": 13,
+    "band": "warmest",
+    "evidence": "ref-weather-map:visible-gbr",
+    "anchor": [
+      290.1,
+      444.2
+    ],
+    "preferred": [
+      286.1,
+      445.2
+    ],
+    "font": 57
+  },
+  {
+    "region": "NOR",
+    "value": 6,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-nor",
+    "anchor": [
+      398.0,
+      341.3
+    ],
+    "preferred": [
+      398.0,
+      341.3
+    ],
+    "font": 38
+  },
+  {
+    "region": "SWE",
+    "value": 4,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-swe",
+    "anchor": [
+      455.4,
+      372.4
+    ],
+    "preferred": [
+      455.4,
+      372.4
+    ],
+    "font": 39
+  },
+  {
+    "region": "FIN",
+    "value": 6,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-fin",
+    "anchor": [
+      533.3,
+      304.3
+    ],
+    "preferred": [
+      533.3,
+      304.3
+    ],
+    "font": 42
+  },
+  {
+    "region": "DNK",
+    "value": 3,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-dnk",
+    "anchor": [
+      399.6,
+      437.3
+    ],
+    "preferred": [
+      399.6,
+      437.3
+    ],
+    "font": 24
+  },
+  {
+    "region": "EST",
+    "value": 4,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-est",
+    "anchor": [
+      536.9,
+      387.9
+    ],
+    "preferred": [
+      536.9,
+      387.9
+    ],
+    "font": 22
+  },
+  {
+    "region": "LVA",
+    "value": -2,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-lva",
+    "anchor": [
+      540.2,
+      417.9
+    ],
+    "preferred": [
+      540.2,
+      417.9
+    ],
+    "font": 23
+  },
+  {
+    "region": "LTU",
+    "value": -6,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-ltu",
+    "anchor": [
+      535.6,
+      445.0
+    ],
+    "preferred": [
+      535.6,
+      445.0
+    ],
+    "font": 24
+  },
+  {
+    "region": "RUS",
+    "value": -7,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-rus",
+    "anchor": [
+      641.4,
+      338.0
+    ],
+    "preferred": [
+      641.4,
+      338.0
+    ],
+    "font": 61
+  },
+  {
+    "region": "NLD",
+    "value": 6,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-nld",
+    "anchor": [
+      353.3,
+      493.6
+    ],
+    "preferred": [
+      353.3,
+      493.6
+    ],
+    "font": 23
+  },
+  {
+    "region": "BEL",
+    "value": 6,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-bel",
+    "anchor": [
+      344.3,
+      517.9
+    ],
+    "preferred": [
+      344.3,
+      517.9
+    ],
+    "font": 23
+  },
+  {
+    "region": "LUX",
+    "value": 1,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-lux",
+    "anchor": [
+      357.4,
+      532.5
+    ],
+    "preferred": [
+      357.4,
+      532.5
+    ],
+    "font": 16,
+    "microLabel": "لوکزامبورگ"
+  },
+  {
+    "region": "DEU",
+    "value": -2,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-deu",
+    "anchor": [
+      399.7,
+      512.0
+    ],
+    "preferred": [
+      399.7,
+      512.0
+    ],
+    "font": 39
+  },
+  {
+    "region": "CHE",
+    "value": -2,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-che",
+    "anchor": [
+      372.3,
+      583.1
+    ],
+    "preferred": [
+      372.3,
+      583.1
+    ],
+    "font": 24
+  },
+  {
+    "region": "LIE",
+    "value": -10,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-lie",
+    "anchor": [
+      389.3,
+      577.4
+    ],
+    "preferred": [
+      389.3,
+      577.4
+    ],
+    "font": 16,
+    "microLabel": "لیختن‌اشتاین"
+  },
+  {
+    "region": "FRA",
+    "value": 6,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-fra",
+    "anchor": [
+      311.8,
+      576.3
+    ],
+    "preferred": [
+      311.8,
+      576.3
+    ],
+    "font": 52
+  },
+  {
+    "region": "MCO",
+    "value": 7,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-mco",
+    "anchor": [
+      360.3,
+      629.6
+    ],
+    "preferred": [
+      360.3,
+      629.6
+    ],
+    "font": 16,
+    "microLabel": "موناکو"
+  },
+  {
+    "region": "AND",
+    "value": -1,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-and",
+    "anchor": [
+      289.3,
+      638.5
+    ],
+    "preferred": [
+      289.3,
+      638.5
+    ],
+    "font": 16,
+    "microLabel": "آندورا"
+  },
+  {
+    "region": "ESP",
+    "value": 4,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-esp",
+    "anchor": [
+      225.6,
+      662.9
+    ],
+    "preferred": [
+      225.6,
+      662.9
+    ],
+    "font": 46
+  },
+  {
+    "region": "PRT",
+    "value": 9,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-prt",
+    "anchor": [
+      165.1,
+      651.6
+    ],
+    "preferred": [
+      165.1,
+      651.6
+    ],
+    "font": 32
+  },
+  {
+    "region": "ITA",
+    "value": 2,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-ita",
+    "anchor": [
+      415.0,
+      652.8
+    ],
+    "preferred": [
+      415.0,
+      652.8
+    ],
+    "font": 41
+  },
+  {
+    "region": "SMR",
+    "value": 0,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-smr",
+    "anchor": [
+      418.8,
+      630.6
+    ],
+    "preferred": [
+      418.8,
+      630.6
+    ],
+    "font": 16,
+    "microLabel": "سان‌مارینو"
+  },
+  {
+    "region": "MLT",
+    "value": 12,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-mlt",
+    "anchor": [
+      440.9,
+      762.2
+    ],
+    "preferred": [
+      433.9,
+      774.2
+    ],
+    "font": 17
+  },
+  {
+    "region": "POL",
+    "value": -8,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-pol",
+    "anchor": [
+      490.2,
+      500.5
+    ],
+    "preferred": [
+      490.2,
+      500.5
+    ],
+    "font": 42
+  },
+  {
+    "region": "CZE",
+    "value": -5,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-cze",
+    "anchor": [
+      453.4,
+      535.1
+    ],
+    "preferred": [
+      453.4,
+      535.1
+    ],
+    "font": 25
+  },
+  {
+    "region": "SVK",
+    "value": -8,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-svk",
+    "anchor": [
+      495.4,
+      551.9
+    ],
+    "preferred": [
+      496.4,
+      543.9
+    ],
+    "font": 23
+  },
+  {
+    "region": "AUT",
+    "value": -9,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-aut",
+    "anchor": [
+      440.2,
+      573.2
+    ],
+    "preferred": [
+      440.2,
+      573.2
+    ],
+    "font": 26
+  },
+  {
+    "region": "HUN",
+    "value": -10,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-hun",
+    "anchor": [
+      496.1,
+      579.0
+    ],
+    "preferred": [
+      496.1,
+      579.0
+    ],
+    "font": 29
+  },
+  {
+    "region": "SVN",
+    "value": -4,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-svn",
+    "anchor": [
+      444.4,
+      595.6
+    ],
+    "preferred": [
+      444.4,
+      595.6
+    ],
+    "font": 16,
+    "microLabel": "اسلوونی"
+  },
+  {
+    "region": "HRV",
+    "value": -7,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-hrv",
+    "anchor": [
+      464.1,
+      609.1
+    ],
+    "preferred": [
+      446.1,
+      610.1
+    ],
+    "font": 20
+  },
+  {
+    "region": "BIH",
+    "value": -9,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-bih",
+    "anchor": [
+      478.9,
+      627.1
+    ],
+    "preferred": [
+      478.9,
+      627.1
+    ],
+    "font": 23
+  },
+  {
+    "region": "SRB",
+    "value": -9,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-srb",
+    "anchor": [
+      517.0,
+      626.4
+    ],
+    "preferred": [
+      517.0,
+      626.4
+    ],
+    "font": 23
+  },
+  {
+    "region": "MNE",
+    "value": -3,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-mne",
+    "anchor": [
+      498.0,
+      648.0
+    ],
+    "preferred": [
+      498.0,
+      648.0
+    ],
+    "font": 16,
+    "microLabel": "مونته‌نگرو"
+  },
+  {
+    "region": "KOS",
+    "value": -10,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-kos",
+    "anchor": [
+      517.8,
+      649.8
+    ],
+    "preferred": [
+      517.8,
+      649.8
+    ],
+    "font": 16,
+    "microLabel": "کوزوو"
+  },
+  {
+    "region": "MKD",
+    "value": -7,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-mkd",
+    "anchor": [
+      530.0,
+      665.8
+    ],
+    "preferred": [
+      530.0,
+      665.8
+    ],
+    "font": 18
+  },
+  {
+    "region": "ALB",
+    "value": -4,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-alb",
+    "anchor": [
+      510.0,
+      678.0
+    ],
+    "preferred": [
+      510.0,
+      678.0
+    ],
+    "font": 20
+  },
+  {
+    "region": "ROU",
+    "value": -12,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-rou",
+    "anchor": [
+      561.3,
+      593.9
+    ],
+    "preferred": [
+      561.3,
+      593.9
+    ],
+    "font": 36
+  },
+  {
+    "region": "MDA",
+    "value": -11,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-mda",
+    "anchor": [
+      594.1,
+      566.5
+    ],
+    "preferred": [
+      602.1,
+      546.5
+    ],
+    "font": 17
+  },
+  {
+    "region": "BGR",
+    "value": -18,
+    "band": "coldest",
+    "evidence": "ref-weather-map:visible-bgr",
+    "anchor": [
+      571.2,
+      641.7
+    ],
+    "preferred": [
+      567.2,
+      647.7
+    ],
+    "font": 55
+  },
+  {
+    "region": "BLR",
+    "value": -8,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-blr",
+    "anchor": [
+      570.3,
+      463.5
+    ],
+    "preferred": [
+      570.3,
+      463.5
+    ],
+    "font": 38
+  },
+  {
+    "region": "UKR",
+    "value": -8,
+    "band": "cold",
+    "evidence": "ref-weather-map:visible-ukr",
+    "anchor": [
+      625.9,
+      523.5
+    ],
+    "preferred": [
+      625.9,
+      523.5
+    ],
+    "font": 49
+  },
+  {
+    "region": "GRC",
+    "value": 5,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-grc",
+    "anchor": [
+      543.8,
+      720.9
+    ],
+    "preferred": [
+      543.8,
+      720.9
+    ],
+    "font": 32
+  },
+  {
+    "region": "TUR",
+    "value": -2,
+    "band": "cool",
+    "evidence": "ref-weather-map:visible-tur",
+    "anchor": [
+      656.6,
+      677.5
+    ],
+    "preferred": [
+      656.6,
+      677.5
+    ],
+    "font": 51
+  },
+  {
+    "region": "CYP",
+    "value": 12,
+    "band": "warm",
+    "evidence": "ref-weather-map:visible-cyp",
+    "anchor": [
+      694.7,
+      745.2
+    ],
+    "preferred": [
+      694.7,
+      745.2
+    ],
+    "font": 25
+  },
+  {
+    "region": "GEO",
+    "value": 2,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-geo",
+    "anchor": [
+      781.6,
+      590.7
+    ],
+    "preferred": [
+      767.6,
+      573.7
+    ],
+    "font": 24
+  },
+  {
+    "region": "ARM",
+    "value": 4,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-arm",
+    "anchor": [
+      810.8,
+      611.5
+    ],
+    "preferred": [
+      813.8,
+      625.5
+    ],
+    "font": 19
+  },
+  {
+    "region": "AZE",
+    "value": 4,
+    "band": "mild",
+    "evidence": "ref-weather-map:visible-aze",
+    "anchor": [
+      845.9,
+      592.8
+    ],
+    "preferred": [
+      852.9,
+      578.8
+    ],
+    "font": 23
+  },
+  {
+    "region": "GRL",
+    "value": -7,
+    "band": "atlantic",
+    "evidence": "ref-weather-map:visible-grl",
+    "anchor": [
+      81,
+      157
+    ],
+    "preferred": [
+      81,
+      157
+    ],
+    "font": 37
+  }
+]
