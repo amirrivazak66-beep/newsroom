@@ -1,0 +1,8 @@
+{
+  "name": "radin-instagram-production",
+  "version": 22,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "614b196d46351f8a76e6dd0f2869c3384ba38f6631947842c307b986bb69a4e1",
+  "scope": "Formatting-aware numeric source check; continued album order; removable unsupported secondary facts and user-facing disclosure; no paid retry or publication."
+}
