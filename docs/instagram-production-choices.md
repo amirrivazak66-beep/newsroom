@@ -82,7 +82,7 @@ Worker v7 adds an internal, owner-only `approved_artwork` action. It validates s
 
 The previous applied output/job is preserved. New job `514a199a-2670-42e5-bd78-7e6a683324a1` uses the current source revision and unchanged caption, plus the approved non-absolute headline. Its private photo receipt is message 6285 and its state reached ready/complete with no error. The downloaded public storage bytes match approved PNG SHA-256 `45bce17a47f5d0a6632856b2abe0b01b564663b239a3903aba70e332f87a6585`. The news remained unpublished, idle and unscheduled. A separate apply/show-queue-confirmation button was sent; no channel publication or queue approval was performed by this delivery.
 
-## Candidate: natural type and standard editorial caption
+## v8: natural type and standard editorial caption
 
 The existing private Instagram import remains the source of truth: one to ten
 cached images or video thumbnails (not full-video or speech transcription),
@@ -91,11 +91,11 @@ caption from the slide copy plus the default and original captions. New
 provider captions are bounded to 780 characters; saved older receipts remain
 valid. A missing/unreadable slide blocks approval rather than inventing text.
 
-The reference-gold-v4 candidate preserves the existing design, renders the
+The reference-gold-v4 template preserves the existing design, renders the
 original transparent Radin mark and forbids horizontal glyph scaling. When
 source art is text-covered and no clean crop is available, the renderer uses
 the template backdrop, not the source lettering. This render does not incur
 image-generation costs. The existing private preview, separate apply action,
 revision-bound queue confirmation, and publication guards are unchanged.
-This is a candidate source change, not a production deployment record.
+Worker v8 is active; its source was read back byte-for-byte, and an unauthenticated smoke check returned HTTP 401. All 376 local tests and both queue suites passed. No live paid read, private Telegram send, or queue approval was triggered for this rollout.
 An album with existing v3 slide receipts completes on v3 to avoid mixing layouts.
