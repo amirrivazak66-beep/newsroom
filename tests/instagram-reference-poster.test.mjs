@@ -6,9 +6,9 @@ const png=Buffer.alloc(24);png[0]=137;png[1]=80;png.writeUInt32BE(1440,16);png.w
 test('approved reference uses full-bleed fading photo, gold topic pill, large two-tone title and a prominent numeric metric',()=>{
  const d=referencePosterDisplay(poster);assert.equal(d.metric,'۱۵۳٪');assert.deepEqual(d.headline,[poster.headline_top,poster.headline_bottom]);
  const svg=buildReproductionPoster({poster,imageData:data,index:1,count:1});
- assert.match(svg,/<svg x="0" y="0" width="1080" height="600"/);assert.match(svg,/id="fade"/);assert.match(svg,/id="gold-text"/);assert.match(svg,/rx="35"/);assert.match(svg,/L502 939 552 1040/);assert.match(svg,/>۱۵۳٪<\/text>/);assert.match(svg,/textLength="400"/);assert.match(svg,/textLength="950"/);assert.match(svg,/font-weight="900"/);
+ assert.match(svg,/<svg x="0" y="0" width="1080" height="600"/);assert.match(svg,/id="fade"/);assert.match(svg,/id="gold-text"/);assert.match(svg,/rx="35"/);assert.match(svg,/L502 939 552 1040/);assert.match(svg,/>۱۵۳٪<\/text>/);assert.doesNotMatch(svg,/textLength|lengthAdjust/);assert.match(svg,/<image x="860" y="38"[^>]+data:image\/png;base64,/);assert.match(svg,/font-weight="900"/);
  for(const text of [poster.kicker,poster.headline_top,poster.headline_bottom,poster.summary,poster.source_label,'@RadinNews','khabarradin.ir'])assert.ok(svg.includes(text),text);
- assert.ok(!svg.includes('مدیریت شهری برای'));assert.ok(!svg.includes('1 / 1'));assert.equal(POSTER_RENDER_VERSION,'reference-gold-v3');
+ assert.ok(!svg.includes('مدیریت شهری برای'));assert.ok(!svg.includes('1 / 1'));assert.equal(POSTER_RENDER_VERSION,'reference-gold-v4');
  for(const tag of svg.match(/<text\b[^>]*>/g))assert.ok((tag.match(/\bdirection=/g)||[]).length<=1);
  const album=buildReproductionPoster({poster,imageData:data,index:2,count:3});assert.match(album,/2 \/ 3/);
 });
@@ -17,4 +17,27 @@ test('display copy cannot smuggle new numbers or invalid crop coordinates; futur
  assert.equal(validatePosterCopy(copy,job),copy);assert.throws(()=>validatePosterCopy({...copy,posters:[{...poster,summary:'رشد ۹۹۹ درصدی قیمت مسکن'}]},job),/number_not_in_source/);assert.throws(()=>validatePosterCopy({...copy,posters:[{...poster,photo_left:.9}]},job),/source_invalid/);
  for(const field of ['kicker','headline_top','headline_bottom','summary','source_label','image_note']){assert.ok(POSTER_COPY_SCHEMA.schema.properties.posters.items.required.includes(field));assert.ok(POSTER_COPY_SCHEMA.schema.properties.posters.items.properties[field].maxLength>0);}
  const unknown=referencePosterDisplay({...poster,source_label:'',headline_top:'تیتر متفاوت',headline_bottom:'ادعای تازه'});assert.equal(unknown.source,'');assert.equal(unknown.headline,null);
+});
+
+test('text-heavy source image is not rendered when no clean crop is available',()=>{
+ const svg=buildReproductionPoster({poster:{...poster,photo_usable:false,highlight:''},imageData:'',index:1,count:1});
+ assert.doesNotMatch(svg,/<svg x="0" y="0"/);
+ assert.doesNotMatch(svg,/L502 939 552 1040/);
+ assert.match(svg,/data:image\/png;base64,/);
+});
+test('one-to-ten cached slides can feed one poster; a missing slide fails closed',()=>{
+ for(const count of [1,10]){
+  const slides=Array.from({length:count},(_,i)=>({index:i+1,text:poster.body,unreadable:false}));
+  const job={output_count:1,input_snapshot:{media:slides.map(()=>({type:'photo'})),caption:poster.body,source_caption:'متن کپشن اصلی'}};
+  const copy={slides,posters:[{...poster,source_index:count,photo_usable:true}],caption:'خلاصهٔ فارسی از اسلایدها و کپشن اصلی، بدون تغییر اعداد.'};
+  assert.equal(validatePosterCopy(copy,job),copy);
+  assert.throws(()=>validatePosterCopy({...copy,slides:slides.slice(1)},job),/poster_copy_invalid/);
+ }
+ assert.equal(POSTER_COPY_SCHEMA.schema.properties.caption.maxLength,780);
+});
+test('partially rendered v3 albums retain their existing typography and layout',()=>{
+ const legacy=buildReproductionPoster({poster,imageData:data,index:2,count:3,legacy:true});
+ assert.match(legacy,/textLength="950"/);
+ assert.doesNotMatch(legacy,/<image x="860" y="38"/);
+ assert.match(legacy,/2 \/ 3/);
 });

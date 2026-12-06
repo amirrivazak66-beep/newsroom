@@ -12,19 +12,21 @@ async function fonts(){
 }
 export async function executePosterRender({db,job,botToken}:{db:any,job:any,botToken:string}){
  const outputs=[...(job.outputs||[])];let sending=false;
+ // A partly rendered album retains its first slide’s layout until completion.
+ const legacy=outputs[0]?.render_version==='reference-gold-v3',renderVersion=legacy?'reference-gold-v3':POSTER_RENDER_VERSION;
  const phase=async value=>{const r=await db.from('instagram_poster_jobs').update({render_phase:value,render_index:outputs.length,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(r.error||!r.data)throw Error('poster_render_checkpoint_uncertain');};
  try{
   await phase('preparing');const fontBuffers=await fonts();
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
-   const poster=job.copy.posters[i],source=await posterRenderImage(db,job,poster.source_index-1,{botToken}),imageData=await renderablePosterImage(source),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot});
+   const poster=job.copy.posters[i],imageData=!legacy&&poster.photo_usable===false?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy});
    await phase('rasterizing');const png=new Resvg(svg,{fitTo:{mode:'width',value:864},font:{fontBuffers,defaultFontFamily:'Vazirmatn',loadSystemFonts:false},languages:['fa','en']}).render().asPng();
-   await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+POSTER_RENDER_VERSION+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
+   await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+renderVersion+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
    const url=db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl;
    const form=new FormData();form.append('chat_id',String(job.actor_id));form.append('photo',new Blob([png],{type:'image/png'}),'poster.png');form.append('caption','🎨 بازتولید پوستر — اسلاید '+(i+1)+' از '+job.output_count+'\nپیش‌نمایش خصوصی؛ منتشر نشده است.');
    await phase('sending');sending=true;const r=await fetch('https://api.telegram.org/bot'+botToken+'/sendPhoto',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),sent=await r.json();
    if(!r.ok||!sent.ok||!sent.result?.photo?.at(-1)?.file_id)throw Error('poster_preview_receipt_uncertain');
-   outputs.push({index:i,type:'photo',file_id:sent.result.photo.at(-1).file_id,url,preview_id:sent.result.message_id,render_version:POSTER_RENDER_VERSION});
+   outputs.push({index:i,type:'photo',file_id:sent.result.photo.at(-1).file_id,url,preview_id:sent.result.message_id,render_version:renderVersion});
    const saved=await db.from('instagram_poster_jobs').update({outputs,render_phase:'checkpointed',updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(saved.error||!saved.data)throw Error('poster_preview_receipt_uncertain');sending=false;
   }
   const done=await db.from('instagram_poster_jobs').update({state:outputs.length===job.output_count?'ready':'review',render_phase:outputs.length===job.output_count?'complete':'checkpointed',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(done.error||!done.data)throw Error('poster_receipt_uncertain');
