@@ -23,7 +23,7 @@ test('blocks number changes, unit substitution, incompletely translated lines, a
  v=input();v.source_caption_rows_fa=[...localized];v.source_caption_rows_fa[0]='پیاده‌روی ۲ مایل';
  assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/unit_changed/);
  v=input();v.slides[0].text_fa='مورد نخست';
- assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/needs_review/);
+ assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/slide_alignment/);
  v=input();v.posters[0].headline='A new team schedule';
  assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/needs_review/);
  assert.throws(()=>prepareNativePoster({...j,copy:input()},poster),/needs_review/);
@@ -62,4 +62,23 @@ test('permits a translated numeric range but not flipping the sign of a value',(
  assert.ok(localizePosterOutput(v,a,nativeNumberedList).persian_localization.slideText.length);
  v.slides[0].text_fa='بازهٔ ۱۰ تا ۲۰ کیلومتر\nتغییر -۵٪';
  assert.throws(()=>localizePosterOutput(v,a,nativeNumberedList),/numbers_changed/);
+});
+
+test('weather-map regression: a creator handle and reordered calendar wording are not translation failures',()=>{
+ const raw='@map_creator\nNight between Dec 1st and Dec 2nd 2026\nIn the capital cities in Celsius\n-7°\n-12°\n-18°\nThe lowest Celsius temperature between December 1st at 18:00 and December 2nd at 06:00, 2026.';
+ const fa='@map_creator\nبین شب اول دسامبر و دوم دسامبر ۲۰۲۶\nدر پایتخت‌ها به درجه سانتی‌گراد\n-۷°\n-۱۲°\n-۱۸°\nکمترین دما به درجه سانتی‌گراد، بین ساعت ۱۸:۰۰ اول دسامبر و ۰۶:۰۰ دوم دسامبر ۲۰۲۶.';
+ const p={...poster,graphic:{kind:'none',title:'',unit:'',rows:[]}};
+ const a={input_snapshot:{media:[{}],source_caption:'#weather #Europe'}};
+ const train={slides:[{index:1,text:raw,source_language:'other',text_fa:fa,unreadable:false}],posters:[p],caption};
+ const copy=localizePosterOutput(train,a,nativeNumberedList);
+ assert.equal(copy.slides[0].text,raw);
+ assert.ok(!copy.persian_localization.slideText[0].includes('@map_creator'));
+ assert.throws(()=>prepareNativePoster({...a,copy},p),/poster_map_values_need_labels/);
+ train.slides[0].text_fa=fa.replace('۱۸:۰۰ اول','۰۶:۰۰ اول').replace('۰۶:۰۰ دوم','۱۸:۰۰ دوم');
+ assert.throws(()=>localizePosterOutput(train,a,nativeNumberedList),/datetime_changed/);
+});
+
+test('signed temperature text is left-to-right even in a Persian poster',()=>{
+ const svg=buildNativePosterSvg({headline:'دمای کمینهٔ دو پایتخت',kicker:'هواشناسی',rows:[{label:'نقطهٔ اول',value:'−۱۸°'},{label:'نقطهٔ دوم',value:'۱۳°'}],unit:'درجه سانتی‌گراد'},'data:image/png;base64,AAAA');
+ assert.match(svg,/direction="ltr"[^>]*>−۱۸°<\/text>/u);
 });
