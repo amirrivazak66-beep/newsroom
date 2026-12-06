@@ -99,3 +99,7 @@ image-generation costs. The existing private preview, separate apply action,
 revision-bound queue confirmation, and publication guards are unchanged.
 Worker v8 is active; its source was read back byte-for-byte, and an unauthenticated smoke check returned HTTP 401. All 376 local tests and both queue suites passed. No live paid read, private Telegram send, or queue approval was triggered for this rollout.
 An album with existing v3 slide receipts completes on v3 to avoid mixing layouts.
+
+## Approved native table and graphic rebuild (v11)
+
+The approved v6 layout puts the transparent Radin mark beside the art with no separate header. Tables/charts are rebuilt into up to ten ordered native vector label/value cards, and designed graphics into up to six short native key-point cards. Each pair must occur on the same line of the selected source slide transcription. A rebuilt graphic never fetches or pastes the original raster during rendering; true clean photos remain supported. Unreadable data is not guessed. Pending carousels keep their original render version. Private preview and explicit separate queue approval remain unchanged. Production v11 runs this version; approval of this sample does not authorize future graphic changes without a new visual preview.
