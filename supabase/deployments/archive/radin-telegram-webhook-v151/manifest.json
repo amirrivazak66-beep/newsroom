@@ -1,0 +1,8 @@
+{
+  "name": "radin-telegram-webhook",
+  "version": 151,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "fd6700976d0848773804c60a86fa23e9d3ef784a7f9be2b808dedde4b6f126cf",
+  "scope": "Package opens a Story-only menu. Only its explicit :s callback can request a private native Story. No creative cover, automatic render, or publication."
+}
