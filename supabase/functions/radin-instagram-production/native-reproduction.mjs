@@ -1,3 +1,4 @@
+import { nativePersianGate } from "./poster-persian-localization.mjs";
 export const NATIVE_POSTER_VERSION = "radin-native-editorial-v7";
 export const RADIN_REPRODUCTION_SIGNATURE = "تولید محتوا و بازطراحی: تحریریهٔ پایگاه خبری رادین";
 const norm = s => String(s ?? "").normalize("NFKC").replace(/\\n/g, "\n");
@@ -26,14 +27,16 @@ export function prepareNativePoster(job, poster) {
   const evidence = job.copy?.slides ?? [];
   if (evidence.length!==job.input_snapshot?.media?.length || !evidence.length || evidence.some(s=>s.unreadable!==false)) throw Error("poster_slide_unreadable");
   const source = job.input_snapshot ?? {};
-  const graphic=poster.graphic;
+  const locale=job.copy?.persian_localization;
+  const posterIndex=(job.copy?.posters??[]).indexOf(poster);
+  const graphic=locale?.graphics?.[posterIndex]??poster.graphic;
   // Preserve structured numeric pairs instead of flattening them into prose or reusing an image.
   const table=graphic?.kind==="table"&&Array.isArray(graphic.rows)&&graphic.rows.length ? graphic.rows : null;
   let rows=table;
   if (!rows) {
     // All sheets are read; one canonical complete list is preferable to a fragment chosen by image index.
-    const captionList=nativeNumberedList(source.source_caption);
-    const perSlide=evidence.map(s=>nativeNumberedList(s.text));
+    const captionList=locale?.captionRows??nativeNumberedList(source.source_caption);
+    const perSlide=evidence.map((s,i)=>nativeNumberedList(locale?.slideText?.[i]??s.text));
     const graphicRows=graphic?.kind==="graphic"&&Array.isArray(graphic.rows)?graphic.rows:[];
     if (evidence.length===1) rows=captionList.length?captionList:(perSlide[0].length?perSlide[0]:graphicRows);
     else if (perSlide.every(list=>list.length)) {
@@ -48,7 +51,9 @@ export function prepareNativePoster(job, poster) {
   if (!headline || headline.length>115) throw Error("poster_native_copy_requires_review");
   if (!rows.length && (evidence.some(s=>norm(s.text).split(/\r?\n/u).filter(Boolean).length>=4) || key(takeaway)===key(headline) || takeaway.length<14 || takeaway.length>120)) throw Error("poster_source_design_requires_rebuild");
   if (rows.length>10) throw Error("poster_source_design_requires_rebuild");
-  return {headline,kicker:cleaned(poster.kicker)||"گزارش رادین",rows:rows.map(r=>({label:cleaned(r.label),value:cleaned(r.value)})),unit:table?cleaned(graphic.unit):"",takeaway:rows.length?"":takeaway};
+  const plan={headline,kicker:cleaned(poster.kicker)||"گزارش رادین",rows:rows.map(r=>({label:cleaned(r.label),value:cleaned(r.value)})),unit:table?cleaned(graphic.unit):"",takeaway:rows.length?"":takeaway};
+  nativePersianGate(plan);
+  return plan;
 }
 const themes = [
   [/اقتصاد|مالی|پول|درآمد|مسکن/u,"#ebcc8d","#233627","#45614a","finance"],
