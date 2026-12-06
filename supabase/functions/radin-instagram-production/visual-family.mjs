@@ -1,4 +1,4 @@
-export const NARRATIVES=Object.freeze(['guide','comparison','trend','notice','digest','score']);
+export const NARRATIVES=Object.freeze(['guide','comparison','trend','notice','digest','score','map']);
 export const TOPICS=Object.freeze(['career','economy','politics','society','sports','health','technology','culture','logistics','general']);
 const styles=Object.freeze({
  career:{color:'#95dec2',icon:'M-16 13h8v-9h8v-9h8v-9h8'},
@@ -15,12 +15,20 @@ const styles=Object.freeze({
 const fa=s=>String(s).replace(/[0-9]/g,k=>'۰۱۲۳۴۵۶۷۸۹'[+k]);
 const latin=s=>String(s).replace(/[۰-۹٠-٩]/g,k=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(k)%10]);
 const number=s=>{const x=latin(s).trim().replace('٫','.');return /^[0-9]+(?:\.[0-9]+)?$/.test(x)?Number(x):NaN};
+const relationGroups=Object.freeze([
+ {label:'خانواده',color:'#9de7cc',match:/پدر|مادر|خواهر|برادر|فرزند/,icon:'M-16 0 0-13 16 0v15H-16zM-5 15V4H5v11'},
+ {label:'دوستی',color:'#efd48d',match:/دوست/,icon:'M-7-8a5 5 0 1 0 10 0 5 5 0 0 0-10 0M-14 12V8a12 12 0 0 1 24 0v4z'},
+ {label:'رابطهٔ عاطفی',color:'#f4b4b1',match:/همسر|عشق|شریکزندگی|شریک زندگی/,icon:'M0 13C-10 5-15 0-15-6c0-7 11-9 15-2 4-7 15-5 15 2C15 0 10 5 0 13z'},
+ {label:'رابطهٔ کاری',color:'#b8d7f9',match:/همکار|محیط کار/,icon:'M-15-7h30v20h-30zm10 0v-5H5v5M-15 2h30'}
+]);
+export function relationshipGroup(label){return relationGroups.findIndex(g=>g.match.test(label));}
 export function resolveVisualFamily(g){
  if(!g||!NARRATIVES.includes(g.narrative)||!TOPICS.includes(g.topic))return null;
  const n=Array.isArray(g.rows)?g.rows.length:0;
  const numbers=g.rows?.map(r=>number(r.value))??[];
  const numeric=n>=2&&Boolean(g.unit?.trim())&&numbers.every(Number.isFinite)&&numbers.some(v=>v>0);
- const route=g.narrative==='score'&&n===2&&numbers.every(Number.isFinite)?'scoreboard'
+ const route=g.narrative==='map'&&g.topic==='society'&&new Set(g.rows.map(r=>relationshipGroup(r.label)).filter(x=>x>=0)).size>=2?'network'
+  :g.narrative==='score'&&n===2&&numbers.every(Number.isFinite)?'scoreboard'
   :g.narrative==='comparison'&&numeric&&n<=6?'bars'
   :g.narrative==='trend'&&numeric&&n<=6&&g.rows.every(r=>/[0-9۰-۹٠-٩]/u.test(r.label))?'ordered-periods'
   :g.narrative==='guide'?'steps':g.narrative==='notice'?'notice'
@@ -29,7 +37,7 @@ export function resolveVisualFamily(g){
 }
 export function renderVisualFamily(g,text){
  const f=resolveVisualFamily(g);
- if(!f||f.route==='table'||g.rows.length>6)return '';
+ if(!f||f.route==='table'||(f.route!=='network'&&g.rows.length>6))return '';
  const {route,color,icon,panel}=f;
  if(!Array.isArray(g.rows)||!g.rows.length)return '';
  const safe=(s,max,w)=>Math.max(14,Math.min(max,Math.floor(w/(Math.max(1,Array.from(s).length)*.78))));
@@ -46,6 +54,16 @@ export function renderVisualFamily(g,text){
    (route==='steps'||route==='ordered-periods'?'<circle cx="729" cy="'+(y+space*.46)+'" r="4" fill="'+color+'"/>':'');
  }).join('');
  const title=label(g.title),unit=label(g.unit);
+ const network=route==='network'?relationGroups.map((topic,j)=>({...topic,rows:g.rows.filter(r=>relationshipGroup(r.label)===j).map(r=>label(r.label))})).filter(g=>g.rows.length).map((g,j)=>{
+  const x=65+(1-j%2)*354,y=136+Math.floor(j/2)*130;
+  const rows=g.rows.slice(0,4),lines=[];
+  for(const name of rows){
+   if(lines.length&&(''+lines.at(-1)+'، '+name).length<=25)lines[lines.length-1]+='، '+name;else lines.push(name);
+  }
+  return '<rect x="'+x+'" y="'+y+'" width="338" height="115" rx="18" fill="'+g.color+'" fill-opacity=".08" stroke="'+g.color+'" stroke-opacity=".53"/>'+
+    '<path d="'+g.icon+'" transform="translate('+(x+302)+' '+(y+32)+')" fill="none" stroke="'+g.color+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'+
+    text(g.label,x+154,y+36,23,g.color)+lines.slice(0,3).map((line,i)=>text(line,x+165,y+66+i*20,safe(line,19,274),'#f8f6e5')).join('');
+ }).join(''):'';
  const score=route==='scoreboard'?g.rows.map((r,i)=>{
   const x=i===0?590:225;
   return '<rect x="'+(x-158)+'" y="146" width="316" height="235" rx="26" fill="#ffffff" fill-opacity=".08" stroke="'+color+'" stroke-opacity=".46"/>'+
@@ -63,7 +81,7 @@ export function renderVisualFamily(g,text){
    text(key,x+169,y+(value?43:67),safe(key,27,305),color)+(value?text(value,x+169,y+84,safe(value,23,305),'#fff3d4'):'');
  }).join(''):'';
  return '<g data-layer="editorial-'+route+'"><rect x="34" y="45" width="751" height="398" rx="27" fill="'+panel+'" stroke="'+color+'" stroke-opacity=".62"/>'+
-  heads+(score||notice||digest||rows)+
+  heads+(network||score||notice||digest||rows)+
   (route==='steps'||route==='ordered-periods'?'<path d="M729 '+(top+space*.46)+'V'+(top+(n-1)*space+space*.46)+'" stroke="'+color+'" stroke-opacity=".54" stroke-width="1"/>':'')+
   (unit?text(unit,405,429,safe(unit,20,660),'#d9c99c'):'')+'</g>';
 }

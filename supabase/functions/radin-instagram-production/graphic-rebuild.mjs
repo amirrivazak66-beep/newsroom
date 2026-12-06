@@ -19,7 +19,7 @@ export function validateGraphicRebuild(p,slide,allSlides){
  if(!g||!['none','table','graphic'].includes(g.kind)||!measured(g.title,0,44)||!measured(g.unit,0,52)||!Array.isArray(g.rows))throw Error('poster_graphic_invalid');
  if((g.narrative!==undefined&&!NARRATIVES.includes(g.narrative))||(g.topic!==undefined&&!TOPICS.includes(g.topic)))throw Error('poster_graphic_invalid');
  if(g.kind==='none'){if(g.rows.length||g.title||g.unit)throw Error('poster_graphic_invalid');return;}
- if(p.photo_usable!==false||!g.title.trim()||!g.rows.length||g.rows.length>(g.kind==='graphic'?6:10))throw Error('poster_graphic_invalid');
+ if(p.photo_usable!==false||!g.title.trim()||!g.rows.length||g.rows.length>(g.kind==='graphic'&&g.narrative!=='map'?6:10))throw Error('poster_graphic_invalid');
  const labels=new Set();
 
  for(const row of g.rows){

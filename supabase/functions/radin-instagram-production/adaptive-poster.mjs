@@ -14,25 +14,38 @@ export function adaptiveLayout(theme,hasPanel){
  if(theme.route==='scoreboard')return 'headline-score';
  return 'headline-first';
 }
+function safeFit(fitText,value,options,widthPx,maxLines){
+ const chars=String(value||'').trim().split(/\s+/);
+ for(let length=chars.length;length>=1;length--){
+  const s=chars.slice(0,length).join(' ')+(length===chars.length?'':'…');
+  try{
+   const block=fitText(s,options);if(block.lines.length>maxLines)continue;
+   const estimated=Math.max(1,...block.lines.map(line=>Array.from(line).length))*.78;
+   const size=Math.max(12,Math.min(block.size,Math.floor(widthPx/estimated)));
+   return {...block,size,step:Math.ceil(size*options.spacing)};
+  }catch(e){if(!['poster_text_does_not_fit','poster_word_too_long'].includes(e.message))throw e;}
+ }
+ return {lines:[],size:24,step:29};
+}
 export function buildAdaptivePoster({graphic,display,logoData,panel,photo,text,fitText}){
  const theme=resolveVisualFamily(graphic);if(!theme)return '';
  const visual=panel||photo||'',layout=adaptiveLayout(theme,Boolean(visual)),first=layout==='data-first';
  const isBrief=layout==='brief';
- const title=fitText(display.headline,{max:75,min:42,width:22,height:221,spacing:1.16});
+ const title=safeFit(fitText,display.headline,{max:72,min:38,width:19,height:208,spacing:1.16},930,3);
  const count=title.lines.length,base=first?747:isBrief?434:230;
  const minY=base+(3-count)*13;
  const titleMarkup=title.lines.map((s,i)=>text(s,540,minY+i*title.step,title.size,i===count-1&&count>1?theme.color:'#fff4df')).join('');
  const panelMarkup=visual?'<g transform="translate(40 '+(first?121:419)+') scale(1.22)">'+visual+'</g>':'';
- const summary=fitText(display.summary,{max:35,min:23,width:44,height:86,spacing:1.22});
+ const summary=safeFit(fitText,display.summary,{max:35,min:22,width:35,height:86,spacing:1.22},852,2);
  const summaryCenter=isBrief?948:1092;
  const note=summary.lines.length?'<rect x="76" y="'+(summaryCenter-75)+'" width="928" height="164" rx="32" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".58"/>'+
   text('جمع‌بندی',540,summaryCenter-26,25,theme.color)+summary.lines.map((s,i)=>text(s,540,summaryCenter+22+i*summary.step,summary.size,'#f8f2e7')).join(''):'';
- const kicker=fitText(display.kicker,{max:28,min:19,width:24,height:49}).lines[0]||'خبر روز';
+ const badge=safeFit(fitText,display.kicker,{max:27,min:18,width:22,height:48,spacing:1.1},350,1),kicker=badge.lines[0]||'خبر روز';
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" data-topic="'+theme.topic+'" data-layout="'+layout+'"><defs>'+
    '<linearGradient id="topic-bg" x2="0" y2="1"><stop stop-color="'+theme.bg+'"/><stop offset="1" stop-color="'+theme.shade+'"/></linearGradient></defs>'+
    '<rect width="1080" height="1350" fill="url(#topic-bg)"/>'+motif(theme)+
    '<image x="859" y="38" width="161" height="125" preserveAspectRatio="xMidYMid meet" href="'+logoData+'"/>'+
-   '<rect x="341" y="72" width="398" height="54" rx="27" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".68"/>'+text(kicker,540,108,27,theme.color)+
+   '<rect x="341" y="72" width="398" height="54" rx="27" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".68"/>'+text(kicker,540,108,badge.size,theme.color)+
    titleMarkup+panelMarkup+note+
    '<rect y="1270" width="1080" height="80" fill="'+theme.shade+'"/><path d="M0 1270H1080" stroke="'+theme.color+'" stroke-opacity=".75"/>'+
    '<text x="298" y="1320" fill="#fff3de" font-family="Vazirmatn" text-anchor="middle" font-size="31">@RadinNews</text><path d="M540 1291V1334" stroke="'+theme.color+'"/>'+

@@ -44,6 +44,7 @@ export function buildReferencePoster({poster,imageData,index,count,context={},pr
  let labelLines=labelExplicit,labelSize;
  if(labelExplicit.length>1){labelSize=Math.floor(Math.min(52,140/(labelExplicit.length*1.35),400/(Math.max(...labelExplicit.map(s=>s.length))*.5)));}
  else {const fitted=fitText(d.metricLabel,{max:52,min:29,width:16,height:144,spacing:1.3});labelLines=fitted.lines;labelSize=fitted.size;}
+ labelSize=Math.min(labelSize,Math.floor(350/(.76*Math.max(1,...labelLines.map(line=>Array.from(line).length)))));
  const labelStep=labelSize*1.32,labelY=938-(labelLines.length-1)*labelStep/2+labelSize*.34;
  const metricLines=d.numericMetric?[d.metric]:fitText(d.metric,{max:120,min:40,width:7,height:165,spacing:1.15}).lines;
  const metricSize=Math.floor(Math.min(d.numericMetric?188:124,410/(Math.max(1,...metricLines.map(s=>Array.from(s).length))*(d.numericMetric?0.55:0.62)),(d.numericMetric?205:170)/(metricLines.length*1.1)));

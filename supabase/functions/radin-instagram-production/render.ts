@@ -1,3 +1,5 @@
+import {preflightEditorialPoster} from './editorial-preflight.mjs';
+import {repairGraphicRebuild} from './graphic-rebuild.mjs';
 import {hasGraphicRebuild} from './graphic-rebuild.mjs';
 import {Resvg,initWasm} from 'npm:@resvg/resvg-wasm@2.6.2';
 import {buildReproductionPoster} from './core.mjs';
@@ -20,7 +22,7 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
   await phase('preparing');const fontBuffers=await fonts();
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
-   const poster=job.copy.posters[i],imageData=!legacy&&(poster.photo_usable===false||hasGraphicRebuild(poster))?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy,previousLayout,headerLayout});
+   const original=job.copy.posters[i],slides=job.copy.slides,guarded=!outputs.length&&job.output_count===1?preflightEditorialPoster(original,slides,job.input_snapshot?.caption):original,poster=guarded===original?original:repairGraphicRebuild(guarded,slides?.[original.source_index-1],slides),imageData=!legacy&&(poster.photo_usable===false||hasGraphicRebuild(poster))?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy,previousLayout,headerLayout});
    await phase('rasterizing');const png=new Resvg(svg,{fitTo:{mode:'width',value:864},font:{fontBuffers,defaultFontFamily:'Vazirmatn',loadSystemFonts:false},languages:['fa','en']}).render().asPng();
    await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+renderVersion+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
    const url=db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl;
