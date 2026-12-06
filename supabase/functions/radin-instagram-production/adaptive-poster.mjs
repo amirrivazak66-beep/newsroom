@@ -34,18 +34,21 @@ export function buildAdaptivePoster({graphic,display,logoData,panel,photo,text,f
  const title=safeFit(fitText,display.headline,{max:72,min:38,width:19,height:208,spacing:1.16},930,3);
  const count=title.lines.length,base=first?747:isBrief?434:230;
  const minY=base+(3-count)*13;
- const titleMarkup=title.lines.map((s,i)=>text(s,540,minY+i*title.step,title.size,i===count-1&&count>1?theme.color:'#fff4df')).join('');
+ const titleMarkup=title.lines.length?'<g data-part="headline" clip-path="url(#editorial-title)">'+
+  title.lines.map((s,i)=>text(s,540,minY+i*title.step,title.size,i===count-1&&count>1?theme.color:'#fff4df')).join('')+'</g>':'';
  const panelMarkup=visual?'<g transform="translate(40 '+(first?121:419)+') scale(1.22)">'+visual+'</g>':'';
  const summary=safeFit(fitText,display.summary,{max:35,min:22,width:35,height:86,spacing:1.22},852,2);
  const summaryCenter=isBrief?948:1092;
  const note=summary.lines.length?'<rect x="76" y="'+(summaryCenter-75)+'" width="928" height="164" rx="32" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".58"/>'+
-  text('جمع‌بندی',540,summaryCenter-26,25,theme.color)+summary.lines.map((s,i)=>text(s,540,summaryCenter+22+i*summary.step,summary.size,'#f8f2e7')).join(''):'';
+  text('جمع‌بندی',540,summaryCenter-26,25,theme.color)+'<g clip-path="url(#editorial-note)">'+summary.lines.map((s,i)=>text(s,540,summaryCenter+22+i*summary.step,summary.size,'#f8f2e7')).join('')+'</g>':'';
  const badge=safeFit(fitText,display.kicker,{max:27,min:18,width:22,height:48,spacing:1.1},350,1),kicker=badge.lines[0]||'خبر روز';
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" data-topic="'+theme.topic+'" data-layout="'+layout+'"><defs>'+
-   '<linearGradient id="topic-bg" x2="0" y2="1"><stop stop-color="'+theme.bg+'"/><stop offset="1" stop-color="'+theme.shade+'"/></linearGradient></defs>'+
+   '<linearGradient id="topic-bg" x2="0" y2="1"><stop stop-color="'+theme.bg+'"/><stop offset="1" stop-color="'+theme.shade+'"/></linearGradient>'+
+   '<clipPath id="editorial-title"><rect x="64" y="'+(base-82)+'" width="952" height="271"/></clipPath>'+
+   '<clipPath id="editorial-note"><rect x="94" y="'+(summaryCenter-16)+'" width="892" height="99"/></clipPath></defs>'+
    '<rect width="1080" height="1350" fill="url(#topic-bg)"/>'+motif(theme)+
    '<image x="859" y="38" width="161" height="125" preserveAspectRatio="xMidYMid meet" href="'+logoData+'"/>'+
-   '<rect x="341" y="72" width="398" height="54" rx="27" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".68"/>'+text(kicker,540,108,badge.size,theme.color)+
+   '<g data-part="topic"><rect x="341" y="72" width="398" height="54" rx="27" fill="'+theme.panel+'" stroke="'+theme.color+'" stroke-opacity=".68"/>'+text(kicker,540,108,badge.size,theme.color)+'</g>'+
    titleMarkup+panelMarkup+note+
    '<rect y="1270" width="1080" height="80" fill="'+theme.shade+'"/><path d="M0 1270H1080" stroke="'+theme.color+'" stroke-opacity=".75"/>'+
    '<text x="298" y="1320" fill="#fff3de" font-family="Vazirmatn" text-anchor="middle" font-size="31">@RadinNews</text><path d="M540 1291V1334" stroke="'+theme.color+'"/>'+

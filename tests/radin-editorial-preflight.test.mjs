@@ -25,3 +25,15 @@ test('new unknown and designed sources fail closed; a positively classified clea
  assert.equal(preflightEditorialPoster(original,[{...s,visual_kind:'designed'}]).photo_usable,false);
  assert.equal(preflightEditorialPoster(original,[{...s,visual_kind:'photo'}]).photo_usable,true);
 });
+test('delivery gate blocks a pasted graphic and retries rendering only as a clean one-output brief',async()=>{
+ const {assertEditorialOutput,renderCheckedOutput}=await import('../supabase/functions/radin-instagram-production/output-gate.mjs');
+ const corrected=preflightEditorialPoster(original,[chart]);
+ const make=p=>buildReproductionPoster({poster:p,imageData:'',index:1,count:1});
+ const good=make(corrected);assert.equal(assertEditorialOutput(good,corrected),good);
+ const bad=good.replace('</svg>','<image href="pasted-chart" /></svg>');
+ assert.throws(()=>assertEditorialOutput(bad,corrected),/poster_quality_blocked/);
+ let builds=0;
+ const rebuilt=renderCheckedOutput({poster:corrected,count:1,make:p=>{builds++;return builds===1?bad:make(p);}});
+ assert.equal(builds,2);assert.match(rebuilt,/data-layout="brief"/);assert.doesNotMatch(rebuilt,/pasted-chart/);
+ assert.throws(()=>renderCheckedOutput({poster:corrected,count:1,make:()=>bad}),/poster_quality_blocked/);
+});
