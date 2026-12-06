@@ -27,7 +27,7 @@ test('new unknown and designed sources fail closed; a positively classified clea
 });
 test('delivery gate blocks a pasted graphic and retries rendering only as a clean one-output brief',async()=>{
  const {assertEditorialOutput,renderCheckedOutput}=await import('../supabase/functions/radin-instagram-production/output-gate.mjs');
- const corrected=preflightEditorialPoster(original,[chart]);
+ const corrected={...preflightEditorialPoster(original,[chart]),chart_needs_calibration:false};
  const make=p=>buildReproductionPoster({poster:p,imageData:'',index:1,count:1});
  const good=make(corrected);assert.equal(assertEditorialOutput(good,corrected),good);
  const bad=good.replace('</svg>','<image href="pasted-chart" /></svg>');
@@ -37,3 +37,5 @@ test('delivery gate blocks a pasted graphic and retries rendering only as a clea
  assert.equal(builds,2);assert.match(rebuilt,/data-layout="brief"/);assert.doesNotMatch(rebuilt,/pasted-chart/);
  assert.throws(()=>renderCheckedOutput({poster:corrected,count:1,make:()=>bad}),/poster_quality_blocked/);
 });
+
+test('meaningful age axes block a role-only replacement, even if the SVG itself is brand-compliant',async()=>{const {renderCheckedOutput}=await import('../supabase/functions/radin-instagram-production/output-gate.mjs');const p=preflightEditorialPoster(original,[chart]);assert.equal(p.chart_needs_calibration,true);assert.throws(()=>renderCheckedOutput({poster:p,count:1,make:()=>assert.fail('never generate incomplete replacement')}),/poster_chart_needs_calibration/);});

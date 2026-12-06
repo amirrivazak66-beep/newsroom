@@ -10,7 +10,7 @@ function motif(theme){
 }
 export function adaptiveLayout(theme,hasPanel){
  if(!hasPanel)return 'brief';
- if(theme.route==='bars'||theme.route==='ordered-periods'||theme.route==='table')return 'data-first';
+ if(theme.route==='interval'||theme.route==='bars'||theme.route==='ordered-periods'||theme.route==='table')return 'data-first';
  if(theme.route==='scoreboard')return 'headline-score';
  return 'headline-first';
 }

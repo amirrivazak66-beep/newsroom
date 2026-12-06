@@ -13,9 +13,10 @@ export function assertEditorialOutput(svg,p){
  return svg;
 }
 export function renderCheckedOutput({poster,count,make}){
+ if(count===1&&poster.chart_needs_calibration)throw Error('poster_chart_needs_calibration');
  if(!isEditorialOutput(poster,count))return make(poster);
  try{return assertEditorialOutput(make(poster),poster);}catch(e){
-  if(e?.message!=='poster_quality_blocked')throw e;
+  if(e?.message!=='poster_quality_blocked'||resolveVisualFamily(poster.graphic)?.route==='interval')throw e;
   // Do not retry a provider or reinsert the input raster. Use the same supported title and summary.
   const brief={...poster,photo_usable:false,graphic:{kind:'none',narrative:'digest',topic:poster.graphic.topic,title:'',unit:'',rows:[]}};
   return assertEditorialOutput(make(brief),brief);

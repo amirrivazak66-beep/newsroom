@@ -1,3 +1,4 @@
+import {intervalsFromVerifiedRows} from './interval-chart.mjs';
 import {TOPICS,NARRATIVES,relationshipGroup} from './visual-family.mjs';
 export const VISUAL_KINDS=Object.freeze(['photo','table','chart','designed','mixed','unknown']);
 const latin=s=>String(s??'').replace(/[۰-۹٠-٩]/g,d=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10]);
@@ -14,6 +15,11 @@ export function classifySourceVisual(slide){
  if(structure)return 'chart';
  if(VISUAL_KINDS.includes(slide.visual_kind))return slide.visual_kind;
  return 'unknown';
+}
+export function sourceNeedsIntervalAxis(slide){
+ if(classifySourceVisual(slide)!=='chart')return false;
+ const s=flat(slide.text),nums=latin(s).match(/\b\d+\b/g)??[];
+ return nums.length>=4&&(/سن شما/.test(s)&&/افراد در زندگی شما/.test(s)||/محور/.test(s)&&/بازه|آغاز.{0,18}پایان|شروع.{0,18}پایان/.test(s));
 }
 function inferredTopic(s){
  if(relations(s))return 'society';
@@ -88,7 +94,9 @@ export function preflightEditorialPoster(p,slides,caption=''){
  }else if(NARRATIVES.includes(graphic.narrative))graphic={...graphic,topic};
  const headline=supportedTitle(p.headline,source)?p.headline:sourceTitle(slides)||p.headline;
  const groundedMetric=/\d/.test(latin(p.highlight));
- return {...p,headline,kicker:badge,source_label:'',graphic,photo_usable:!early&&kind==='photo'&&p.photo_usable===true,
+ // When the axis carries the point of the graphic, a qualitative substitute is not an equivalent output.
+ const chart_needs_calibration=sourceNeedsIntervalAxis(chosen)&&!intervalsFromVerifiedRows(graphic);
+ return {...p,headline,kicker:badge,chart_needs_calibration,source_label:'',graphic,photo_usable:!early&&kind==='photo'&&p.photo_usable===true,
   ...(headline!==p.headline?{headline_top:'',headline_bottom:''}:{}),
   ...(!groundedMetric?{highlight:'',highlight_label:''}:{})};
 }

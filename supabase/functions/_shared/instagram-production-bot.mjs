@@ -23,6 +23,7 @@ export async function handleInstagramProduction({db,telegram,answerCallback,upda
   }
   if(job.state==='ready'){await send('🎨 '+job.output_count+' پوستر آماده شد و پیش‌نمایش‌ها در همین گفت‌وگو قرار دارند.\nبرای نمایش کپشن و دکمهٔ تأیید صف، خروجی را انتخاب کنید. هنوز هیچ خبری منتشر نشده است.',[[{text:'✅ استفاده از خروجی و نمایش تأیید صف',callback_data:'igp:apply:'+job.id}],back]);return;}
   if(job.state==='applied'){await deliverPreview(db,job.item_id,chat.id,botToken,true);return;}
+  if(job.state==='failed'&&job.error_code==='poster_chart_needs_calibration'){await send('محور یا انتهای خط‌های نمودار از متن قابل‌تأیید نیست. برای اینکه عدد یا بخشی از نمودار حذف یا حدس زده نشود، خروجی ناقص نساختم. این درخواست خواندن پولی را خودکار تکرار نمی‌کند و خبر منتشر نشده است.',[back]);return;}
   await send('🎨 وضعیت بازتولید پوستر: '+job.state+(job.error_code?'\nکد پیگیری: '+job.error_code:'')+'\n'+(['failed','unknown'].includes(job.state)?'این مرحله کامل نشده است؛ خواندن پولی خودکار تکرار نمی‌شود. می‌توانید اصل رسانه را برای صف انتخاب کنید.':'پردازش ثبت شده است؛ وضعیت را از همین دکمه بررسی کنید.')+'\nخبر منتشر نشده است.',[...(job.state==='failed'&&job.copy?[[{text:'🛠 ادامهٔ ساخت از متن ذخیره‌شده؛ بدون خواندن پولی مجدد',callback_data:'igp:render:'+job.id}]]:[]),status,back]);
  };
  try{

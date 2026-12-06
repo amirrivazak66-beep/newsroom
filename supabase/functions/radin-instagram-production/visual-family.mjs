@@ -1,4 +1,5 @@
-export const NARRATIVES=Object.freeze(['guide','comparison','trend','notice','digest','score','map']);
+import {drawIntervalChart,intervalsFromVerifiedRows} from './interval-chart.mjs';
+export const NARRATIVES=Object.freeze(['guide','comparison','trend','notice','digest','score','map','interval']);
 export const TOPICS=Object.freeze(['career','economy','politics','society','sports','health','technology','culture','logistics','general']);
 const styles=Object.freeze({
  career:{color:'#95dec2',icon:'M-16 13h8v-9h8v-9h8v-9h8'},
@@ -27,7 +28,7 @@ export function resolveVisualFamily(g){
  const n=Array.isArray(g.rows)?g.rows.length:0;
  const numbers=g.rows?.map(r=>number(r.value))??[];
  const numeric=n>=2&&Boolean(g.unit?.trim())&&numbers.every(Number.isFinite)&&numbers.some(v=>v>0);
- const route=g.narrative==='map'&&g.topic==='society'&&new Set(g.rows.map(r=>relationshipGroup(r.label)).filter(x=>x>=0)).size>=2?'network'
+ const route=intervalsFromVerifiedRows(g)?'interval':g.narrative==='map'&&g.topic==='society'&&new Set(g.rows.map(r=>relationshipGroup(r.label)).filter(x=>x>=0)).size>=2?'network'
   :g.narrative==='score'&&n===2&&numbers.every(Number.isFinite)?'scoreboard'
   :g.narrative==='comparison'&&numeric&&n<=6?'bars'
   :g.narrative==='trend'&&numeric&&n<=6&&g.rows.every(r=>/[0-9۰-۹٠-٩]/u.test(r.label))?'ordered-periods'
@@ -37,12 +38,18 @@ export function resolveVisualFamily(g){
 }
 export function renderVisualFamily(g,text){
  const f=resolveVisualFamily(g);
- if(!f||f.route==='table'||(f.route!=='network'&&g.rows.length>6))return '';
+ if(!f||f.route==='table'||(!['network','interval'].includes(f.route)&&g.rows.length>6))return '';
  const {route,color,icon,panel}=f;
  if(!Array.isArray(g.rows)||!g.rows.length)return '';
  const safe=(s,max,w)=>Math.max(14,Math.min(max,Math.floor(w/(Math.max(1,Array.from(s).length)*.78))));
  const label=s=>fa(s.trim());
  const mark=(x,y)=>'<path d="'+icon+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate('+x+' '+y+')"/>';
+ if(route==='interval'){
+  const intervals=intervalsFromVerifiedRows(g);
+  return '<g><rect x="34" y="45" width="751" height="398" rx="27" fill="'+panel+'" stroke="'+color+'" stroke-opacity=".62"/>'+
+   mark(724,86)+text(label(g.title),396,95,safe(g.title,31,590),'#fff3d4')+
+   drawIntervalChart(intervals,text,{axisLabel:g.unit,x:66,width:466,labelX:640,top:172,rowGap:Math.min(43,Math.floor(244/g.rows.length))})+'</g>';
+ }
  const n=g.rows.length,top=125,space=Math.min(67,Math.floor(275/n));
  const max=Math.max(...g.rows.map(r=>number(r.value)),1);
  const rows=g.rows.map((r,i)=>{
