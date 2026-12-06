@@ -11,7 +11,9 @@ export function nativeStorySource(item, jobs, actor) {
     const applied=job.state==="applied"&&job.source_revision+1===item.editorial_revision&&item.instagram_media?.[0]?.file_id===job.outputs?.[0]?.file_id;
     return job.item_id===item.id && String(job.actor_id)===String(actor) && (current||applied) &&
       job.output_count===1 && job.outputs?.length===1 && job.outputs[0]?.type==="photo" &&
-      job.outputs[0]?.render_version===NATIVE_POSTER_VERSION && !!job.outputs[0]?.file_id &&
+      (job.outputs[0]?.render_version===NATIVE_POSTER_VERSION ||
+        (job.outputs[0]?.render_version==="radin-reference-map-v1" && job.copy?.reference_visual?.family==="map" && job.copy.reference_visual.reviewed===true && job.copy.reference_visual.mediaKey===job.input_snapshot?.media?.[job.copy.reference_visual.sourceIndex-1]?.storage_path)) &&
+      !!job.outputs[0]?.file_id &&
       job.copy?.posters?.length===1&&job.copy.caption?.endsWith(RADIN_REPRODUCTION_SIGNATURE);
   })??null;
 }
