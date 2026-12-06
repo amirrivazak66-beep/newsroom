@@ -68,6 +68,26 @@ function translated(source,text,{force=false,limit=2400}={}){
   if(force&&/إ|ة|\bالذي|\bالتي|(?:^|\s)(?:هذا|هذه|منذ|إلى|ارتفع|انخفض)\s/u.test(source)&&comparable(source)===comparable(text))throw Error("poster_translation_needs_review");
   return text.trim();
 }
+// Physical line wrapping is not a content boundary in a short leading heading.
+// Match only when the ordered numbered body is independently lined up.
+function alignSlideTitleWrap(before, after) {
+  const anchors = rows => rows.flatMap((line,index)=>{
+    const m=digitKey(line).match(/^(\d{1,2})\s*[.)،:ـ-]\s*\p{L}/u);
+    return m ? [{index,ordinal:Number(m[1])}] : [];
+  });
+  const a=anchors(before),b=anchors(after);
+  if(a.length<3||a.length!==b.length||a[0].ordinal!==1)throw Error("poster_translation_slide_alignment");
+  const x=a[0].index,y=b[0].index;
+  const title=rows=>rows.length>=1&&rows.length<=3&&rows.join(" ").length<=145&&rows.every(row=>
+    /\p{L}/u.test(row)&&!/^[-–—•✓✔▪*]|\n|[.!?؛؟:]$/u.test(row));
+  if(!title(before.slice(0,x))||!title(after.slice(0,y))||
+     before.length-x!==after.length-y||
+     a.some((mark,i)=>mark.ordinal!==i+1||b[i].ordinal!==mark.ordinal||mark.index-x!==b[i].index-y)) {
+    throw Error("poster_translation_slide_alignment");
+  }
+  return [[before.slice(0,x).join(" "),after.slice(0,y).join(" ")],
+    ...before.slice(x).map((line,i)=>[line,after[y+i]])];
+}
 export function localizePosterOutput(value,job,readNumberedList){
   const sources=job.input_snapshot??{};
   const slides=value.slides??[];
@@ -83,8 +103,8 @@ export function localizePosterOutput(value,job,readNumberedList){
     const before=lines(slide.text).filter(l=>!provenanceLine(l)),after=lines(slide.text_fa).filter(l=>!provenanceLine(l));
     const needs=foreignFlag(slide.source_language)||sourceNeedsPersian(slide.text)||sameScriptForeign(slide.text);
     if(before.length&&needs){
-      if(before.length!==after.length)throw Error("poster_translation_slide_alignment");
-      result.slideText.push(before.map((raw,i)=>translated(raw,after[i],{force:true,limit:700})).join("\n"));
+      const pairs=before.length===after.length ? before.map((raw,i)=>[raw,after[i]]) : alignSlideTitleWrap(before,after);
+      result.slideText.push(pairs.map(([raw,fa])=>translated(raw,fa,{force:true,limit:700})).join("\n"));
     }else result.slideText.push(slide.text);
   }
   for(const p of value.posters??[]){
