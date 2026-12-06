@@ -25,7 +25,7 @@ const symbols={
 const iconRules=[
   [/کارت اعتباری/u,"card"],[/پس‌انداز|پس انداز/u,"saving"],[/بدهی/u,"receipt"],[/خرید/u,"bag"],
   [/مهارت|آموزش/u,"skill"],[/دیگران|گروه|اجتماع|رابطه/u,"people"],[/برنامه|زمان/u,"calendar"],
-  [/دخل|هزینه/u,"ledger"],[/خرج|درآمد|بودجه/u,"wallet"],[/رشد|روند|مالی|اقتصاد/u,"trend"],[/مسابقه|ورزش/u,"sport"],
+  [/دخل|هزینه/u,"ledger"],[/خرج|درآمد|بودجه/u,"wallet"],[/رشد|روند|مالی|اقتصاد/u,"trend"],[/مسابقه|ورزش|تمرین|رقابت|بازیکن/u,"sport"],
   [/کتاب|مطالعه/u,"book"],
 ];
 const sectionColors=[
@@ -53,6 +53,85 @@ export function storyIllustrationPlan({titleLines,tag,sections},evidenceRows){
   });
   return {titleLines,tag,heroIcon:editorialStoryIcon(tag),sections:normalized};
 }
+
+const financialSections = [
+  { title:"الگوی خرج‌کردن",icon:"wallet", rules:[
+    [/بیشتر از درآمد.*خرج|خرج.*بیشتر از درآمد/u,"خرج بیشتر از درآمد","wallet"],
+    [/خرید.*احساسی/u,"خرید احساسی و غیرضروری","bag"],
+    [/تحت تأثیر دیگران.*خرج/u,"خرج‌کردن تحت تأثیر دیگران","people"],
+  ]},
+  { title:"برنامه و پس‌انداز",icon:"saving", rules:[
+    [/مقدار کمی.*پس‌انداز نمی‌کنی/u,"پس‌انداز نکردن، حتی کم","saving"],
+    [/برای پولت برنامه مشخصی نداری/u,"نداشتن برنامهٔ مالی","calendar"],
+    [/دخل‌وخرجت رو مدیریت نمی‌کنی/u,"مدیریت نکردن دخل‌وخرج","ledger"],
+  ]},
+  { title:"اعتبار، بدهی و مهارت",icon:"trend", rules:[
+    [/بدون فکر از کارت اعتباری استفاده می‌کنی/u,"استفادهٔ نسنجیده از کارت اعتباری","card"],
+    [/بدهی‌های غیرضروری جمع می‌کنی/u,"انباشتن بدهی‌های غیرضروری","receipt"],
+    [/برای افزایش درآمدت مهارت جدید یاد نمی‌گیری/u,"یاد نگرفتن مهارت برای رشد درآمد","skill"],
+  ]},
+];
+const stricterFinanceLabels=[
+  "بیشتر از درآمدت خرج می‌کنی","خریدهای احساسی و غیرضروری داری","تحت تأثیر دیگران پول خرج می‌کنی",
+  "حتی مقدار کمی هم پس‌انداز نمی‌کنی","برای پولت برنامه مشخصی نداری","دخل‌وخرجت رو مدیریت نمی‌کنی",
+  "بدون فکر از کارت اعتباری استفاده می‌کنی","بدهی‌های غیرضروری جمع می‌کنی","برای افزایش درآمدت مهارت جدید یاد نمی‌گیری",
+];
+const themeMatchers=[
+  [/ورزش|فوتبال|مسابقه/u,"#192e39","#091824","sport"],
+  [/اجتماع|جامعه|رابطه/u,"#16343e","#0c1d31","people"],
+  [/آموزش|علم|فناوری/u,"#222f46","#10182a","book"],
+  [/سیاست|سیاسی/u,"#2b2940","#10182b","globe"],
+];
+function balancedTitle(title){
+  if(title==="عادت‌های مالی که بهتر است بازبینی کنیم")return ["عادت‌های مالی","که بهتر است بازبینی کنیم"];
+  const words=String(title??"").split(/\s+/u).filter(Boolean);
+  if(words.length<2)return null;
+  let best=null,delta=Infinity;
+  for(let i=1;i<words.length;i++){
+    const a=words.slice(0,i).join(" "),b=words.slice(i).join(" ");
+    if(a.length<=23&&b.length<=23&&Math.abs(a.length-b.length)<delta){best=[a,b];delta=Math.abs(a.length-b.length);}
+  }
+  return best;
+}
+export function deriveIllustratedStoryPlan(plan){
+  const rows=plan?.rows;
+  if(!Array.isArray(rows)||rows.length<4||rows.length>9||rows.some(r=>!safeText(r?.label)||r.value))return null;
+  const titleLines=balancedTitle(plan.headline);
+  if(!titleLines)return null;
+  const evidence=rows.map((r,i)=>({id:String(i+1),label:r.label}));
+  const knownFinancial=/مالی|پول|اقتصاد/u.test(plan.kicker) && rows.length===9 &&
+    rows.every(r=>stricterFinanceLabels.includes(r.label))&&new Set(rows.map(r=>r.label)).size===9;
+  let sections;
+  if(knownFinancial){
+    sections=financialSections.map(({title,icon,rules})=>({title,icon,rows:rules.map(([re,label,icon2])=>{
+      const from=evidence.find(r=>re.test(r.label));
+      return from ? {id:from.id,label,icon:icon2} : null;
+    })}));
+    if(sections.some(s=>s.rows.some(r=>!r)))return null;
+  } else {
+    if(evidence.some(r=>r.label.length>34))return null;
+    const prefix=["نکات آغازین","نکات تکمیلی","ادامهٔ مرور"];
+    const groupCount=Math.ceil(evidence.length/3);
+    const perGroup=Math.floor(evidence.length/groupCount),extras=evidence.length%groupCount;
+    let start=0;
+    sections=Array.from({length:groupCount},(_,i)=>{
+      const group=evidence.slice(start,start+perGroup+(i<extras?1:0));
+      start+=group.length;
+      const icon=group.map(r=>editorialStoryIcon(r.label)).find(name=>name!=="story");
+      return {title:prefix[i],rows:group,...(icon?{icon}:{})};
+    });
+  }
+  try{
+    const out=storyIllustrationPlan({titleLines,tag:plan.kicker,sections},evidence);
+    const theme=themeMatchers.find(([match])=>match.test(plan.kicker));
+    if(theme){out.background=[theme[1],theme[2]];out.heroIcon=theme[3];}
+    return out;
+  }catch(e){if(!/^story_illustration_/u.test(e.message))throw e;return null;}
+}
+export function storyRowIcon(label,x,y,color){
+  if(!/^#[a-f\d]{6}$/iu.test(color)||!Number.isFinite(x)||!Number.isFinite(y))throw Error("story_illustration_icon_invalid");
+  return illustration(editorialStoryIcon(label),x,y,.67,color);
+}
 function illustration(icon,cx,cy,scale,color,sw=2.2){
   if(!Object.hasOwn(symbols,icon))throw Error("story_illustration_icon_invalid");
   return '<path data-icon="'+icon+'" d="'+symbols[icon]+'" transform="translate('+(cx-21*scale)+' '+(cy-21*scale)+') scale('+scale+')" fill="none" stroke="'+color+'" stroke-width="'+sw+'" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -79,8 +158,10 @@ export function drawIllustratedStory(plan,logo){
   }).join("");
   const softTop='<g opacity=".43" fill="none" stroke="#92bbab" stroke-width="1.5"><path d="M0 136Q224 188 536 109T1080 111M0 166Q212 212 540 139T1080 141M0 97Q225 144 533 73T1080 74"/><circle cx="225" cy="144" r="13"/><circle cx="730" cy="81" r="19"/></g>';
   const softBottom='<g opacity=".35" fill="none" stroke="#92bbab" stroke-width="1.5"><path d="M0 1828Q290 1769 571 1831T1080 1810M0 1861Q290 1802 571 1862T1080 1841"/><circle cx="621" cy="1841" r="18"/><circle cx="250" cy="1806" r="15"/></g>';
+  const [startColor,endColor]=plan.background??["#1b3030","#091a22"];
+  const rgb=color=>/^#[a-f\d]{6}$/iu.test(color)?color:"#1b3030";
   return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">'+
-    '<defs><linearGradient id="story-base-v2" x2="0" y2="1"><stop stop-color="#1b3030"/><stop offset="1" stop-color="#091a22"/></linearGradient></defs>'+
+    '<defs><linearGradient id="story-base-v2" x2="0" y2="1"><stop stop-color="'+rgb(startColor)+'"/><stop offset="1" stop-color="'+rgb(endColor)+'"/></linearGradient></defs>'+
     '<rect width="1080" height="1920" fill="url(#story-base-v2)"/>'+softTop+softBottom+
     '<image x="779" y="215" width="252" height="164" preserveAspectRatio="xMidYMid meet" href="'+logo+'"/>'+
     '<rect x="52" y="258" width="345" height="60" rx="28" fill="#223f3b" stroke="#79a89c"/>'+text(plan.tag,224,299,STORY_TYPE.tag,"#bee9d8")+
