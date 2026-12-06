@@ -13,13 +13,13 @@ async function fonts(){
 export async function executePosterRender({db,job,botToken}:{db:any,job:any,botToken:string}){
  const outputs=[...(job.outputs||[])];let sending=false;
  // A partly rendered album retains its first slide’s layout until completion.
- const legacy=outputs[0]?.render_version==='reference-gold-v3',renderVersion=legacy?'reference-gold-v3':POSTER_RENDER_VERSION;
+ const existingVersion=outputs[0]?.render_version,legacy=existingVersion==='reference-gold-v3',previousLayout=existingVersion==='reference-gold-v4',renderVersion=legacy||previousLayout?existingVersion:POSTER_RENDER_VERSION;
  const phase=async value=>{const r=await db.from('instagram_poster_jobs').update({render_phase:value,render_index:outputs.length,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(r.error||!r.data)throw Error('poster_render_checkpoint_uncertain');};
  try{
   await phase('preparing');const fontBuffers=await fonts();
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
-   const poster=job.copy.posters[i],imageData=!legacy&&poster.photo_usable===false?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy});
+   const poster=job.copy.posters[i],imageData=!legacy&&poster.photo_usable===false?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),svg=buildReproductionPoster({poster,imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy,previousLayout});
    await phase('rasterizing');const png=new Resvg(svg,{fitTo:{mode:'width',value:864},font:{fontBuffers,defaultFontFamily:'Vazirmatn',loadSystemFonts:false},languages:['fa','en']}).render().asPng();
    await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+renderVersion+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
    const url=db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl;

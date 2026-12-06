@@ -90,10 +90,10 @@ export function posterImageGeometry(data){
  else if(String.fromCharCode(...bytes.slice(12,16))==='VP8L'&&bytes.length>=25){const bits=v.getUint32(21,true);width=1+(bits&16383);height=1+((bits>>>14)&16383);}
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<20||height<20||width*height>12000000)throw Error('poster_image_geometry_invalid');return {width,height};
 }
-export function buildReproductionPoster({poster,imageData,index,count,context={},legacy=false}){
- if(!legacy&&poster.photo_usable===false){posterLayouts(poster);return buildReferencePoster({poster,imageData:'',index,count,context},{escape,fitText:fitPosterText,geometry:{width:1080,height:600}});}
+export function buildReproductionPoster({poster,imageData,index,count,context={},legacy=false,previousLayout=false}){
+ if(!legacy&&poster.photo_usable===false){posterLayouts(poster);return buildReferencePoster({poster,imageData:'',index,count,context,previousLayout},{escape,fitText:fitPosterText,geometry:{width:1080,height:600}});}
  if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(imageData))throw Error('poster_image_invalid');
- posterLayouts(poster);return (legacy?buildLegacyReferencePoster:buildReferencePoster)({poster,imageData,index,count,context},{escape,fitText:fitPosterText,geometry:posterImageGeometry(imageData)});
+ posterLayouts(poster);return (legacy?buildLegacyReferencePoster:buildReferencePoster)({poster,imageData,index,count,context,previousLayout},{escape,fitText:fitPosterText,geometry:posterImageGeometry(imageData)});
 }
 export async function executePosterRead({db,job,request,key}){
  let external=false,receipt=false,eventId=null;
