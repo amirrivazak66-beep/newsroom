@@ -1,3 +1,4 @@
+import {referenceReleaseDecision} from './reference-release-gate.mjs';
 import {renderCheckedOutput} from './output-gate.mjs';
 import {preflightEditorialPoster} from './editorial-preflight.mjs';
 import {repairGraphicRebuild} from './graphic-rebuild.mjs';
@@ -32,8 +33,10 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
    const original=job.copy.posters[i],reference=renderReferenceForJob({job,poster:original,atlas:europeReferenceAtlas,logoData:'data:image/png;base64,'+RADIN_INFOGRAPHIC_LOGO_BASE64});
+   const visualDecision=referenceReleaseDecision(job,reference);
+   if(visualDecision.mode==='review')throw Error(visualDecision.reason);
    let svg=reference?.svg;
-   if(!svg){
+   if(visualDecision.mode==='plain'){
     const slides=job.copy.slides,guarded=!outputs.length&&job.output_count===1?preflightEditorialPoster(original,slides,job.input_snapshot?.caption):original,poster=guarded===original?original:repairGraphicRebuild(guarded,slides?.[original.source_index-1],slides),imageData=!legacy&&(poster.photo_usable===false||hasGraphicRebuild(poster))?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),rendered=renderCheckedOutput({poster,count:job.output_count,make:(checked:any)=>buildReproductionPoster({poster:checked,imageData:checked.photo_usable===false?'':imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy,previousLayout,headerLayout})});
     svg=rendered;
    }
@@ -48,5 +51,5 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
    const saved=await db.from('instagram_poster_jobs').update({outputs,render_phase:'checkpointed',updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(saved.error||!saved.data)throw Error('poster_preview_receipt_uncertain');sending=false;
   }
   const done=await db.from('instagram_poster_jobs').update({state:outputs.length===job.output_count?'ready':'review',render_phase:outputs.length===job.output_count?'complete':'checkpointed',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(done.error||!done.data)throw Error('poster_receipt_uncertain');
- }catch(e){const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'poster_render_failed';await db.from('instagram_poster_jobs').update({state:sending?'unknown':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering');}
+ }catch(e){const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'poster_render_failed';await db.from('instagram_poster_jobs').update({state:sending?'unknown':(code==='reference_visual_rebuild_needs_review'||code==='reference_visual_inventory_incomplete'||code==='reference_map_needs_review')?'review':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering');}
 }
