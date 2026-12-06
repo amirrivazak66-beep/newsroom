@@ -31,6 +31,7 @@ export function rememberApprovedReference(ledger,example){
 }
 const initial=[
  {id:"radin-weather-map-telegram-approved",status:"editor_approved",features:{family:"map",profile:"telegram",encoding:"region-color",layout:"geographic",density:"dense"},recipe:"europe-reference-map"},
+ {id:"radin-weather-map-story-approved",status:"editor_approved",features:{family:"map",profile:"story",encoding:"region-color",layout:"geographic",density:"dense"},recipe:"europe-reference-map-story"},
  {id:"radin-relationship-interval-story-approved",status:"editor_approved",features:{family:"interval",profile:"story",encoding:"measured-axis",layout:"timeline",density:"dense"},recipe:"editorial-interval-story"},
  {id:"radin-illustrated-finance-story-approved",status:"editor_approved",features:{family:"diagram",profile:"story",encoding:"grouped-list",layout:"groups",density:"medium"},recipe:"editorial-illustrated-list-story"},
 ];
