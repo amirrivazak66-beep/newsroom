@@ -1,0 +1,8 @@
+{
+  "name": "radin-telegram-webhook",
+  "version": 149,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "d35e55a1dc095a098e50425af068869eff2c8324c2b252aa8ed533dc778529b4",
+  "scope": "Private Story package rendering only after explicit button click; stored exact source version; no publishing."
+}
