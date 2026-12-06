@@ -1,0 +1,8 @@
+{
+  "name": "radin-instagram-production",
+  "version": 20,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "22966450d7d6bbfecce016656bc3a6b378d059e3995deb1b2f43eff3dcfaaac8",
+  "scope": "Activate reviewed-example selection and same-structure map gate. Telegram maps require reviewed source-linked geography. Map Story remains approval-gated."
+}
