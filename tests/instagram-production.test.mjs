@@ -18,8 +18,8 @@ test('direct original reel bypasses cover selection, AI and watermark request; o
  const r=await run('igp:wmconfirm:'+id,{result:{item_id:id}});assert.equal(r.calls[0].action,'watermark');
 });
 test('quote is in toman and does not run OCR, reading/render/apply each require separate buttons',async()=>{
- const job={id,item_id:id,state:'quoted',output_count:2,cap_usd:.026,input_snapshot:{title:'تیتر خبر',media:[{},{}]}};
- const q=await run('igp:quote:'+id+':2',{result:{job}});assert.equal(q.calls[0].action,'quote');assert.match(q.sent[0].text,/۷٬۸۷۸ تومان/);assert.doesNotMatch(q.sent[0].text,/\$/);assert.ok(q.sent[0].reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='igp:read:'+id));
+ const job={id,item_id:id,state:'quoted',output_count:1,cap_usd:.026,input_snapshot:{title:'تیتر خبر',media:[{},{}]}};
+ const q=await run('igp:quote:'+id+':2',{result:{job}});assert.deepEqual(q.calls[0],{actor:123,action:'quote',id,count:1});assert.match(q.sent[0].text,/۷٬۸۷۸ تومان/);assert.doesNotMatch(q.sent[0].text,/\$/);assert.ok(q.sent[0].reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='igp:read:'+id));
  const status=await run('igp:status:'+id,{result:{job:{...job,state:'unknown',error_code:'worker_interrupted_no_automatic_retry'}}});assert.equal(status.calls[0].action,'status');assert.equal(status.calls.length,1);assert.match(status.sent[0].text,/خودکار تکرار نمی‌شود/);
 });
 test('poster copy combines caption numbers and all image transcripts, rejects unreadable slides and invented numbers',()=>{
@@ -31,3 +31,5 @@ test('poster copy combines caption numbers and all image transcripts, rejects un
 test('watermark reserves an external band and constrains logo to that band in images and videos',()=>{for(const kind of ['image','video']){const t=instagramSafeFooterTransform(kind);assert.match(t,/c_pad.*h_1.16/);assert.match(t,/c_fit,fl_relative,w_0.12,h_0.08/);assert.match(t,/g_south_east/);assert.ok(t.indexOf('c_pad')<t.indexOf('l_newsroom'));}});
 
 test('carousel progress offers explicit render-only continuation without repeating paid reading',async()=>{const job={id,item_id:id,output_count:2,input_snapshot:{media:[{},{}]},outputs:[{}],copy:{posters:[{headline:'تیتر خبر',body:'متن خبر کامل',highlight:''}],caption:'کپشن کامل خبر'}};let r=await run('igp:render:'+id,{result:{job:{...job,state:'review'}}});assert.deepEqual(r.calls.map(c=>c.action),['render']);assert.match(r.sent.at(-1).text,/1 از 2/);assert.ok(r.sent.at(-1).reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='igp:render:'+id));r=await run('igp:render:'+id,{result:{job:{...job,state:'ready',outputs:[{},{}]}}});assert.equal(r.calls.length,1);assert.match(r.sent.at(-1).text,/پوستر آماده/);});
+
+test('new design menu allows only one output and is read-free',async()=>{const r=await run('igp:design:'+id);assert.equal(r.calls.length,0);assert.deepEqual(r.sent[0].reply_markup.inline_keyboard.flat().filter(b=>b.callback_data.startsWith('igp:quote:')).map(b=>b.callback_data),['igp:quote:'+id+':1']);assert.doesNotMatch(r.sent[0].text,/پوستر اسلایدی/);});

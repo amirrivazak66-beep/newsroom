@@ -19,7 +19,7 @@ Deno.serve(async req=>{
  if(cronMode&&!['render','status','approved_artwork'].includes(body.action))return json({error:'saved_work_only_maintenance'},403);
  const owners=[...(Deno.env.get('ADMIN_USER_IDS')||'').split(','),'269401462','9129058355'],staff=[...owners,...await activeAssistantIds(db)];if(!staff.includes(String(body.actor)))return json({error:'access_denied'},403);
  if(body.action==='approved_artwork'&&!owners.includes(String(body.actor)))return json({error:'owner_required'},403);
- const r=await db.rpc('instagram_production_action',{p_actor:body.actor,p_action:body.action==='approved_artwork'?'status':body.action,p_id:body.id,p_count:body.count||1,p_owner:owners.includes(String(body.actor))});if(r.error||!r.data)return json({error:'production_unavailable'},503);if(r.data.error)return json(r.data,409);
+ const r=await db.rpc('instagram_production_action',{p_actor:body.actor,p_action:body.action==='approved_artwork'?'status':body.action,p_id:body.id,p_count:1,p_owner:owners.includes(String(body.actor))});if(r.error||!r.data)return json({error:'production_unavailable'},503);if(r.data.error)return json(r.data,409);
  if(body.action==='approved_artwork'){try{return json(await deliverApprovedArtwork({db,job:r.data.job,botToken:Deno.env.get('BOT_TOKEN')||''}));}catch(e){return json({error:/^[a-z0-9_]+$/.test(e.message)?e.message:'approved_artwork_failed'},409);}}
  if(body.action==='status'&&await recoverStoredPosterCopy(db,r.data.job)){
   const fresh=await db.rpc('instagram_production_action',{p_actor:body.actor,p_action:'status',p_id:body.id,p_count:1,p_owner:owners.includes(String(body.actor))});if(fresh.error||fresh.data?.error)return json({error:fresh.data?.error||'production_status_unavailable'},503);r.data=fresh.data;
