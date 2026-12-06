@@ -1,0 +1,9 @@
+{
+  "name": "radin-instagram-production",
+  "version": 21,
+  "previous_version": 20,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "2d52b250e7d162b20f758add3e7cdeb26924b06a2e9d653deb15acd5342458ba",
+  "scope": "Activate the approved independent map Story on explicit click; exact approved map/photo handoff honors the reviewed map source and publication gate."
+}
