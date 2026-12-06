@@ -3,3 +3,7 @@ const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/radi
 function module(){const c={crypto:webcrypto,atob,Uint8Array,Date,Error,fetch:()=>assert.fail('no sending before claim/hash validation')};vm.createContext(c);vm.runInContext(code,c);return c.deliver;}
 test('approved artwork reuses ready receipts and never repeats delivery; no provider request',async()=>{const job={state:'ready',outputs:[{preview_id:55}]};const result=await module()({db:{},job,botToken:'test'});assert.equal(result.reused,true);assert.equal(result.job,job);});
 test('manual asset requires explicit approval and matching bytes before claiming a job',async()=>{const run=module(),db={from:()=>assert.fail('invalid asset must not claim')};await assert.rejects(run({db,job:{state:'review',provider_receipt:{}},botToken:'test'}),/approved_artwork_unavailable/);await assert.rejects(run({db,job:{state:'review',provider_receipt:{manual_artwork:{approved:true,sha256:'a'.repeat(64),png_base64:btoa('incorrect PNG bytes at least 24 characters')}}},botToken:'test'}),/approved_artwork_invalid/);});
+test('a supplied approved caption must match the saved copy before claim or send',async()=>{
+ const run=module(),db={from:()=>assert.fail('mismatched caption must not claim')};
+ await assert.rejects(run({db,job:{state:'review',copy:{caption:'تأیید قبلی'},provider_receipt:{manual_artwork:{approved:true,sha256:'a'.repeat(64),png_base64:'AAAA',telegram_caption:'تغییر پس از تأیید'}}},botToken:'test'}),/approved_artwork_caption_invalid/);
+});
