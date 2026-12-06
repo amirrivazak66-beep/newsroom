@@ -22,19 +22,47 @@ export function sourceNeedsPersian(s){
 }
 const numberTokens=s=>(digitKey(s).replace(/[−﹣]/gu,"-").replace(/(?<=\d)\s*[-–—]\s*(?=\d)/gu,"~").match(/[+-]?\d+(?:(?:[.,٫٬])\d+)*/gu)??[])
   .map(x=>x.replace(/٬/gu,"").replace(/,(?=\d{3}(?:\D|$))/gu,"").replace(/٫/gu,".").replace(/,/gu,"."));
+const months = [
+  ["jan","january","ژانویه"],["feb","february","فوریه"],["mar","march","مارس"],
+  ["apr","april","آوریل"],["may","مه"],["jun","june","ژوئن"],["jul","july","ژوئیه"],
+  ["aug","august","اوت","آگوست"],["sep","sept","september","سپتامبر"],
+  ["oct","october","اکتبر"],["nov","november","نوامبر"],["dec","december","دسامبر"]
+];
+const ordinalFa = ["","اول","دوم","سوم","چهارم","پنجم","ششم","هفتم","هشتم","نهم","دهم"];
+const firstDateEn = new RegExp("\\b("+months.flat().filter(x=>/^[a-z]+$/u.test(x)).sort((a,b)=>b.length-a.length).join("|")+")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s+(?:at\\s+)?(\\d{1,2}:\\d{2}))?","giu");
+const firstDateFa = new RegExp("(^|[\\s،(])(?:(?:ساعت\\s+)?(\\d{1,2}:\\d{2})\\s+)?(?:روز\\s+)?("+ordinalFa.slice(1).join("|")+"|\\d{1,2})(?:ام|‌ام)?\\s+("+months.flat().filter(x=>arabic.test(x)).join("|")+")(?:\\s*(?:،\\s*)?ساعت\\s+(\\d{1,2}:\\d{2}))?","gu");
+function calendarTokens(raw) {
+  let text=digitKey(raw),dates=[];
+  const add=(month,day,time)=>{
+    const m=months.findIndex(labels=>labels.includes(month.toLowerCase()))+1;
+    const d=/^\d+$/u.test(day)?Number(day):ordinalFa.indexOf(day);
+    if(!m||d<1||d>31)throw Error("poster_translation_datetime_changed");
+    const nums=time?.split(":").map(Number);
+    if(nums&&(nums[0]>23||nums[1]>59))throw Error("poster_translation_datetime_changed");
+    dates.push(m+"/"+d+(nums?"@"+nums.join(":"):""));
+    return " ";
+  };
+  text=text.replace(firstDateEn,(_,month,day,time)=>add(month,day,time));
+  text=text.replace(firstDateFa,(_,prefix,before,day,month,after)=>prefix+add(month,day,before||after));
+  return {dates,numbers:numberTokens(text)};
+}
+const equal=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 function sameMeasures(source,translation){
-  const first=numberTokens(source),second=numberTokens(translation);
-  if(first.length!==second.length||first.some((n,i)=>n!==second[i]))throw Error("poster_translation_numbers_changed");
-  const before=String(source).toLowerCase(),after=String(translation).toLowerCase();
+  const first=calendarTokens(source),second=calendarTokens(translation);
+  if(!equal(first.dates,second.dates))throw Error("poster_translation_datetime_changed");
+  if(!equal(first.numbers,second.numbers))throw Error("poster_translation_numbers_changed");
+  const literalUnits=s=>digitKey(s).toLowerCase().replace(/ساعت\s+(?=\d{1,2}:\d{2})/gu,"");
+  const before=literalUnits(source),after=literalUnits(translation);
   for(const re of Object.values(unitMatchers))if(re.test(before)!==re.test(after))throw Error("poster_translation_unit_changed");
 }
+const provenanceLine = line=>/^(?:(?:@[\p{L}\p{N}_.-]+|#[\p{L}\p{N}_-]+|https?:\/\/\S+)\s*)+$/u.test(line);
 const meaningful=s=>/[\p{L}]/u.test(String(s??""));
 const foreignFlag=lang=>lang==="other"||lang==="mixed";
 const sameScriptForeign=s=>/(?:^|\s)(?:ارتفع|انخفض|هذه|الذي|التي|إلى)\s/u.test(String(s??""))&&/(?:ة|إ|الـ|(?:^|\s)(?:هذه|ارتفع|انخفض)\s)/u.test(String(s??""));
 function translated(source,text,{force=false,limit=2400}={}){
-  if(typeof text!=="string"||!text.trim()||text.length>limit||/[\x00-\x09<>\u202a-\u202e\u2066-\u2069]/u.test(text))throw Error("poster_translation_needs_review");
+  if(typeof text!=="string"||!text.trim()||text.length>limit||/[\x00-\x09<>\u202a-\u202e\u2066-\u2069]/u.test(text))throw Error("poster_translation_line_invalid");
   sameMeasures(source,text);
-  if(meaningful(source)&&(!arabic.test(text)||sourceNeedsPersian(text)))throw Error("poster_translation_needs_review");
+  if(meaningful(source)&&(!arabic.test(text)||sourceNeedsPersian(text)))throw Error("poster_translation_untranslated_text");
   if(force&&sourceNeedsPersian(source)&&comparable(source)===comparable(text))throw Error("poster_translation_needs_review");
   // For a same-script foreign language, shared names or already-Persian rows can be left unchanged.
   if(force&&/إ|ة|\bالذي|\bالتي|(?:^|\s)(?:هذا|هذه|منذ|إلى|ارتفع|انخفض)\s/u.test(source)&&comparable(source)===comparable(text))throw Error("poster_translation_needs_review");
@@ -48,14 +76,14 @@ export function localizePosterOutput(value,job,readNumberedList){
   const captionForeign=foreignFlag(value.source_caption_language)||sourceNeedsPersian(sources.source_caption)||sameScriptForeign(sources.source_caption);
   if(sourceRows.length&&captionForeign){
     const labels=value.source_caption_rows_fa;
-    if(!Array.isArray(labels)||labels.length!==sourceRows.length)throw Error("poster_translation_needs_review");
+    if(!Array.isArray(labels)||labels.length!==sourceRows.length)throw Error("poster_translation_caption_alignment");
     result.captionRows=sourceRows.map((r,i)=>({label:translated(r.label,labels[i],{force:true,limit:66}),value:r.value}));
   }
   for(const slide of slides){
-    const before=lines(slide.text),after=lines(slide.text_fa);
+    const before=lines(slide.text).filter(l=>!provenanceLine(l)),after=lines(slide.text_fa).filter(l=>!provenanceLine(l));
     const needs=foreignFlag(slide.source_language)||sourceNeedsPersian(slide.text)||sameScriptForeign(slide.text);
     if(before.length&&needs){
-      if(before.length!==after.length)throw Error("poster_translation_needs_review");
+      if(before.length!==after.length)throw Error("poster_translation_slide_alignment");
       result.slideText.push(before.map((raw,i)=>translated(raw,after[i],{force:true,limit:700})).join("\n"));
     }else result.slideText.push(slide.text);
   }
@@ -66,7 +94,7 @@ export function localizePosterOutput(value,job,readNumberedList){
     const raw=p.graphic, candidate=p.graphic_fa;
     const foreign=foreignFlag(slides[p.source_index-1]?.source_language)||sameScriptForeign(slides[p.source_index-1]?.text)||[raw?.title,raw?.unit,...(raw?.rows??[]).flatMap(r=>[r.label,r.value])].some(sourceNeedsPersian);
     if(!raw?.rows?.length||!foreign){result.graphics.push(raw??null);continue;}
-    if(!candidate||candidate.kind!==raw.kind||candidate.rows?.length!==raw.rows.length)throw Error("poster_translation_needs_review");
+    if(!candidate||candidate.kind!==raw.kind||candidate.rows?.length!==raw.rows.length)throw Error("poster_translation_graphic_alignment");
     const tr=(orig,out,limit)=>orig?translated(orig,out,{force:true,limit}):"";
     result.graphics.push({
       kind:raw.kind,title:tr(raw.title,candidate.title,44),unit:tr(raw.unit,candidate.unit,52),
