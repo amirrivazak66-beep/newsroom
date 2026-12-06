@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STORY, planStory, storyFits } from '../supabase/functions/radin-instagram-production/story-layout.mjs';
+import { STORY, planStory, planStoryIntervalPanels, storyFits } from '../supabase/functions/radin-instagram-production/story-layout.mjs';
 
 test('story has independent dimensions, type and caption signature', () => {
   assert.deepEqual([STORY.width, STORY.height], [1080, 1920]);
@@ -24,8 +24,21 @@ test('story interval fits thirteen rows and holds dense charts instead of crushi
 });
 
 test('story safe region catches UI margins and invalid boxes', () => {
-  assert.ok(storyFits({ x:44,y:220,width:992,height:1450 }));
-  assert.equal(storyFits({ x:44,y:219,width:992,height:1450 }), false);
-  assert.equal(storyFits({ x:44,y:1600,width:992,height:90 }), false);
+  assert.ok(storyFits({ x:44,y:200,width:992,height:1500 }));
+  assert.equal(storyFits({ x:44,y:199,width:992,height:1500 }), false);
+  assert.equal(storyFits({ x:44,y:1611,width:992,height:90 }), false);
   assert.equal(storyFits({ x:44,y:220,width:NaN,height:100 }), false);
+});
+
+test('stacked story charts preserve every row and peer panels use one scale', () => {
+  const rows = [...Array(8).fill('family'),...Array(5).fill('work')].map((group,i)=>({ group,id:i }));
+  const chart={min:0,max:85,ticks:[0,20,40,60,80],rows};
+  const specs=[{title:'First',groups:['family']},{title:'Second',groups:['work']}];
+  const panels=planStoryIntervalPanels(chart,specs);
+  assert.equal(panels.flatMap(p=>p.chart.rows).length,13);
+  assert.ok(panels.every(p=>p.chart.ticks===chart.ticks && storyFits(p.rect)));
+  assert.equal(panels[0].geometry.width,panels[1].geometry.width);
+  assert.ok(panels[0].rect.y+panels[0].rect.height<panels[1].rect.y);
+  assert.throws(()=>planStoryIntervalPanels(chart,[specs[0],{title:'Invalid',groups:['family','work']}]),/require_review/);
+  assert.throws(()=>planStoryIntervalPanels(chart,[specs[0],{title:'Missing',groups:['friends']}]),/require_review/);
 });
