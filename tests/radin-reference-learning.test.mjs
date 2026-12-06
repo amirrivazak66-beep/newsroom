@@ -11,7 +11,8 @@ test('approved similar structure selects the right recipe even when data density
 test('family, encoding or delivery-profile changes are not silently approved or transferred',()=>{
  assert.equal(chooseApprovedReference({...features,family:'table'}),null);
  assert.equal(chooseApprovedReference({...features,encoding:'paired-cells'}),null);
- assert.equal(chooseApprovedReference({...features,profile:'story'}),null);
+ assert.equal(chooseApprovedReference({...features,profile:'story'},APPROVED_REFERENCE_EXAMPLES.filter(e=>e.features.profile!=='story')),null);
+ assert.equal(chooseApprovedReference({...features,profile:'story'}).recipeKey,'europe-reference-map-story');
 });
 test('new teaching example requires approval and does not store raw content or exact numbers',()=>{
  const requested={id:'map-story-new',status:'pending',features:{...features,profile:'story'},recipe:'europe-reference-map-story',raw:'raw',data:[-18,13]};
