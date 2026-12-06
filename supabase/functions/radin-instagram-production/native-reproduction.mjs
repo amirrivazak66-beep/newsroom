@@ -23,7 +23,17 @@ export function normalizeNativeCaption(s) {
   const raw=norm(s).trim(); const unsigned=raw.endsWith(RADIN_REPRODUCTION_SIGNATURE) ? raw.slice(0,-RADIN_REPRODUCTION_SIGNATURE.length).trim() : raw;
   return unsigned+"\n\n"+RADIN_REPRODUCTION_SIGNATURE;
 }
+export function mapNumbersNeedLabels(copy,poster) {
+  const relevant=copy?.slides?.[poster?.source_index-1];
+  if(!relevant||poster.graphic?.rows?.length>=2)return false;
+  const raw=norm(relevant.text);
+  const geography=/\b(?:maps?|capitals?|capital cit(?:y|ies)|countries)\b|نقشه|پایتخت|کشورها|остров|столиц/u.test(raw.toLowerCase());
+  if(!geography)return false;
+  const separate=raw.split(/\r?\n/u).filter(s=>/^\s*[+−-]?[0-9۰-۹٠-٩]+(?:[.,٫][0-9۰-۹٠-٩]+)?\s*(?:°(?:\s*[CFcf])?|[%٪])?\s*$/u.test(s));
+  return separate.length>=3;
+}
 export function prepareNativePoster(job, poster) {
+  if(mapNumbersNeedLabels(job.copy,poster))throw Error("poster_map_values_need_labels");
   const evidence = job.copy?.slides ?? [];
   if (evidence.length!==job.input_snapshot?.media?.length || !evidence.length || evidence.some(s=>s.unreadable!==false)) throw Error("poster_slide_unreadable");
   const source = job.input_snapshot ?? {};
@@ -83,6 +93,9 @@ function layoutText(s,maxUnits,limit=3) {
   if(out.length>limit) throw Error("poster_native_copy_requires_review");
   return out;
 }
+export function directedMeasure(value){
+  return /^[+−-]?[0-9۰-۹٠-٩]+(?:[.,٫٬][0-9۰-۹٠-٩]+)*(?:[%٪°])?$/u.test(String(value??"").trim())?"ltr":"rtl";
+}
 export function buildNativePosterSvg(plan, logoData) {
   const {headline,kicker,rows,unit,takeaway}=plan;
   if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(logoData)) throw Error("poster_native_logo_invalid");
@@ -113,7 +126,7 @@ export function buildNativePosterSvg(plan, logoData) {
     (value?'':'<circle cx="'+(x+w-34)+'" cy="'+(y+32)+'" r="15" fill="none" stroke="'+accent+'" stroke-opacity=".65"/>'+txt(String(i+1),x+w-34,y+39,19,accent))+
     (icon?'<path transform="translate('+(x+24)+' '+(y+22)+')" d="'+icon+'" stroke="'+accent+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/>':'')+
     l.map((line,j)=>txt(line,x+w/2,base+step*j,value&&h===135?26:cols===3?28:32)).join("")+
-    (value?txt(value,x+w/2,y+h-25,30,accent):"");
+    (value?txt(value,x+w/2,y+h-25,30,accent,directedMeasure(value)):"");
   }).join("");
   const brief=rows.length?"":'<rect x="67" y="431" width="946" height="552" rx="40" fill="'+card+'"/>'+layoutText(takeaway,26,5).map((l,i)=>txt(l,540,601+i*73,53)).join("");
   const channelIcon='<g transform="translate(230 1282)"><circle cx="18" cy="18" r="17" fill="#204b5d" stroke="#99d0e7"/><path d="M7 17l21-8-4 18-7-5-3 3 1-6 10-8-13 7z" fill="#d3efff"/></g>';
