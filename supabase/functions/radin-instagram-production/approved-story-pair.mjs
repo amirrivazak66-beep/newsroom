@@ -6,7 +6,7 @@ export async function verifyManualStoryPair(job,posterSha){
  if(receipt?.telegram_only===true&&!a)return null;
  if(!a)throw Error('approved_artwork_story_pair_required');
  if(receipt.telegram_only===true)throw Error('approved_artwork_story_pair_conflict');
- if(job.output_count!==1||receipt.approved!==true||receipt.sha256!==posterSha||!a.approved||
+ if(job.output_count!==1||receipt.approved!==true||receipt.sha256!==posterSha||a.approved!==true||
     a.source_revision!==job.source_revision||a.poster_sha256!==posterSha||
     !/^[a-f0-9]{64}$/u.test(a.sha256??'')||typeof a.png_base64!=='string'||
     a.png_base64.length<32||a.png_base64.length>5000000||!/^iVBORw0KGgo/u.test(a.png_base64))
