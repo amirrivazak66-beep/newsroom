@@ -1,5 +1,6 @@
 import { STORY, storyFits } from "./story-layout.mjs";
 import { NATIVE_POSTER_VERSION, RADIN_REPRODUCTION_SIGNATURE } from "./native-reproduction.mjs";
+import { storyRowIcon } from "./story-editorial-illustrated.mjs";
 
 const html = s=>String(s??"").replace(/[&<>"']/gu,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
 const fa = s=>String(s).replace(/[0-9]/gu,c=>"۰۱۲۳۴۵۶۷۸۹"[Number(c)]);
@@ -37,7 +38,7 @@ export function renderNativeStory(plan, logoData) {
   if (!plan || !Array.isArray(plan.rows) || plan.rows.length>10) throw Error("story_reflow_required");
   const [,accent,bg,card,mark]=palette.find(([r])=>r.test(plan.kicker+" "+plan.headline)) ??
     [null,"#f0d7a1","#172a3d","#324b61","M0 7h112M0 27h80M0 47h100"];
-  const t=(s,x,y,px,fill="#faf5df",direction="rtl")=>'<text x="'+x+'" y="'+y+'" font-family="Vazirmatn" font-weight="900" font-size="'+px+'" text-anchor="middle" direction="'+direction+'" fill="'+fill+'">'+html(fa(s))+'</text>';
+  const t=(s,x,y,px,fill="#faf5df",direction="rtl")=>'<text x="'+x+'" y="'+y+'" font-family="Vazirmatn" font-weight="'+(px>=70?900:px>=34?500:700)+'" font-size="'+px+'" text-anchor="middle" direction="'+direction+'" fill="'+fill+'">'+html(fa(s))+'</text>';
   const headline=storyLines(plan.headline,23,3), headlinesY=headline.length===3?385:435;
   const labels=storyLines(plan.kicker,24,1);
   const x=44,w=992,top=657,end=1445,laneGap=18;
@@ -54,10 +55,10 @@ export function renderNativeStory(plan, logoData) {
     const lines=storyLines(label,hasData?31:cols===2?24:31,hasData&&cardH<86?1:2);
     if(hasData) {
       const val=storyLines(value,16,1)[0];
-      return box+lines.map((l,j)=>t(l,cx+648,cy+cardH/2+12+(j-(lines.length-1)/2)*32,34)).join("")+
+      return box+storyRowIcon(label,cx+36,cy+cardH/2,accent)+lines.map((l,j)=>t(l,cx+648,cy+cardH/2+12+(j-(lines.length-1)/2)*32,34)).join("")+
         '<path d="M'+(cx+313)+' '+(cy+13)+'v'+(cardH-26)+'" stroke="'+accent+'" stroke-opacity=".45"/>'+t(val,cx+153,cy+cardH/2+14,37,accent);
     }
-    return box+'<circle cx="'+(cx+cw-41)+'" cy="'+(cy+32)+'" r="16" fill="#192d31" stroke="'+accent+'" stroke-opacity=".7"/>'+
+    return box+storyRowIcon(label,cx+36,cy+30,accent)+'<circle cx="'+(cx+cw-41)+'" cy="'+(cy+32)+'" r="16" fill="#192d31" stroke="'+accent+'" stroke-opacity=".7"/>'+
       t(i+1,cx+cw-41,cy+40,22,accent)+lines.map((l,j)=>t(l,cx+cw/2,cy+cardH/2+30+(j-(lines.length-1)/2)*40,34)).join("");
   }).join("");
   const brief=count?"":'<rect x="44" y="730" width="992" height="546" rx="36" fill="'+card+'"/>'+
