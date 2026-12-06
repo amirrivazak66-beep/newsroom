@@ -53,3 +53,20 @@ test('Europe weather case renders 51 traceable entries with the original extreme
  assert.ok(measured.some(m=>m.region==='BGR'&&m.value===-18&&m.band==='coldest'));
  assert.ok(!/MAPSNACKS/u.test(svg));
 });
+
+test('Story has a distinct 9:16 layout and uses only its own approved reference recipe',async()=>{
+ const fs=await import('node:fs/promises');
+ const {APPROVED_REFERENCE_EXAMPLES,rememberApprovedReference}=await import('../supabase/functions/radin-instagram-production/reference-learning.mjs');
+ const geo=JSON.parse(await fs.readFile(new URL('../supabase/functions/radin-instagram-production/ref-data/europe-50m-reference.json',import.meta.url)));
+ const measured=JSON.parse(await fs.readFile(new URL('fixtures/radin-reference/weather-europe-reviewed-readings.json',import.meta.url)));
+ const caseSpec={...job,copy:{...job.copy,reference_visual:{...ref,readings:measured,period:'بازهٔ آزمایشی مستقل'}}};
+ const call={job:caseSpec,atlas:geo,poster,logoData:logo,profile:'story'};
+ assert.throws(()=>renderReferenceForJob(call),/recipe_needs_approval/);
+ const ledger=rememberApprovedReference(APPROVED_REFERENCE_EXAMPLES,{id:'verified-story-test',status:'editor_approved',profile:'story',features:{family:'map',profile:'story',encoding:'region-color',layout:'geographic',density:'dense'},recipe:'europe-reference-map-story'});
+ const {svg}=renderReferenceForJob({...call,approvedRecipes:ledger});
+ assert.match(svg,/width="1080" height="1920"/u);
+ assert.match(svg,/ref-map-story/u);
+ assert.equal((svg.match(/data-measure=/gu)??[]).length,51);
+ assert.match(svg,/بازهٔ آزمایشی مستقل/u);
+ assert.doesNotMatch(svg,/دسامبر ۲۰۲۶/u);
+});
