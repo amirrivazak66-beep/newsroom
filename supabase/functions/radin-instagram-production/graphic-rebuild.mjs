@@ -46,7 +46,7 @@ const emptyGraphic=()=>({kind:'none',title:'',unit:'',rows:[]});
 // Keep only source-checked pairs; qualitative lists can use verbatim lines, never guessed pairings.
 export function repairGraphicRebuild(p,slide,allSlides){
  try{validateGraphicRebuild(p,slide,allSlides);return p;}catch(e){if(!['poster_graphic_invalid','poster_graphic_not_in_source'].includes(e.message))throw e;}
- const g=p.graphic,clean={...p,photo_usable:false,graphic:emptyGraphic()};
+ const g=p.graphic,clean={...p,photo_usable:false,graphic:{...emptyGraphic(),...(NARRATIVES.includes(g?.narrative)&&TOPICS.includes(g?.topic)?{narrative:g.narrative,topic:g.topic}:{})}};
  if(!g||!Array.isArray(g.rows)||!['table','graphic'].includes(g.kind)||slide?.unreadable!==false)return clean;
  const candidate={...g,...(g.narrative===undefined&&g.topic===undefined?{}:{narrative:NARRATIVES.includes(g.narrative)?g.narrative:'digest',topic:TOPICS.includes(g.topic)?g.topic:'general'}),title:measured(g.title,1,44)&&g.title.trim()?g.title:'گزیدهٔ اسلاید',unit:measured(g.unit,0,52)?g.unit:'',rows:[]};
  const seen=new Set();

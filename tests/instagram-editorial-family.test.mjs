@@ -37,3 +37,16 @@ test('a different topic has a different object, and values, fabricated evidence 
  const fake={...g,rows:[{...g.rows[0],source_index:2},g.rows[1]]};
  assert.equal(receipt(fake,g.rows,2).posters[0].graphic.rows.length,1);
 });
+test('subject chooses a full-page palette independently from narrative and new categories have distinct motifs',()=>{
+ const g={kind:'graphic',title:'اطلاعیهٔ جلسه',unit:'',narrative:'notice',rows:[row(1,'زمان دریافت','شنبه','زمان دریافت: شنبه')]};
+ const p1=receipt({...g,topic:'politics'}).posters[0],p2=receipt({...g,topic:'society'}).posters[0],p3=receipt({...g,topic:'sports'}).posters[0];
+ const renders=[p1,p2,p3].map(poster=>buildReproductionPoster({poster,imageData:'',index:1,count:1}));
+ assert.ok(renders.every(svg=>svg.includes('data-layout="headline-first"')&&svg.includes('id="topic-bg"')));
+ assert.match(renders[0],/data-topic="politics".*#382b36/);assert.match(renders[1],/data-topic="society".*#16424b/);assert.match(renders[2],/data-topic="sports".*#25264b/);
+ const score={kind:'table',title:'نتیجهٔ مسابقه',unit:'',topic:'sports',narrative:'score',rows:[row(1,'بهار','۲','بهار ۲'),row(1,'رود','۱','رود ۱')]};
+ assert.equal(resolveVisualFamily(score).route,'scoreboard');
+ const sp=receipt(score).posters[0];
+ assert.match(buildReproductionPoster({poster:sp,imageData:'',index:1,count:1}),/data-layout="headline-score".*data-layer="editorial-scoreboard"/);
+ const econ={kind:'table',title:'قیمت',unit:'میلیون تومان',topic:'economy',narrative:'comparison',rows:cases[1].rows};
+ assert.match(buildReproductionPoster({poster:receipt(econ).posters[0],imageData:'',index:1,count:1}),/data-layout="data-first".*data-layer="editorial-bars"/);
+});

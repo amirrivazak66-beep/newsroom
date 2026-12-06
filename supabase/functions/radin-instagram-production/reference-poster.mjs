@@ -1,3 +1,4 @@
+import {buildAdaptivePoster} from './adaptive-poster.mjs';
 import {hasGraphicRebuild,rebuildSourceGraphic} from './graphic-rebuild.mjs';
 import { RADIN_INFOGRAPHIC_LOGO_BASE64 } from '../radin-infographic-studio/radin-logo.mjs';
 export const POSTER_RENDER_VERSION='reference-gold-v6';
@@ -54,6 +55,11 @@ export function buildReferencePoster({poster,imageData,index,count,context={},pr
  const text=(line,x,y,size,fill,extra='',limit=0)=>{const direction=extra.match(/direction="(ltr|rtl)"/)?.[1]||'rtl';return '<text x="'+x+'" y="'+y+'" direction="'+direction+'" text-anchor="middle" font-family="Vazirmatn" font-weight="900" font-size="'+size+'" fill="'+fill+'" '+extra.replace(/direction="(?:ltr|rtl)"/,'')+'>'+escape(line)+'</text>';};
  const logo='<image x="'+(previousLayout||headerLayout?860:839)+'" y="'+(previousLayout?38:headerLayout?9:61)+'" width="'+(previousLayout||headerLayout?172:190)+'" height="'+(previousLayout?156:headerLayout?119:153)+'" preserveAspectRatio="xMidYMid meet" href="data:image/png;base64,'+RADIN_INFOGRAPHIC_LOGO_BASE64+'"/>';
  const photo=poster.photo_usable===false||hasGraphicRebuild(poster)?'':'<svg x="'+(previousLayout?0:30)+'" y="'+(previousLayout?0:headerLayout?148:45)+'" width="'+(previousLayout?1080:headerLayout?1020:751)+'" height="'+(previousLayout?600:headerLayout?310:398)+'" viewBox="'+(left*w)+' '+(top*h)+' '+((right-left)*w)+' '+((bottom-top)*h)+'" preserveAspectRatio="'+(previousLayout?'xMidYMin slice':'xMidYMid meet')+'"><image href="'+imageData+'" width="'+w+'" height="'+h+'" preserveAspectRatio="xMidYMid meet"/></svg>';
+ if(!previousLayout&&!headerLayout&&count===1&&poster.graphic?.narrative&&poster.graphic?.topic){
+  const panel=hasGraphicRebuild(poster)?rebuildSourceGraphic(poster.graphic,text):'';
+  const adaptive=buildAdaptivePoster({graphic:poster.graphic,display:{...d,headline:poster.headline},logoData:'data:image/png;base64,'+RADIN_INFOGRAPHIC_LOGO_BASE64,panel,photo,text,fitText});
+  if(adaptive)return adaptive;
+ }
  const curves=Array.from({length:11},(_,i)=>'<path d="M0 '+(305+i*9)+' Q320 '+(390+i*6)+' 550 '+(365+i*7)+' T1080 '+(180+i*12)+'" stroke="#8b783e" stroke-opacity="'+(i%4===0?.34:.17)+'" stroke-width="'+(i%4===0?1.35:.8)+'" fill="none"/>').join('');
  const photoLayers=previousLayout
   ? photo+'<rect y="0" width="1080" height="190" fill="url(#top-shade)"/><rect y="355" width="1080" height="255" fill="url(#fade)"/>'
