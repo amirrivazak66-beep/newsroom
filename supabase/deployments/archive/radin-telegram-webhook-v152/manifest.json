@@ -1,0 +1,8 @@
+{
+  "name": "radin-telegram-webhook",
+  "version": 152,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "7c9faf46a4863b64602d24c5faeb90b5822d1c6a99e8ad275cf1e48d3047909a",
+  "scope": "Distinguish translation formatting, numeric/date/unit integrity, and unlabeled map values; preserve cached read, private review and publication gate."
+}
