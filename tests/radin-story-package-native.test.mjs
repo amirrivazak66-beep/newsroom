@@ -29,3 +29,9 @@ test('holds unsupported content rather than overflowing or omitting numeric valu
   assert.match(svg,/رشد سالانه/u);
   assert.throws(()=>renderNativeStory({...base,rows:Array.from({length:11},()=>({label:'عنوان',value:'۱'}))},logo),/story_reflow_required/);
 });
+
+test('approved map Story requires the verified preserved map and its exact original media',()=>{
+ const map={...job,input_snapshot:{media:[{storage_path:'source-image'}]},copy:{...job.copy,reference_visual:{family:'map',sourceIndex:1,mediaKey:'source-image',reviewed:true}},outputs:[{...job.outputs[0],render_version:'radin-reference-map-v1'}]};
+ assert.equal(nativeStorySource(item,[map],actor),map);
+ assert.equal(nativeStorySource(item,[{...map,input_snapshot:{media:[{storage_path:'different'}]}}],actor),null);
+});
