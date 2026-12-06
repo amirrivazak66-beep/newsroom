@@ -9,6 +9,7 @@ const permitted = {
   density:new Set(["short","medium","dense"]),
 };
 const recipeCatalog=Object.freeze({
+  "editorial-attributed-illustrated-list":Object.freeze({family:"diagram",profile:"telegram",renderer:"reference:illustrated-list",palette:"source",showNumericOverlay:false,provenancePlacement:"footer"}),
   "europe-reference-map":Object.freeze({family:"map",profile:"telegram",renderer:"reference:map",palette:"source",showNumericOverlay:true}),
   "europe-reference-map-story":Object.freeze({family:"map",profile:"story",renderer:"reference:map",palette:"source",showNumericOverlay:true}),
   "editorial-interval-story":Object.freeze({family:"interval",profile:"story",renderer:"reference:interval",palette:"source",showNumericOverlay:true}),
@@ -30,6 +31,7 @@ export function rememberApprovedReference(ledger,example){
  return [...(ledger??[]).map(normalizeExample).filter(x=>x&&x.id!==accepted.id),accepted];
 }
 const initial=[
+ {id:"radin-attributed-illustrated-sequence-approved",status:"editor_approved",features:{family:"diagram",profile:"telegram",encoding:"grouped-list",layout:"matrix",density:"dense"},recipe:"editorial-attributed-illustrated-list"},
  {id:"radin-weather-map-telegram-approved",status:"editor_approved",features:{family:"map",profile:"telegram",encoding:"region-color",layout:"geographic",density:"dense"},recipe:"europe-reference-map"},
  {id:"radin-weather-map-story-approved",status:"editor_approved",features:{family:"map",profile:"story",encoding:"region-color",layout:"geographic",density:"dense"},recipe:"europe-reference-map-story"},
  {id:"radin-relationship-interval-story-approved",status:"editor_approved",features:{family:"interval",profile:"story",encoding:"measured-axis",layout:"timeline",density:"dense"},recipe:"editorial-interval-story"},

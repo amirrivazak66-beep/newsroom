@@ -1,3 +1,4 @@
+import {assertEditorialHeading} from './editorial-reference-credit.mjs';
 import {EDITORIAL_WRITING_GUIDE} from '../_shared/radin-editorial-desk.mjs';
 import {VISUAL_KINDS,dropInputByline,preflightEditorialPoster} from './editorial-preflight.mjs';
 import {GRAPHIC_REBUILD_SCHEMA,hasGraphicRebuild,repairGraphicRebuild,validateGraphicRebuild} from './graphic-rebuild.mjs';
@@ -32,6 +33,7 @@ export function validatePosterCopy(value,job){
   for(const [key,max] of [['kicker',40],['headline_top',80],['headline_bottom',80],['summary',140],['source_label',160],['image_note',70]])if(p[key]!==undefined&&(typeof p[key]!=='string'||p[key].length>max))throw Error('poster_copy_too_long');
   if(p.photo_left!==undefined&&(!Number.isFinite(p.photo_left)||p.photo_left<0||p.photo_left>.8))throw Error('poster_source_invalid');if(p.photo_right!==undefined&&(!Number.isFinite(p.photo_right)||p.photo_right>1||p.photo_right-(p.photo_left||0)<.15))throw Error('poster_source_invalid');
   if(p.photo_usable!==undefined&&typeof p.photo_usable!=='boolean')throw Error('poster_source_invalid');
+  assertEditorialHeading(p,job.input_snapshot);
   validateGraphicRebuild(p,value.slides[p.source_index-1],value.slides);
   posterLayouts(p);
   if(p.headline.trim().length<5||p.body.trim().length<12||!Number.isFinite(p.photo_top)||!Number.isFinite(p.photo_bottom)||p.photo_top<0||p.photo_bottom>1||p.photo_bottom-p.photo_top<.15)throw Error('poster_copy_invalid');

@@ -1,3 +1,4 @@
+import {POSTER_REFERENCE_MEDICAL_NOTE} from './editorial-reference-credit.mjs';
 import { nativePersianGate } from "./poster-persian-localization.mjs";
 export const NATIVE_POSTER_VERSION = "radin-native-editorial-v7";
 export const RADIN_REPRODUCTION_SIGNATURE = "تولید محتوا و بازطراحی: تحریریهٔ پایگاه خبری رادین";
@@ -83,6 +84,9 @@ export function prepareNativePoster(job, poster) {
   if (!rows.length && (evidence.some(s=>norm(s.text).split(/\r?\n/u).filter(Boolean).length>=4) || key(takeaway)===key(headline) || takeaway.length<14 || takeaway.length>120)) throw Error("poster_source_design_requires_rebuild");
   if (rows.length>10) throw Error("poster_source_design_requires_rebuild");
   const plan={headline,kicker:cleaned(poster.kicker)||"گزارش رادین",rows:rows.map(r=>({label:cleaned(r.label),value:cleaned(r.value)})),unit:table?cleaned(graphic.unit):"",takeaway:rows.length?"":takeaway};
+  const credit=job.copy?.reference_footer;
+  if(!plan.unit&&credit?.placement==="footer"&&/^@[a-z0-9._]{1,30}$/iu.test(credit.name??""))
+    plan.referenceFooter={name:credit.name,medicalNote:credit.medicalNote===POSTER_REFERENCE_MEDICAL_NOTE?POSTER_REFERENCE_MEDICAL_NOTE:""};
   nativePersianGate(plan);
   return plan;
 }
@@ -121,7 +125,7 @@ export function buildNativePosterSvg(plan, logoData) {
   const {headline,kicker,rows,unit,takeaway}=plan;
   if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(logoData)) throw Error("poster_native_logo_invalid");
   const [,accent,bg,card,theme]=themes.find(([r])=>r.test(kicker+" "+headline))??[null,"#f0d7a1","#172a3d","#324b61","default"];
-  const txt=(s,x,y,px,fill="#faf5df",dir="rtl")=>'<text x="'+x+'" y="'+y+'" font-family="Vazirmatn" font-weight="900" font-size="'+px+'" text-anchor="middle" direction="'+dir+'" fill="'+fill+'">'+enc(fa(s))+'</text>';
+  const txt=(s,x,y,px,fill="#faf5df",dir="rtl")=>'<text x="'+x+'" y="'+y+'" font-family="Vazirmatn" font-weight="900" font-size="'+px+'" text-anchor="middle" direction="'+dir+'" fill="'+fill+'">'+enc(dir==="ltr"&&String(s).startsWith("@")?s:fa(s))+'</text>';
   const lines=layoutText(headline,21,3);
   const titleY=lines.length===3?174:217;
   const shapes={
@@ -158,6 +162,8 @@ export function buildNativePosterSvg(plan, logoData) {
   '<rect x="383" y="51" width="314" height="53" rx="25" fill="'+card+'" stroke="'+accent+'"/>'+txt(kicker,540,86,28,accent)+
   lines.map((l,i)=>txt(l,540,titleY+i*64,58,i===lines.length-1?accent:"#fff6df")).join("")+
   cards+brief+(unit?txt(unit,540,alignedEnd+57,26,accent):"")+
+  (plan.referenceFooter?txt("نقل محتوا از منبع",660,1184,22,accent)+txt(plan.referenceFooter.name,455,1184,22,accent,"ltr")+
+    (plan.referenceFooter.medicalNote?txt(plan.referenceFooter.medicalNote,540,1216,20,accent):""):"")+
   '<path d="M67 1194H1013" stroke="'+accent+'" stroke-opacity=".62"/>'+txt(RADIN_REPRODUCTION_SIGNATURE,540,1243,28,accent)+
   '<rect x="64" y="1267" width="952" height="68" rx="25" fill="#0b2330"/>'+channelIcon+earth+
   txt("@RadinNews",363,1310,31,"#fbf2da","ltr")+'<path d="M540 1282v36" stroke="'+accent+'" stroke-opacity=".5"/>'+
