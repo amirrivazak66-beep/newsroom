@@ -51,7 +51,11 @@ function sameMeasures(source,translation){
   const first=calendarTokens(source),second=calendarTokens(translation);
   if(!equal(first.dates,second.dates))throw Error("poster_translation_datetime_changed");
   if(!equal(first.numbers,second.numbers))throw Error("poster_translation_numbers_changed");
-  const literalUnits=s=>digitKey(s).toLowerCase().replace(/ساعت\s+(?=\d{1,2}:\d{2})/gu,"");
+  const literalUnits=s=>digitKey(s).toLowerCase()
+    .replace(/ساعت\s+(?=\d{1,2}:\d{2})/gu,"")
+    // In Persian, ساعت can name a device or biological clock, not a duration.
+    // Strip only explicit clock noun phrases; keep bare and quantified units.
+    .replace(/زنگ[ِ‌]?\s*ساعت(?!\p{L})|ساعت[ِ‌]?\s+(?:داخلی|درونی|زیستی|بیولوژیک|دیواری|مچی|زنگ‌دار|زنگ دار)(?!\p{L})/gu," ");
   const before=literalUnits(source),after=literalUnits(translation);
   for(const re of Object.values(unitMatchers))if(re.test(before)!==re.test(after))throw Error("poster_translation_unit_changed");
 }
