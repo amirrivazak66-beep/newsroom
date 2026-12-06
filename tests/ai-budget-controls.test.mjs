@@ -14,3 +14,22 @@ test('provider rejection releases hold while network uncertainty remains reserve
 });
 test('owner budget menu button opens clickable controls without changing budget',async()=>{const calls=[],messages=[],status={policy:{daily_usd:2,monthly_usd:30,assistant_daily_usd:2,max_retries:1,minimum_balance_usd:1,warning_percent:25},daily_spent:0,monthly_spent:0,remaining_usd:6,assistants:[]};await handleBudgetControls({db:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='assistant_poster_quota_status'?{daily_limit:30,assistants:[]}:status}}},telegram:async(n,p)=>messages.push(p),answerCallback:async()=>{},ownerIds:['1'],update:{message:{from:{id:1},chat:{id:1,type:'private'},text:'💰 بودجه /budget'}}});assert.deepEqual(calls.map(c=>c.name),['ai_budget_status','assistant_poster_quota_status']);const buttons=messages[0].reply_markup.inline_keyboard.flat();for(const key of ['daily','monthly','assistant','posters','retries','minimum','warning'])assert.ok(buttons.some(b=>b.callback_data==='botbudget:edit:'+key));assert.ok(buttons.some(b=>b.callback_data==='botbudget:assistants'));});
 test('forged owner-only budget menu button cannot expose budget to an assistant',async()=>{let calls=0;await handleBudgetControls({db:{rpc:()=>calls++},telegram:async()=>{},answerCallback:async()=>{},ownerIds:['1'],update:{message:{from:{id:2},chat:{id:2,type:'private'},text:'💰 بودجه /budget'}}});assert.equal(calls,0)});
+test('poster Responses calls use the OpenAI text budget without changing research defaults',async()=>{
+ const url='https://api.openai.com/v1/responses';
+ const providers=[];
+ const db={rpc:async(name,input)=>{
+  assert.equal(name,'reserve_ai_budget');
+  assert.equal(input.p_kind,'text');
+  providers.push(input.p_provider);
+  return input.p_provider==='openai'
+   ? {data:{allowed:true,id:'poster-reservation'}}
+   : {data:{allowed:false,reason:'ai_budget_minimum_balance'}};
+ }};
+ let paidCalls=0;
+ const fetcher=async()=>{paidCalls++;return Response.json({usage:{total_tokens:5}});};
+ await assert.rejects(guardedAiRequest(db,'item',url,{}, {fetcher}),/minimum_balance/);
+ const result=await guardedAiRequest(db,'item',url,{}, {fetcher,budgetProvider:'openai'});
+ assert.equal((await result.json()).usage._radin_budget_id,'poster-reservation');
+ assert.deepEqual(providers,['research','openai']);
+ assert.equal(paidCalls,1);
+});

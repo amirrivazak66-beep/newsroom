@@ -29,8 +29,8 @@ var PipelineError = class extends Error {
 };
 
 // supabase/functions/_shared/ai-budget-guard.mjs
-async function guardedAiRequest(db, itemId, url, options, { fetcher = fetch, makeError = (message) => new Error(message) } = {}) {
-  const provider = url.includes("generativelanguage.googleapis.com") ? "gemini" : url.includes("/responses") ? "research" : "openai";
+async function guardedAiRequest(db, itemId, url, options, { fetcher = fetch, makeError = (message) => new Error(message), budgetProvider } = {}) {
+  const provider = budgetProvider ?? (url.includes("generativelanguage.googleapis.com") ? "gemini" : url.includes("/responses") ? "research" : "openai");
   const kind = url.includes("/images/") ? "image" : "text";
   const { data: reservation, error } = await db.rpc("reserve_ai_budget", { p_item: itemId, p_kind: kind, p_provider: provider });
   if (error || reservation?.allowed !== true) throw makeError(error ? "ai_budget_unavailable" : reservation?.reason || "ai_budget_denied");
@@ -60,8 +60,8 @@ async function guardedAiRequest(db, itemId, url, options, { fetcher = fetch, mak
 }
 
 // supabase/functions/_shared/ai.ts
-async function budgetedAiFetch(db, itemId, url, options) {
-  return guardedAiRequest(db, itemId, url, options, { makeError: (message) => new PipelineError(message, /timeout|unavailable|invalid_response/.test(message) ? 503 : 402) });
+async function budgetedAiFetch(db, itemId, url, options, budgetProvider) {
+  return guardedAiRequest(db, itemId, url, options, { budgetProvider, makeError: (message) => new PipelineError(message, /timeout|unavailable|invalid_response/.test(message) ? 503 : 402) });
 }
 
 // supabase/functions/radin-infographic-studio/radin-logo.mjs
@@ -704,7 +704,7 @@ Deno.serve(async (req) => {
     if (cronMode && body.notify === true && r.data.job?.state === "review") await fetch("https://api.telegram.org/bot" + Deno.env.get("BOT_TOKEN") + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: r.data.job.actor_id, text: "\u{1F4DD} \u0645\u062A\u0646 \u0647\u0645\u06CC\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0627\u0632 \u067E\u0627\u0633\u062E \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0634\u062F\u061B \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u0648\u0644\u06CC \u062A\u06A9\u0631\u0627\u0631 \u0646\u0634\u062F. \u0628\u0631\u0627\u06CC \u062F\u06CC\u062F\u0646 \u0645\u062A\u0646 \u0648 \u062A\u0623\u06CC\u06CC\u062F \u0633\u0627\u062E\u062A \u067E\u0648\u0633\u062A\u0631\u060C \u062F\u06A9\u0645\u0647\u0654 \u0632\u06CC\u0631 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F. \u062E\u0628\u0631 \u0645\u0646\u062A\u0634\u0631 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", reply_markup: { inline_keyboard: [[{ text: "\u{1F4DD} \u0646\u0645\u0627\u06CC\u0634 \u0645\u062A\u0646 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC\u200C\u0634\u062F\u0647 \u0648 \u062A\u0623\u06CC\u06CC\u062F \u0633\u0627\u062E\u062A", callback_data: "igp:status:" + r.data.job.id }]] } }), signal: AbortSignal.timeout(15e3) });
   }
   if (r.data.execute && !r.data.reused) {
-    if (r.data.execute === "read") await executePosterRead({ db, job: r.data.job, key: Deno.env.get("OPENAI_API_KEY") || "", request: (url, options) => budgetedAiFetch(db, r.data.job.item_id, url, options) });
+    if (r.data.execute === "read") await executePosterRead({ db, job: r.data.job, key: Deno.env.get("OPENAI_API_KEY") || "", request: (url, options) => budgetedAiFetch(db, r.data.job.item_id, url, options, "openai") });
     else await executePosterRender({ db, job: r.data.job, botToken: Deno.env.get("BOT_TOKEN") || "" });
     const s = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: "status", p_id: body.id, p_count: 1, p_owner: owners.includes(String(body.actor)) });
     if (s.error) return json({ error: "production_status_unavailable" }, 503);
