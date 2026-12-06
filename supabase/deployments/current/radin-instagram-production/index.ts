@@ -529,6 +529,45 @@ async function executePosterRender({ db, job, botToken }) {
   }
 }
 
+// supabase/functions/radin-instagram-production/approved-artwork.ts
+async function deliverApprovedArtwork({ db, job, botToken }) {
+  if (job.state === "ready" || job.state === "applied") return { job, reused: true };
+  const receipt = job.provider_receipt?.manual_artwork;
+  if (job.state !== "review" || receipt?.approved !== true || !/^([a-f0-9]{64})$/.test(receipt.sha256 || "") || typeof receipt.png_base64 !== "string" || receipt.png_base64.length > 5e6) throw Error("approved_artwork_unavailable");
+  const bytes = Uint8Array.from(atob(receipt.png_base64), (c) => c.charCodeAt(0));
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map((x) => x.toString(16).padStart(2, "0")).join("");
+  if (hash !== receipt.sha256 || bytes.length < 24 || bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71) throw Error("approved_artwork_invalid");
+  const claim = await db.from("instagram_poster_jobs").update({ state: "rendering", render_phase: "preparing", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "review").eq("updated_at", job.updated_at).select("id").maybeSingle();
+  if (claim.error || !claim.data) throw Error("approved_artwork_claim_failed");
+  let sending = false;
+  try {
+    const path = "instagram-posters/" + job.item_id + "/" + job.id + "/approved-" + hash + ".png";
+    const upload = await db.storage.from("radin-graphics").upload(path, bytes, { contentType: "image/png", upsert: false });
+    if (upload.error && String(upload.error.statusCode) !== "409") throw Error("approved_artwork_storage_failed");
+    const url = db.storage.from("radin-graphics").getPublicUrl(path).data.publicUrl;
+    const check = await db.rpc("instagram_production_action", { p_actor: job.actor_id, p_action: "status", p_id: job.id, p_count: 1, p_owner: true });
+    if (check.error || check.data?.error) throw Error("approved_artwork_source_changed");
+    const phase = await db.from("instagram_poster_jobs").update({ render_phase: "sending", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "rendering").select("id").maybeSingle();
+    if (phase.error || !phase.data) throw Error("approved_artwork_checkpoint_failed");
+    const form = new FormData();
+    form.append("chat_id", String(job.actor_id));
+    form.append("photo", new Blob([bytes], { type: "image/png" }), "approved-poster.png");
+    form.append("caption", "\u{1F3A8} \u0637\u0631\u062D \u0646\u0647\u0627\u06CC\u06CC \u062A\u0623\u06CC\u06CC\u062F\u0634\u062F\u0647 \u2014 \u0647\u0631 \u06F9 \u0645\u0648\u0631\u062F \u062E\u0631\u06CC\u062F \u0645\u0644\u06A9\n\u0647\u0645\u0627\u0646 \u062A\u0635\u0648\u06CC\u0631 \u062A\u0623\u06CC\u06CC\u062F\u0634\u062F\u0647 \u062F\u0631 \u06AF\u0641\u062A\u06AF\u0648\u061B \u062F\u0631 \u06A9\u0627\u0646\u0627\u0644 \u0645\u0646\u062A\u0634\u0631 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
+    sending = true;
+    const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(3e4) }), sent = await response.json();
+    if (!response.ok || !sent.ok || !sent.result?.photo?.at(-1)?.file_id) throw Error("approved_artwork_delivery_uncertain");
+    const outputs = [{ index: 0, type: "photo", url, file_id: sent.result.photo.at(-1).file_id, preview_id: sent.result.message_id, render_version: "user-approved-artwork-v1", sha256: hash }];
+    const saved = await db.from("instagram_poster_jobs").update({ state: "ready", outputs, render_phase: "complete", render_index: 1, error_code: null, provider_receipt: { manual_artwork: { approved: true, sha256: hash, approved_in: "ChatGPT", previous_job: receipt.previous_job } }, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "rendering").select("id").maybeSingle();
+    if (saved.error || !saved.data) throw Error("approved_artwork_delivery_uncertain");
+    await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: job.actor_id, text: "\u0637\u0631\u062D \u062A\u0623\u06CC\u06CC\u062F\u0634\u062F\u0647 \u0622\u0645\u0627\u062F\u0647 \u0627\u0633\u062A. \u0628\u0631\u0627\u06CC \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646\u06CC \u062E\u0631\u0648\u062C\u06CC \u0642\u0628\u0644\u06CC \u0648 \u062F\u06CC\u062F\u0646 \u062A\u0623\u06CC\u06CC\u062F \u0635\u0641\u060C \u062F\u06A9\u0645\u0647\u0654 \u0632\u06CC\u0631 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F. \u0627\u0646\u062A\u0634\u0627\u0631 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", reply_markup: { inline_keyboard: [[{ text: "\u2705 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0637\u0631\u062D \u062A\u0623\u06CC\u06CC\u062F\u0634\u062F\u0647 \u0648 \u0646\u0645\u0627\u06CC\u0634 \u062A\u0623\u06CC\u06CC\u062F \u0635\u0641", callback_data: "igp:apply:" + job.id }], [{ text: "\u{1F504} \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u06CC\u0646 \u0637\u0631\u062D", callback_data: "igp:status:" + job.id }]] } }), signal: AbortSignal.timeout(15e3) }).catch(() => {
+    });
+    return { job: { id: job.id, state: "ready", outputs }, publication: false };
+  } catch (e) {
+    await db.from("instagram_poster_jobs").update({ state: sending ? "unknown" : "failed", error_code: /^[a-z0-9_]+$/.test(e.message) ? e.message : "approved_artwork_failed", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", job.id).eq("state", "rendering");
+    throw e;
+  }
+}
+
 // supabase/functions/radin-instagram-production/index.ts
 var json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 Deno.serve(async (req) => {
@@ -553,13 +592,21 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: "invalid_json" }, 400);
   }
-  if (!Number.isSafeInteger(body.actor) || !["quote", "status", "read", "render", "apply", "direct", "watermark"].includes(body.action) || !/^[a-f0-9-]{36}$/i.test(body.id || "")) return json({ error: "invalid_action" }, 400);
-  if (cronMode && !["render", "status"].includes(body.action)) return json({ error: "saved_work_only_maintenance" }, 403);
+  if (!Number.isSafeInteger(body.actor) || !["quote", "status", "read", "render", "apply", "direct", "watermark", "approved_artwork"].includes(body.action) || !/^[a-f0-9-]{36}$/i.test(body.id || "")) return json({ error: "invalid_action" }, 400);
+  if (cronMode && !["render", "status", "approved_artwork"].includes(body.action)) return json({ error: "saved_work_only_maintenance" }, 403);
   const owners = [...(Deno.env.get("ADMIN_USER_IDS") || "").split(","), "269401462", "9129058355"], staff = [...owners, ...await activeAssistantIds(db)];
   if (!staff.includes(String(body.actor))) return json({ error: "access_denied" }, 403);
-  const r = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: body.action, p_id: body.id, p_count: body.count || 1, p_owner: owners.includes(String(body.actor)) });
+  if (body.action === "approved_artwork" && !owners.includes(String(body.actor))) return json({ error: "owner_required" }, 403);
+  const r = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: body.action === "approved_artwork" ? "status" : body.action, p_id: body.id, p_count: body.count || 1, p_owner: owners.includes(String(body.actor)) });
   if (r.error || !r.data) return json({ error: "production_unavailable" }, 503);
   if (r.data.error) return json(r.data, 409);
+  if (body.action === "approved_artwork") {
+    try {
+      return json(await deliverApprovedArtwork({ db, job: r.data.job, botToken: Deno.env.get("BOT_TOKEN") || "" }));
+    } catch (e) {
+      return json({ error: /^[a-z0-9_]+$/.test(e.message) ? e.message : "approved_artwork_failed" }, 409);
+    }
+  }
   if (body.action === "status" && await recoverStoredPosterCopy(db, r.data.job)) {
     const fresh = await db.rpc("instagram_production_action", { p_actor: body.actor, p_action: "status", p_id: body.id, p_count: 1, p_owner: owners.includes(String(body.actor)) });
     if (fresh.error || fresh.data?.error) return json({ error: fresh.data?.error || "production_status_unavailable" }, 503);

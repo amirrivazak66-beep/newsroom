@@ -362,15 +362,15 @@
       "slug": "radin-instagram-production",
       "name": "radin-instagram-production",
       "status": "ACTIVE",
-      "version": 6,
+      "version": 7,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "d99e0724d8c87da668acf4857d2432c272ebff82c440e12d0af31e0db0486850",
+      "ezbr_sha256": "834e4dbbfc0d73c80f0042f140fe60a6d6221c20199e2be114c7c316fc6ee08f",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-instagram-production/index.ts",
-          "sha256": "989f6a49beff1990d8e00289bfad37af4d82121ca0fe759ddd543b8e133a9a08"
+          "sha256": "e987b7e55a4e8cf2af11474daa47033154877b1ba28586757c728be08a655965"
         },
         {
           "name": "deno.json",
