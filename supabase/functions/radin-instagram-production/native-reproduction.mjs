@@ -7,17 +7,35 @@ const fa = s => String(s).replace(/[0-9]/gu, c => "۰۱۲۳۴۵۶۷۸۹"[Number(
 const cleaned = s => norm(s).replace(/(?:https?:\/\/|www\.)\S+|@[a-z\d_.]+|\b[a-z][a-z\d_-]*\.(?:ir|com|net|org|io)\b/giu, "").replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim();
 const key = s => cleaned(s).replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 const enc = s => String(s).replace(/[&<>"']/gu, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
-export function nativeNumberedList(source) {
+function rawNumberGroups(source,allowSpace=false) {
   const groups = [[]];
   for (const raw of norm(source).split(/\r?\n/u)) {
-    const m = raw.trim().match(/^([0-9۰-۹٠-٩]{1,2})\s*[.)،:ـ-]\s*(.+)$/u);
+    const line=raw.trim();
+    const m=line.match(/^([0-9۰-۹٠-٩]{1,2})\s*[.)،:ـ-]\s*(.+)$/u) ??
+      (allowSpace?line.match(/^([0-9۰-۹٠-٩]{1,2})\s+(?![0-9۰-۹٠-٩])(.+)$/u):null);
     if (!m) continue;
-    const i = Number(digits(m[1])), label = cleaned(m[2]).replace(/[.،؛:!]+$/u, "");
-    if (i===1 && groups.at(-1).length) groups.push([]);
+    const i=Number(digits(m[1])),label=cleaned(m[2]).replace(/[.،؛:!]+$/u, "");
+    if(i===1&&groups.at(-1).length)groups.push([]);
     groups.at(-1).push({i,label});
   }
-  const exact = groups.find(g=>g.length>=3&&g.length<=10&&g.every((r,i)=>r.i===i+1&&r.label.length>=2&&r.label.length<=66)&&new Set(g.map(r=>key(r.label))).size===g.length);
-  return exact?.map(r=>({label:r.label,value:""})) ?? [];
+  return groups;
+}
+const isContiguous = (g,first=1) => g.length>0&&g.every((r,i)=>r.i===first+i&&r.label.length>=2&&r.label.length<=66)&&new Set(g.map(r=>key(r.label))).size===g.length;
+const listRows=g=>g.map(r=>({label:r.label,value:""}));
+export function nativeNumberedList(source) {
+  return listRows(rawNumberGroups(source).find(g=>g.length>=3&&g.length<=10&&isContiguous(g))??[]);
+}
+export function continuationNumberedList(sources) {
+  if(!Array.isArray(sources)||sources.length<2)return [];
+  let combined=[];
+  for(const s of sources){
+    const first=combined.length+1;
+    const run=rawNumberGroups(s,true).find(g=>g.length<=10&&isContiguous(g,first));
+    if(!run)return [];
+    combined.push(...run);
+  }
+  if(combined.length<3||combined.length>10||!isContiguous(combined))return [];
+  return listRows(combined);
 }
 export function normalizeNativeCaption(s) {
   const raw=norm(s).trim(); const unsigned=raw.endsWith(RADIN_REPRODUCTION_SIGNATURE) ? raw.slice(0,-RADIN_REPRODUCTION_SIGNATURE.length).trim() : raw;
@@ -46,9 +64,12 @@ export function prepareNativePoster(job, poster) {
   if (!rows) {
     // All sheets are read; one canonical complete list is preferable to a fragment chosen by image index.
     const captionList=locale?.captionRows??nativeNumberedList(source.source_caption);
-    const perSlide=evidence.map((s,i)=>nativeNumberedList(locale?.slideText?.[i]??s.text));
+    const allSlideTexts=evidence.map((s,i)=>locale?.slideText?.[i]??s.text);
+    const perSlide=allSlideTexts.map(nativeNumberedList);
+    const continued=continuationNumberedList(allSlideTexts);
     const graphicRows=graphic?.kind==="graphic"&&Array.isArray(graphic.rows)?graphic.rows:[];
     if (evidence.length===1) rows=captionList.length?captionList:(perSlide[0].length?perSlide[0]:graphicRows);
+    else if (continued.length>=3) rows=captionList.length>continued.length?captionList:continued;
     else if (perSlide.every(list=>list.length)) {
       rows=[...new Map(perSlide.flat().map(r=>[key(r.label),r])).values()];
       if (captionList.length>rows.length) rows=captionList;
