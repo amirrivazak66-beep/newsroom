@@ -1,0 +1,8 @@
+{
+  "name": "radin-instagram-production",
+  "version": 16,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "a3f1100780e09526a189288b2dbe679e41159d81a9cc6c58a53623dc0e283c78",
+  "scope": "Private Story package rendering only after explicit button click; stored exact source version; no publishing."
+}
