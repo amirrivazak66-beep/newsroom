@@ -61,7 +61,7 @@ test('Story has a distinct 9:16 layout and uses only its own approved reference 
  const measured=JSON.parse(await fs.readFile(new URL('fixtures/radin-reference/weather-europe-reviewed-readings.json',import.meta.url)));
  const caseSpec={...job,copy:{...job.copy,reference_visual:{...ref,readings:measured,period:'بازهٔ آزمایشی مستقل'}}};
  const call={job:caseSpec,atlas:geo,poster,logoData:logo,profile:'story'};
- assert.throws(()=>renderReferenceForJob(call),/recipe_needs_approval/);
+ assert.throws(()=>renderReferenceForJob({...call,approvedRecipes:APPROVED_REFERENCE_EXAMPLES.filter(e=>e.features.profile!=='story')}),/recipe_needs_approval/);
  const ledger=rememberApprovedReference(APPROVED_REFERENCE_EXAMPLES,{id:'verified-story-test',status:'editor_approved',profile:'story',features:{family:'map',profile:'story',encoding:'region-color',layout:'geographic',density:'dense'},recipe:'europe-reference-map-story'});
  const {svg}=renderReferenceForJob({...call,approvedRecipes:ledger});
  assert.match(svg,/width="1080" height="1920"/u);
