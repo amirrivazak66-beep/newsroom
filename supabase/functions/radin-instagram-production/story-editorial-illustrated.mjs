@@ -25,7 +25,7 @@ const symbols={
 const iconRules=[
   [/کارت اعتباری/u,"card"],[/پس‌انداز|پس انداز/u,"saving"],[/بدهی/u,"receipt"],[/خرید/u,"bag"],
   [/مهارت|آموزش/u,"skill"],[/دیگران|گروه|اجتماع|رابطه/u,"people"],[/برنامه|زمان/u,"calendar"],
-  [/دخل|هزینه/u,"ledger"],[/خرج|درآمد|بودجه/u,"wallet"],[/رشد|روند/u,"trend"],[/مسابقه|ورزش/u,"sport"],
+  [/دخل|هزینه/u,"ledger"],[/خرج|درآمد|بودجه/u,"wallet"],[/رشد|روند|مالی|اقتصاد/u,"trend"],[/مسابقه|ورزش/u,"sport"],
   [/کتاب|مطالعه/u,"book"],
 ];
 const sectionColors=[
@@ -51,7 +51,7 @@ export function storyIllustrationPlan({titleLines,tag,sections},evidenceRows){
     if(s.icon!=null&&!Object.hasOwn(symbols,s.icon))throw Error("story_illustration_requires_review");
     return {title:s.title,icon:s.icon??editorialStoryIcon(s.title),style:sectionColors[i],rows:s.rows.map(r=>({...r,icon:r.icon??editorialStoryIcon(r.label)}))};
   });
-  return {titleLines,tag,sections:normalized};
+  return {titleLines,tag,heroIcon:editorialStoryIcon(tag),sections:normalized};
 }
 function illustration(icon,cx,cy,scale,color,sw=2.2){
   if(!Object.hasOwn(symbols,icon))throw Error("story_illustration_icon_invalid");
@@ -84,7 +84,7 @@ export function drawIllustratedStory(plan,logo){
     '<rect width="1080" height="1920" fill="url(#story-base-v2)"/>'+softTop+softBottom+
     '<image x="779" y="215" width="252" height="164" preserveAspectRatio="xMidYMid meet" href="'+logo+'"/>'+
     '<rect x="52" y="258" width="345" height="60" rx="28" fill="#223f3b" stroke="#79a89c"/>'+text(plan.tag,224,299,STORY_TYPE.tag,"#bee9d8")+
-    illustration("trend",540,286,1.82,"#dfc384",1.65)+
+    illustration(plan.heroIcon,540,286,1.82,"#dfc384",1.65)+
     text(plan.titleLines[0],540,410,STORY_TYPE.headline,"#fff7e6")+text(plan.titleLines[1],540,494,STORY_TYPE.headline,"#efcc86")+
     panels+
     '<path d="M165 1451H915" stroke="#8ab0a6" stroke-opacity=".59"/>'+
