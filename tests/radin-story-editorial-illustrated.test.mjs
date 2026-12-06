@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STORY_FONT_WEIGHTS,storyIllustrationPlan,drawIllustratedStory,editorialStoryIcon} from '../supabase/functions/radin-instagram-production/story-editorial-illustrated.mjs';
+import {STORY_FONT_WEIGHTS,storyIllustrationPlan,drawIllustratedStory,editorialStoryIcon,deriveIllustratedStoryPlan} from '../supabase/functions/radin-instagram-production/story-editorial-illustrated.mjs';
 const fixture={
  titleLines:['روایت روشن','یک نمونهٔ تازه'],tag:'مدیریت مالی',
  sections:[{title:'خرج روزمره',rows:[{id:'a',label:'خرید احساسی'},{id:'b',label:'خرج بیشتر از درآمد'}]},
@@ -30,4 +30,15 @@ test('layout keeps real Persian font weights and only rasterizes the official lo
  assert.equal((svg.match(/<image\b/gu)??[]).length,1);
  assert.ok(!/textLength|lengthAdjust|scaleX/u.test(svg));
  assert.match(svg,/data-icon="bag"/u);
+});
+
+test('sports output varies the graphical theme and retains every original label',()=>{
+ const rows=['آمادگی تیم برای مسابقه','تمرین بازیکنان جوان','مطالعهٔ برنامهٔ مسابقات','مرور زمان تمرین تیم','رقابت بین تیم‌ها','برنامهٔ بازی دوستانه'].map(label=>({label,value:''}));
+ const p=deriveIllustratedStoryPlan({headline:'آمادگی تیم برای فصل تازه',kicker:'ورزش',rows});
+ assert.equal(p.heroIcon,'sport');
+ assert.deepEqual(p.sections.flatMap(s=>s.rows.map(r=>r.label)),rows.map(r=>r.label));
+ assert.match(drawIllustratedStory(p,'data:image/png;base64,AAAA'),/#192e39/u);
+});
+test('numeric pairs never get replaced by generic editorial sections',()=>{
+ assert.equal(deriveIllustratedStoryPlan({headline:'جدول امتیاز تیم‌ها',kicker:'ورزش',rows:Array.from({length:5},()=>({label:'تیم اول',value:'۸ امتیاز'}))}),null);
 });
