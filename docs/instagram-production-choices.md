@@ -103,3 +103,7 @@ An album with existing v3 slide receipts completes on v3 to avoid mixing layouts
 ## Approved native table and graphic rebuild (v11)
 
 The approved v6 layout puts the transparent Radin mark beside the art with no separate header. Tables/charts are rebuilt into up to ten ordered native vector label/value cards, and designed graphics into up to six short native key-point cards. Each pair must occur on the same line of the selected source slide transcription. A rebuilt graphic never fetches or pastes the original raster during rendering; true clean photos remain supported. Unreadable data is not guessed. Pending carousels keep their original render version. Private preview and explicit separate queue approval remain unchanged. Production v11 runs this version; approval of this sample does not authorize future graphic changes without a new visual preview.
+
+## Graphic receipt recovery (v12)
+
+Qualitative lists are not numeric tables. Receipt processing keeps matching original pairs, and for malformed nonnumeric groupings uses independently matched verbatim points from that same transcribed slide. Unmatched numeric pairs and ungrounded optional statistics are omitted rather than guessed. The regular checks still reject new numbers in editorial text and unreadable source slides. Existing failed graphic receipts can be recovered into the approval step without new paid reads; neither review nor recovery queues a post. The approved visual theme is unchanged.

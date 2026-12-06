@@ -74,3 +74,20 @@ test('table or designed graphic is rebuilt as vector text, never pasted; wrong r
  assert.match(buildReproductionPoster({poster:notes,imageData:data,index:1,count:1}),/data-layer="rebuilt-graphic"/);
  assert.ok(POSTER_COPY_SCHEMA.schema.properties.posters.items.required.includes('graphic'));
 });
+test('saved album recovers category lists and drops unsupported optional metrics, not invented dates in core copy',async()=>{
+ const {posterCopyFromReceipt}=await import('../supabase/functions/radin-instagram-production/core.mjs');
+ const slide={index:1,text:'فرصت رشد:\nهوش مصنوعی\nرباتیک و انرژی\nعلم داده',unreadable:false};
+ const body='نشانه‌های رشد بر اساس مهارت و حوزه متفاوت‌اند.';
+ const g={kind:'table',title:'فرصت‌ها',unit:'',rows:[{label:'فرصت رشد',value:'هوش مصنوعی، رباتیک،'},{label:'علم داده',value:'✔'}]};
+ const good={...poster,headline:'مسیرهای تخصصی برای آینده',headline_top:'مسیرهای تخصصی',headline_bottom:'برای آینده',body,summary:body,source_label:'',highlight:'۳ دسته',highlight_label:'حدس مدل',photo_usable:false,graphic:g};
+ const job={output_count:1,input_snapshot:{media:[{}],caption:body}};
+ const receipt=(p)=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({slides:[slide],posters:[p],caption:body})}]}]});
+ const fixed=posterCopyFromReceipt(receipt(good),job).posters[0];
+ assert.equal(fixed.graphic.kind,'graphic');
+ assert.deepEqual(fixed.graphic.rows,[{label:'فرصت رشد',value:''},{label:'علم داده',value:''}]);
+ assert.equal(fixed.highlight,'');assert.equal(fixed.highlight_label,'');
+ assert.throws(()=>posterCopyFromReceipt(receipt({...good,body:'پیش‌بینی تازه بازار کار برای سال ۲۰۲۷ است.'}),job),/poster_number_not_in_source/);
+ const numeric={...good,graphic:{...g,rows:[{label:'فرصت رشد',value:'99'}]}};
+ assert.equal(posterCopyFromReceipt(receipt(numeric),job).posters[0].graphic.kind,'none');
+ assert.equal(posterCopyFromReceipt(receipt(numeric),job).posters[0].photo_usable,false);
+});

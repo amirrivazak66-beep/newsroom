@@ -2,6 +2,7 @@ const faDigits=s=>String(s).replace(/[0-9٠-٩]/g,c=>'۰۱۲۳۴۵۶۷۸۹'['012
 const comparable=s=>faDigits(String(s).normalize('NFKC')).toLowerCase().replace(/ك/g,'ک').replace(/[يى]/g,'ی').replace(/[\u200c\u200d]/g,'').replace(/\s+/g,' ').trim();
 const measured=(s,min,max)=>typeof s==='string'&&s.trim().length>=min&&s.length<=max&&!/[\x00-\x1f<>\u202a-\u202e\u2066-\u2069]/u.test(s);
 export const GRAPHIC_REBUILD_SCHEMA={type:'object',additionalProperties:false,required:['kind','title','unit','rows'],properties:{kind:{type:'string',enum:['none','table','graphic']},title:{type:'string',maxLength:44},unit:{type:'string',maxLength:52},rows:{type:'array',maxItems:10,items:{type:'object',additionalProperties:false,required:['label','value'],properties:{label:{type:'string',maxLength:34},value:{type:'string',maxLength:26}}}}}};
+const containsGraphicTerm=(line,term)=>{const i=line.indexOf(term);if(i<0)return false;const before=line[i-1]||'',after=line[i+term.length]||'';return !(/[\p{L}\p{N}]/u.test(before)&&/^[\p{L}\p{N}]/u.test(term))&&!(/[\p{L}\p{N}]/u.test(after)&&/[\p{L}\p{N}]$/u.test(term));};
 export function validateGraphicRebuild(p,slide){
  const g=p.graphic;
  if(g===undefined)return; // Existing receipts remain renderable.
@@ -10,13 +11,45 @@ export function validateGraphicRebuild(p,slide){
  if(p.photo_usable!==false||!g.title.trim()||!g.rows.length||g.rows.length>(g.kind==='graphic'?6:10))throw Error('poster_graphic_invalid');
  const lines=String(slide?.text||'').split(/[\r\n]+/).map(comparable);
  const labels=new Set();
- const contains=(line,term)=>{const i=line.indexOf(term);if(i<0)return false;const before=line[i-1]||'',after=line[i+term.length]||'';return !(/[\p{L}\p{N}]/u.test(before)&&/^[\p{L}\p{N}]/u.test(term))&&!(/[\p{L}\p{N}]/u.test(after)&&/[\p{L}\p{N}]$/u.test(term));};
+
  for(const row of g.rows){
   if(!row||!measured(row.label,1,34)||!measured(row.value,g.kind==='table'?1:0,26))throw Error('poster_graphic_invalid');
   const label=comparable(row.label),value=comparable(row.value);
-  if(labels.has(label)||!lines.some(line=>contains(line,label)&&(!value||contains(line,value))))throw Error('poster_graphic_not_in_source');
+  if(labels.has(label)||!lines.some(line=>containsGraphicTerm(line,label)&&(!value||containsGraphicTerm(line,value))))throw Error('poster_graphic_not_in_source');
   labels.add(label);
  }
+}
+const emptyGraphic=()=>({kind:'none',title:'',unit:'',rows:[]});
+// Graphic validation must never turn a recoverable model formatting problem into a lost album.
+// Keep only source-checked pairs; qualitative lists can use verbatim lines, never guessed pairings.
+export function repairGraphicRebuild(p,slide){
+ try{validateGraphicRebuild(p,slide);return p;}catch(e){if(!['poster_graphic_invalid','poster_graphic_not_in_source'].includes(e.message))throw e;}
+ const g=p.graphic,clean={...p,photo_usable:false,graphic:emptyGraphic()};
+ if(!g||!Array.isArray(g.rows)||!['table','graphic'].includes(g.kind)||slide?.unreadable!==false)return clean;
+ const candidate={...g,title:measured(g.title,1,44)&&g.title.trim()?g.title:'گزیدهٔ اسلاید',unit:measured(g.unit,0,52)?g.unit:'',rows:[]};
+ const seen=new Set();
+ for(const row of g.rows.slice(0,10)){
+  try{
+   validateGraphicRebuild({...clean,graphic:{...candidate,rows:[row]}},slide);
+   const id=comparable(row.label);
+   if(!seen.has(id)){seen.add(id);candidate.rows.push({label:row.label,value:row.value});}
+  }catch(e){if(!['poster_graphic_invalid','poster_graphic_not_in_source'].includes(e.message))throw e;}
+ }
+ if(candidate.rows.length){candidate.rows=candidate.rows.slice(0,g.kind==='graphic'?6:10);return {...clean,graphic:candidate};}
+ // Do not turn a broken numeric table into a new association or display loose numbers.
+ if(g.kind==='table'&&g.rows.some(row=>/[\p{N}]/u.test(String(row?.value??''))))return clean;
+ const lines=String(slide.text).split(/[\r\n]+/).map(x=>x.trim().replace(/[:：]+$/u,'')).filter(x=>measured(x,2,34));
+ const source=new Map(lines.map(x=>[comparable(x),x]));
+ const keys=new Set();
+ for(const row of g.rows.slice(0,10))for(const field of ['value','label']){
+  const k=comparable(row?.[field]??'');
+  if(source.has(k)&&/\p{L}/u.test(k))keys.add(k);
+ }
+ const rows=[...source].filter(([key])=>keys.has(key)).slice(0,6).map(([,label])=>({label,value:''}));
+ if(!rows.length)return clean;
+ const repaired={...clean,graphic:{kind:'graphic',title:'گزیدهٔ اسلاید',unit:'',rows}};
+ validateGraphicRebuild(repaired,slide);
+ return repaired;
 }
 export const hasGraphicRebuild=p=>['table','graphic'].includes(p.graphic?.kind)&&p.graphic.rows?.length>0;
 export function rebuildSourceGraphic(g,text){
