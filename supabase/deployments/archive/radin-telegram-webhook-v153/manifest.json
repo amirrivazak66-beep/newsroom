@@ -1,0 +1,8 @@
+{
+  "name": "radin-telegram-webhook",
+  "version": 153,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "1c0142fe72ba33688239e89058d0d9bc82c08c2b95c630ac98d87a020526be88",
+  "scope": "Formatting-aware numeric source check; continued album order; removable unsupported secondary facts and user-facing disclosure; no paid retry or publication."
+}
