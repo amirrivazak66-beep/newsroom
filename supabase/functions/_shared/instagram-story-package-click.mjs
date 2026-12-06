@@ -1,7 +1,14 @@
+export function nativeStoryPackageMenu(itemId) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(itemId??"")) throw Error("story_package_invalid_item");
+  return {
+    text:"بستهٔ اینستاگرام\nاستوری ۹:۱۶ از متن تأییدشدهٔ همین مطلب ساخته می‌شود؛ بدون خواندن پولی دوباره و بدون انتشار خودکار.",
+    reply_markup:{inline_keyboard:[[{text:"🖼 ساخت استوری ۹:۱۶",callback_data:"insta:export:"+itemId+":s"}]]},
+  };
+}
 export async function handleNativeStoryPackageClick({
   callback, db, answerCallback, telegram, callStoryPackage, waitUntil,
 }) {
-  const match=String(callback?.data??"").match(/^insta:export:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu);
+  const match=String(callback?.data??"").match(/^insta:export:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):s$/iu);
   if (!match) return false;
   const itemId=match[1], actor=callback?.from?.id, chat=callback?.message?.chat;
   if (!Number.isSafeInteger(actor)||actor<1||chat?.type!=="private"||chat.id!==actor||!/^[A-Za-z0-9_-]{1,128}$/u.test(String(callback?.id??""))) {
@@ -27,8 +34,7 @@ export async function handleNativeStoryPackageClick({
       "برای ساخت استوری این مطلب، اول یک خروجی بازتولیدشدهٔ تأییدشده برای همین نسخه از محتوا لازم است.":reflow?
       "این متن و داده در قالب خوانای استوری جا نشد. استوری ناقص ارسال نشد و محتوای خبر نیاز به بازبینی دارد.":
       "ارسال استوری تأیید نشد. قبل از تلاش دوباره، پیام‌های همین گفت‌وگو را بررسی کنید.";
-    await telegram("sendMessage",{chat_id:chat.id,text:storyMessage+"\n\nساخت کاور ریلز همچنان اختیاری و جداست.",
-      reply_markup:{inline_keyboard:[[{text:"کاور قالبی",callback_data:"insta:export:"+itemId+":0"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"}]]}});
+    await telegram("sendMessage",{chat_id:chat.id,text:storyMessage,disable_web_page_preview:true});
   })();
   if (typeof waitUntil==="function") waitUntil(task);
   else await task;
