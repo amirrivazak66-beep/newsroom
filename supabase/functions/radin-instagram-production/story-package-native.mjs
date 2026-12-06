@@ -1,5 +1,5 @@
 import { STORY, storyFits } from "./story-layout.mjs";
-import { NATIVE_POSTER_VERSION, RADIN_REPRODUCTION_SIGNATURE } from "./native-reproduction.mjs";
+import { NATIVE_POSTER_VERSION, RADIN_REPRODUCTION_SIGNATURE, directedMeasure } from "./native-reproduction.mjs";
 import { storyRowIcon } from "./story-editorial-illustrated.mjs";
 
 const html = s=>String(s??"").replace(/[&<>"']/gu,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
@@ -56,7 +56,7 @@ export function renderNativeStory(plan, logoData) {
     if(hasData) {
       const val=storyLines(value,16,1)[0];
       return box+storyRowIcon(label,cx+36,cy+cardH/2,accent)+lines.map((l,j)=>t(l,cx+648,cy+cardH/2+12+(j-(lines.length-1)/2)*32,34)).join("")+
-        '<path d="M'+(cx+313)+' '+(cy+13)+'v'+(cardH-26)+'" stroke="'+accent+'" stroke-opacity=".45"/>'+t(val,cx+153,cy+cardH/2+14,37,accent);
+        '<path d="M'+(cx+313)+' '+(cy+13)+'v'+(cardH-26)+'" stroke="'+accent+'" stroke-opacity=".45"/>'+t(val,cx+153,cy+cardH/2+14,37,accent,directedMeasure(val));
     }
     return box+storyRowIcon(label,cx+36,cy+30,accent)+'<circle cx="'+(cx+cw-41)+'" cy="'+(cy+32)+'" r="16" fill="#192d31" stroke="'+accent+'" stroke-opacity=".7"/>'+
       t(i+1,cx+cw-41,cy+40,22,accent)+lines.map((l,j)=>t(l,cx+cw/2,cy+cardH/2+30+(j-(lines.length-1)/2)*40,34)).join("");
