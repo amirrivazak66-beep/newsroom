@@ -9,9 +9,38 @@ const radinImagePilot = (() => {
   if(![t,i,o].every(x=>Number.isSafeInteger(x)&&x>=0)||o===0)return null;
   return (t*5+i*8+o*30)/1000000;
  };
- function frame(data,story,logo){
-  const h=story?1920:1350, y=story?316:144, height=story?1260:1040,footer=story?1618:1246;
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'" viewBox="0 0 1080 '+h+'"><rect width="1080" height="'+h+'" fill="#faf5ea"/><rect x="20" y="20" width="1040" height="'+(h-40)+'" rx="28" fill="none" stroke="#dac9b3" stroke-width="2"/><image href="'+logo+'" x="850" y="'+(story?204:37)+'" width="155" height="103" preserveAspectRatio="xMidYMid meet"/><image href="'+data+'" x="41" y="'+y+'" width="998" height="'+height+'" preserveAspectRatio="xMidYMid meet"/><rect x="52" y="'+footer+'" width="976" height="53" rx="18" fill="#162842"/><text x="298" y="'+(footer+35)+'" text-anchor="middle" fill="#ffffff" font-size="24" font-family="Vazirmatn">@RadinNews</text><text x="777" y="'+(footer+35)+'" text-anchor="middle" fill="#ffffff" font-size="24" font-family="Vazirmatn">khabarradin.ir</text></svg>';
+ function frame(data,story,logo,topic,headline){
+  const tags=[
+   [/سلامت|پزشک|هورمون|تغذیه|درمان/u,"سلامت","#167a78","M52 24h18l7-9 9 18 7-9h19"],
+   [/روان|انگیز|ذهن|عادت|رشد فردی/u,"انگیزه و ذهنیت","#b65320","M52 34l18-16 12 9 22-18m-14 0h14v14"],
+   [/اقتصاد|مالی|بازار|بورس|سهام|بانک/u,"اقتصاد","#1b6b57","M55 32v-8m12 8V17m12 15V12m12 20V7"],
+   [/ورزش|فوتبال|تیم/u,"ورزش","#904335","M62 7a13 13 0 1 0 0 26 13 13 0 0 0 0-26m-8 9 8-4 8 4-2 8H56z"],
+   [/فناوری|هوش مصنوعی|دیجیتال/u,"فناوری","#4d5a92","M52 18h14m-7-7v14m21-12h14v14H80z"],
+   [/سیاست|دولت|انتخابات/u,"سیاست","#565d86","M52 16l22-8 22 8M56 32h36m-31-13v10m13-10v10m13-10v10"],
+   [/اجتماع|جامعه|آموزش|شغل/u,"جامعه","#496e7a","M52 15h34v15H61l-7 6v-6h-2zM58 21h22m-22 4h15"]
+  ];
+  const sample=[topic,headline].filter(x=>typeof x==="string").join(" ");
+  const match=tags.find(row=>row[0].test(sample));
+  const tag=String(topic??"").replace(/[^\p{Script=Arabic}\p{Nd}\s\u200c]/gu,"").trim().replace(/\s+/g," ").split(" ").slice(0,4).join(" ").slice(0,25);
+  const label=tag&&/[\p{Script=Arabic}]/u.test(tag)?tag:(match?.[1]??"گزارش تصویری");
+  const accent=match?.[2]??"#416778", motif=match?.[3]??"M52 12h38m-38 8h26m-26 8h16";
+  const h=story?1920:1350, header=story?164:34, start=story?291:148, end=story?1558:1199, footer=story?1618:1246;
+  const logoW=story?190:166, logoH=story?108:74, logoX=1016-logoW;
+  const t=(s,x,y,sz,fill="#fff")=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+fill+'" font-size="'+sz+'" font-family="Vazirmatn">'+s+'</text>';
+  const lines=(y)=>'<path d="M56 '+y+'H1024" fill="none" stroke="'+accent+'" stroke-opacity=".38" stroke-width="2"/>';
+  const decoration=(y,bottom)=>'<g fill="none" stroke="'+accent+'" stroke-opacity="'+(bottom?".26":".32")+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="'+(bottom?'M85 1838C285 1750 368 1857 540 1815s264-22 456 10':'M80 119C308 57 380 123 542 77s226 45 458-21')+'"/><g transform="translate('+ (bottom?'397':'367')+' '+y+') scale(2.2)"><path d="'+motif+'"/></g></g>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'" viewBox="0 0 1080 '+h+'">'
+   +'<rect width="1080" height="'+h+'" fill="#faf7ef"/><rect x="22" y="'+(story?21:19)+'" width="1036" height="'+(story?1878:1312)+'" rx="26" fill="none" stroke="'+accent+'" stroke-opacity=".46" stroke-width="2"/>'
+   +(story?decoration(40,false):'')
+   +'<rect x="'+logoX+'" y="'+header+'" width="'+logoW+'" height="'+logoH+'" rx="16" fill="#162842"/><image href="'+logo+'" x="'+(logoX+10)+'" y="'+(header+5)+'" width="'+(logoW-20)+'" height="'+(logoH-10)+'" preserveAspectRatio="xMidYMid meet"/>'
+   +'<rect x="58" y="'+(header+15)+'" width="300" height="45" rx="16" fill="'+accent+'"/>'+t(label,208,header+46,24)
+   +lines(header+logoH+8)
+   +'<image href="'+data+'" x="34" y="'+start+'" width="1012" height="'+(end-start)+'" preserveAspectRatio="xMidYMid meet"/>'
+   +t("تولید محتوا و بازطراحی: تحریریهٔ پایگاه خبری رادین",540,footer-19,story?30:24,"#162842")
+   +'<rect x="50" y="'+footer+'" width="980" height="61" rx="17" fill="#162842"/>'
+   +'<g transform="translate(0 '+footer+')" fill="none" stroke="#fff" stroke-width="2"><path opacity=".34" d="M540 13v36"/><path transform="translate(0 -38)" stroke-linejoin="round" d="M172 70l24-10-5 20-7-7-5 4 1-7zM180 70l16-10"/><g transform="translate(0 -38)"><circle cx="665" cy="70" r="11"/><path d="M666 60l3 4-2 2 3 2-1 5-4 3-2-4-4-2 2-3-3-2m13 8 3-1"/></g></g>'
+   +t("@RadinNews",286,footer+41,25)+t("khabarradin.ir",812,footer+41,25)
+   +(story?decoration(1750,true):'')+'</svg>';
  }
  const run=async ({db,body,apiKey,botToken})=>{
   if(!apiKey||!botToken)throw Error("image_not_configured");
@@ -103,7 +132,7 @@ const radinImagePilot = (() => {
   async function finishSaved(png,digest,incurred){
    const fonts0=await loadProductionStoryFonts(),image="data:image/png;base64,"+posterBase64(png);
    const logo="data:image/png;base64,"+RADIN_INFOGRAPHIC_LOGO_BASE64;
-   const output=(story)=>new Resvg(frame(image,story,logo),{font:{fontBuffers:fonts0,defaultFontFamily:"Vazirmatn",loadSystemFonts:false}}).render().asPng();
+   const output=(story)=>new Resvg(frame(image,story,logo,j.copy.posters?.[0]?.kicker,j.copy.posters?.[0]?.headline),{font:{fontBuffers:fonts0,defaultFontFamily:"Vazirmatn",loadSystemFonts:false}}).render().asPng();
    const p=output(false);
    if(p.length>3750000)throw Error("image_preview_too_large_no_retry");
    const ph=await sha(p),caption=stripEditorialPromo(j.copy.caption).slice(0,880).trim();
