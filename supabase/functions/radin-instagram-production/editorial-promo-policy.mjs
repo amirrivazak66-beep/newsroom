@@ -17,7 +17,7 @@ export function stripEditorialPromo(value){
  if(typeof value!=="string")return value;
  return value.split(/\r?\n/u).map(row=>{
    if(isNonPublicEditorialLine(row))return "";
-   const parts=row.split(/(?<=[.!؟؛])\s+/u),kept=parts.filter(part=>!isEditorialPromoLine(part));
+   const parts=row.split(/(?<=[.!؟؛])\s+/u),kept=parts.filter(part=>!isNonPublicEditorialLine(part));
    return kept.length===parts.length?row:kept.join(" ");
  }).join("\n").replace(/\n{3,}/gu,"\n\n").trim();
 }
