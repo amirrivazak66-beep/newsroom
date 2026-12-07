@@ -259,22 +259,23 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 148,
+      "version": 159,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "8acf165fedd391550752d9b6751493919653b6c67ae961e196ec5691fdef4322",
+      "ezbr_sha256": "6c00b15e6b0bbf53ddf12a1c32fe61897d2a18e3220ae7e69f0f517c7bc5a6dc",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "df88c5fb5ed9519a4bd4ed73a5a8e1d180f216060249d33c177b4618ba8de27f"
+          "sha256": "265215e407ef750c8a9df5eacfd5b3be4edef676c83da53e2c19786e4125e6a5"
         },
         {
           "name": "deno.json",
           "path": "current/radin-telegram-webhook/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-instagram-import",

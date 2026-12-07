@@ -363,71 +363,30 @@ Deno.serve(async (req: Request) => {
   };
 
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
-    const [{data:items,error},{data:waiting,error:waitingError},{data:readyWaiting,error:readyError},{data:uncertain,error:uncertainError}] = await Promise.all([
-db.from("news_items")
-      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state,manual_schedule")
-      .eq("published", false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
-      .order("scheduled_at", { ascending: true }).limit(8),
-db.from("radin_preview_jobs")
-      .select("item_id,state,news_items!inner(title,rewritten_title,published,publication_state)").in("state", ["queued", "processing", "failed"])
-      .in("news_items.telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
-      .order("requested_at", { ascending: false }).limit(8),
-db.from("news_items")
-      .select("id,title,rewritten_title,editorial_revision").eq("published", false).is("telegram_message_id", null).eq("review_status", "pending").is("scheduled_at", null)
-      .eq("publication_state", "idle")
-      .in("source_type", ["telegram", "website", "instagram"]).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)])
-      .not("graphic_image_url", "is", null).not("telegram_preview_message_id", "is", null)
-      .order("created_at", { ascending: false }).limit(5),
-db.from("news_items").select("id,title,rewritten_title,publication_state").eq("published",false).eq("publication_state","unknown").in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).order("updated_at",{ascending:false}).limit(5)
-    ]);
-    if (error||waitingError||readyError||uncertainError) {
-      await telegram("sendMessage", { chat_id: chatId, text: "خواندن صف زمان‌بندی ناموفق بود." });
-      return;
-    }
-    const list = items || [];
-    const lines = ["📋 صف ارسال زمان‌بندی‌شده", "به‌روزرسانی: " + new Intl.DateTimeFormat("fa-IR",{timeStyle:"medium",timeZone:"Asia/Tehran"}).format(new Date()), ""];
-    const keyboard: any[] = [];
-    list.forEach((item: any, index: number) => {
-      const title = String(item.rewritten_title || item.title || "خبر بدون عنوان").replace(/\s+/g, " ").slice(0, 95);
-      const when = new Intl.DateTimeFormat("fa-IR", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date(item.scheduled_at));
-      lines.push((index + 1) + ") " + when + " — " + title);
-      const actions: any[] = [];
-      const shortTitle=title.slice(0,42);
-      actions.push({ text: "⚡ انتشار: " + shortTitle, callback_data: "botqueue:publish:" + item.id + ":" + Number(item.editorial_revision || 1) });
-      actions.push({ text: "لغو: " + shortTitle, callback_data: (item.manual_schedule?"ns:cancel:":"botqueue:cancel:") + item.id + (item.manual_schedule?":"+Number(item.editorial_revision||1):"") });
-      keyboard.push(actions);
-      keyboard.push([{text:"📅 تاریخ و ساعت: "+shortTitle,callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
+    const {data:items,error}=await db.from("news_items")
+      .select("id,title,rewritten_title,scheduled_at,editorial_revision")
+      .eq("published",false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)])
+      .is("telegram_message_id",null).eq("publication_state","idle").neq("review_status","rejected")
+      .eq("manual_schedule",true).not("scheduled_at","is",null)
+      .order("scheduled_at",{ascending:true}).limit(15);
+    if(error){await telegram("sendMessage",{chat_id:chatId,text:"خواندن صف زمان‌بندی ناموفق بود."});return;}
+    const list=items||[];
+    const lines=["📋 صف انتشار با زمان‌بندی دستی", "زمان‌ها به وقت ایران است.", ""];
+    const keyboard:any[]=[];
+    list.forEach((item:any,index:number)=>{
+      const title=String(item.rewritten_title||item.title||"خبر بدون عنوان").replace(/\s+/g," ").slice(0,95);
+      const when=new Intl.DateTimeFormat("fa-IR",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(item.scheduled_at));
+      lines.push((index+1)+") "+when+" • "+title);
+      const key=item.id+":"+Number(item.editorial_revision||1);
+      keyboard.push([{text:"تغییر زمان: "+title.slice(0,40),callback_data:"ns:open:"+key},{text:"لغو زمان",callback_data:"ns:cancel:"+key}]);
     });
-    if (!list.length) lines.push("صف زمان‌بندی‌شده خالی است.");
-
-    if (waiting?.length) {
-      lines.push("", "⏳ صف آماده‌سازی — جدیدترین خبر اول:");
-      for (const job of waiting) {
-        const status = job.state === "processing" ? "در حال ساخت" : job.state === "failed" ? "نیاز به تلاش مجدد" : "در انتظار ساخت";
-        lines.push(status + " — " + String(job.news_items?.title || "خبر دریافتی").slice(0, 70));
-        if (job.state === "failed") { const retryLabel=String(job.news_items?.rewritten_title || job.news_items?.title || "خبر").replace(/\s+/g," ").slice(0,42); keyboard.push([{ text: "🔄 تلاش دوباره: " + retryLabel, callback_data: "designposter:" + job.item_id }, { text: "لغو: " + retryLabel, callback_data: "botqueue:discard:" + job.item_id }]); }
-      }
-    }
-
-    if (readyWaiting?.length) {
-      lines.push("", "✅ آماده و منتظر روشن‌شدن صف یا ظرفیت:");
-      for (const item of readyWaiting) {
-        const title=String(item.rewritten_title||item.title||"خبر دریافتی").replace(/\s+/g," ").slice(0,70);
-        lines.push("• "+title);
-        keyboard.push([{text:"📅 تاریخ و ساعت: "+title.slice(0,38),callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
-        keyboard.push([{text:"⚡ انتشار فوری: "+title.slice(0,38),callback_data:"botqueue:publish:"+item.id+":"+Number(item.editorial_revision||1)},{text:"لغو: "+title.slice(0,38),callback_data:"botqueue:discard:"+item.id}]);
-      }
-    }
-    if(uncertain?.length){lines.push("","⚠️ نیازمند بررسی نتیجهٔ ارسال در کانال — خودکار تکرار نمی‌شود:");for(const item of uncertain)lines.push("• "+String(item.rewritten_title||item.title||"خبر").slice(0,100));}
-    lines.push("", "ترتیب خودکار بر اساس جدیدترین دریافت است؛ خبرهای نزدیک زمان انتشار جابه‌جا نمی‌شوند.");
-    keyboard.push([{text:"📊 صف انتشار اینفوگرافیک‌ها",callback_data:"igf:queuehome"}]);
-    keyboard.push([{ text: "🔄 تازه‌سازی", callback_data: "botqueue:refresh" }, { text: "↩️ تنظیمات ربات", callback_data: "botsettings:refresh" }]);
-    const params: any = { chat_id: chatId, text: lines.join("\n").slice(0, 3900), reply_markup: { inline_keyboard: keyboard }, disable_web_page_preview: true };
-    if (messageId) {
-      const sent=await telegram("editMessageText", { ...params, message_id: messageId });if(sent?.result?.ok===false&&!String(sent.result.description||"").includes("message is not modified"))await telegram("sendMessage",params);
-    } else {
-      await telegram("sendMessage", params);
-    }
+    if(!list.length)lines.push("هیچ خبر زمان‌بندی‌شدهٔ دستی در صف نیست.");
+    keyboard.push([{text:"📅 جدول زمان‌بندی",callback_data:"ns:list"},{text:"🔄 تازه‌سازی",callback_data:"botqueue:refresh"}]);
+    const params:any={chat_id:chatId,text:lines.join("\n").slice(0,3900),reply_markup:{inline_keyboard:keyboard},disable_web_page_preview:true};
+    if(messageId){
+      const sent=await telegram("editMessageText",{...params,message_id:messageId});
+      if(sent?.result?.ok===false&&!String(sent.result.description||"").includes("message is not modified"))await telegram("sendMessage",params);
+    }else await telegram("sendMessage",params);
   };
 
   const fillBotQueue = async (_userId: string) => {
