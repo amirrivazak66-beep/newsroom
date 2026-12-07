@@ -13,14 +13,32 @@ const radinImagePilot = (() => {
   const h=story?1920:1350, y=story?316:144, height=story?1260:1040,footer=story?1618:1246;
   return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'" viewBox="0 0 1080 '+h+'"><rect width="1080" height="'+h+'" fill="#faf5ea"/><rect x="20" y="20" width="1040" height="'+(h-40)+'" rx="28" fill="none" stroke="#dac9b3" stroke-width="2"/><image href="'+logo+'" x="850" y="'+(story?204:37)+'" width="155" height="103" preserveAspectRatio="xMidYMid meet"/><image href="'+data+'" x="41" y="'+y+'" width="998" height="'+height+'" preserveAspectRatio="xMidYMid meet"/><rect x="52" y="'+footer+'" width="976" height="53" rx="18" fill="#162842"/><text x="298" y="'+(footer+35)+'" text-anchor="middle" fill="#ffffff" font-size="24" font-family="Vazirmatn">@RadinNews</text><text x="777" y="'+(footer+35)+'" text-anchor="middle" fill="#ffffff" font-size="24" font-family="Vazirmatn">khabarradin.ir</text></svg>';
  }
- return async ({db,body,apiKey,botToken})=>{
+ const run=async ({db,body,apiKey,botToken})=>{
   if(!apiKey||!botToken)throw Error("image_not_configured");
-  async function current(){
+  if(body.action==="ai_art_revise_quote"){
+   const direction=String(body.direction??"").trim();
+   if(!direction||direction.length>800||!Number.isSafeInteger(body.event)||body.event<1)throw Error("image_direction_invalid");
+   const status=await db.rpc("instagram_production_action",{p_actor:body.actor,p_action:"status",p_id:body.id,p_count:1,p_owner:true});
+   const parent=status.data?.job,pilot=parent?.provider_receipt?.radin_image_pilot;
+   if(status.error||status.data?.error||!parent||String(parent.actor_id)!==String(body.actor)||parent.state!=="ready"||
+     parent.provider_receipt?.manual_artwork?.approved_in!=="telegram_owner_image_consent"||!/^[a-f0-9]{64}$/u.test(pilot?.model_asset_sha256??""))throw Error("image_revision_source_unavailable");
+   const key=await sha(new TextEncoder().encode([body.actor,parent.id,body.event].join(":")));
+   const id=key.slice(0,8)+"-"+key.slice(8,12)+"-4"+key.slice(13,16)+"-8"+key.slice(17,20)+"-"+key.slice(20,32);
+   const redesign={parent_id:parent.id,digest:pilot.model_asset_sha256,direction};
+   const row={id,actor_id:parent.actor_id,item_id:parent.item_id,source_revision:parent.source_revision,input_snapshot:parent.input_snapshot,output_count:1,
+     cap_usd:parent.cap_usd,fx_toman:parent.fx_toman,state:"review",copy:parent.copy,provider_receipt:{redesign}};
+   const inserted=await db.from("instagram_poster_jobs").insert(row);
+   if(inserted.error)throw Error(String(inserted.error.code)==="23505"?"image_revision_already_received":"image_revision_unavailable");
+   return {...await run({db,body:{actor:body.actor,id,action:"ai_art_quote"},apiKey,botToken}),id};
+  }
+  async function current(allowDelivery=false){
    const status=await db.rpc("instagram_production_action",{p_actor:body.actor,p_action:"status",p_id:body.id,p_count:1,p_owner:true});
    const j=status.data?.job;
    if(status.error||status.data?.error||!j||String(j.actor_id)!==String(body.actor))throw Error(status.data?.error??"image_job_unavailable");
-   if(j.state!=="review"||j.output_count!==1||!j.copy?.persian_localization?.slideText?.[0]||
-      j.input_snapshot?.media?.length!==1||j.input_snapshot.media[0]?.type!=="photo"||j.provider_receipt?.manual_artwork)throw Error("image_pilot_single_review_only");
+   const prepared=allowDelivery&&j.provider_receipt?.radin_image_pilot?.phase==="prepared"&&j.provider_receipt?.manual_artwork?.delivery_origin==="prompt_image_pilot"&&
+      (j.state==="review"||(j.state==="failed"&&j.render_phase==="preparing"));
+   if((j.state!=="review"&&!prepared)||j.output_count!==1||!j.copy?.persian_localization?.slideText?.[0]||
+      j.input_snapshot?.media?.length!==1||j.input_snapshot.media[0]?.type!=="photo"||(j.provider_receipt?.manual_artwork&&!prepared))throw Error("image_pilot_single_review_only");
    const q=await db.from("news_items").select("id,published,publication_state,scheduled_at,editorial_revision,telegram_chat_id").eq("id",j.item_id).maybeSingle();
    if(q.error||!q.data||q.data.published!==false||q.data.scheduled_at||q.data.publication_state!=="idle"||
       q.data.editorial_revision!==j.source_revision||String(q.data.telegram_chat_id)!==String(body.actor))throw Error("source_changed");
@@ -32,16 +50,41 @@ const radinImagePilot = (() => {
    return Number.isFinite(instant)&&Date.parse(job.updated_at)===instant&&job.source_revision===expectedRevision&&
      receipt?.phase==="raster_pending"&&receipt.quote?.digest===expectedDigest;
   }
-  const j=await current(), before=j.provider_receipt??{}, previous=before.radin_image_pilot;
+  const j=await current(true), before=j.provider_receipt??{}, previous=before.radin_image_pilot;
+  if(previous?.phase==="prepared"&&before.manual_artwork?.delivery_origin==="prompt_image_pilot"){
+   const digest=previous.quoteDigest;
+   if(!/^[a-f0-9]{64}$/u.test(digest??""))throw Error("saved_image_invalid");
+   if(body.action==="ai_art_quote")return {resume:{token:digest.slice(0,12)},publication:false};
+   if(!/^[a-f0-9]{12}$/u.test(body.token??"")||!digest.startsWith(body.token))throw Error("image_consent_required");
+   let target=j;
+   if(j.state==="failed"){
+    const reset=await db.from("instagram_poster_jobs").update({state:"review",render_phase:null,error_code:null,updated_at:new Date().toISOString()})
+      .eq("id",j.id).eq("actor_id",j.actor_id).eq("state","failed").eq("render_phase","preparing").eq("updated_at",j.updated_at).select("*").maybeSingle();
+    if(reset.error||!reset.data)throw Error("image_preview_stage_uncertain");
+    target=reset.data;
+   }
+   await deliverApprovedArtwork({db,job:target,botToken});
+   return {delivered:true,story_ready:!!before.manual_artwork.instagram_story,publication:false};
+  }
+  async function inputBytes(){
+   const edit=before.redesign;
+   if(!edit)return (await compositionImages(db,j,[])).map(bytesOf);
+   if(!/^[a-f0-9-]{36}$/u.test(edit.parent_id??"")||!/^[a-f0-9]{64}$/u.test(edit.digest??""))throw Error("image_revision_source_unavailable");
+   const asset=await db.storage.from("instagram-imports").download("ig/"+j.actor_id+"/"+edit.parent_id+"/design-"+edit.digest+".png");
+   if(asset.error||!asset.data||asset.data.size>5000000)throw Error("image_revision_source_unavailable");
+   const png=new Uint8Array(await asset.data.arrayBuffer());
+   if(await sha(png)!==edit.digest)throw Error("saved_image_invalid");
+   return [png];
+  }
   const resumable=previous?.phase==="raster_pending"&&/^[a-f0-9]{64}$/u.test(previous?.model_asset_sha256??"")&&/^[a-f0-9]{64}$/u.test(previous?.quote?.digest??"");
   if(previous?.phase==="running"||previous?.phase==="unknown"||(previous?.phase==="raster_pending"&&!resumable))throw Error("image_no_retry_pending");
   if(resumable&&body.action==="ai_art_quote")return {resume:{token:previous.quote.digest.slice(0,12)},publication:false};
   if(body.action==="ai_art_quote"){
-   const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
+   const sourceBytes=await inputBytes();
    const f=await db.from("ai_cost_settings").select("fx_toman").eq("id",true).maybeSingle(), fx=Number(f.data?.fx_toman);
    if(f.error||!Number.isSafeInteger(fx)||fx<1)throw Error("image_exchange_unavailable");
    const quote=await makeOpenAiArtworkQuote({jobId:j.id,actor:j.actor_id,sourceRevision:j.source_revision,
-      prompt:"",translated:j.copy.persian_localization.slideText[0],sourceBytes,topic:j.copy.posters?.[0]?.kicker,headline:j.copy.posters?.[0]?.headline,
+      prompt:before.redesign?.direction??"",translated:j.copy.persian_localization.slideText[0],sourceBytes,topic:j.copy.posters?.[0]?.kicker,headline:j.copy.posters?.[0]?.headline,
       model,estimatedUsd:estimate,maximumAuthorizedUsd:reserveUsd,fxToman:fx,expiresAt:new Date(Date.now()+quoteMinutes*60000).toISOString()});
    const staged=await db.from("instagram_poster_jobs").update({provider_receipt:{...before,radin_image_pilot:{phase:"quote",quote}},expires_at:new Date(Math.max(Date.parse(j.expires_at),Date.now()+quoteMinutes*60000)).toISOString(),updated_at:new Date().toISOString()}).eq("id",j.id).eq("actor_id",j.actor_id).eq("state","review").eq("updated_at",j.updated_at).select("id").maybeSingle();
    if(staged.error||!staged.data)throw Error("image_quote_changed");
@@ -86,7 +129,7 @@ const radinImagePilot = (() => {
    if(await sha(png)!==digest)throw Error("saved_image_invalid");
    return await finishSaved(png,digest,previous.cost_usd??null);
   }
-  const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
+  const sourceBytes=await inputBytes();
   try{
    const result=await runConfirmedOpenAiArtwork({quote,sourceBytes,confirmation:{actor:body.actor,approved:true,quoteDigest:quote.digest},apiKey,
     claim:async(q)=>{
@@ -123,4 +166,5 @@ const radinImagePilot = (() => {
    throw e;
   }
  };
+ return run;
 })();

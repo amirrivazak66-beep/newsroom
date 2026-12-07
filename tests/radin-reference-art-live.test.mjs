@@ -56,3 +56,20 @@ async function verify(app, assert){
 }
 
 test("retains the paid image after rendering failure and resumes without paying; story cannot block poster",()=>verify(app,assert.ok));
+
+
+async function verifyRevision(app,assert){
+ const bytes=new Uint8Array([5,2,3]), dig="05".repeat(32), digest="a".repeat(64), parentId="00000000-0000-4000-8000-000000000001";
+ const n={published:false,editorial_revision:1,telegram_chat_id:5,publication_state:"idle"};
+ const base={id:parentId,item_id:"item",actor_id:5,source_revision:1,state:"failed",render_phase:"preparing",output_count:1,input_snapshot:{media:[{type:"photo"}]},copy:{caption:"کپشن",persian_localization:{slideText:["خبر"]}},provider_receipt:{radin_image_pilot:{phase:"prepared",quoteDigest:digest,model_asset_sha256:dig},manual_artwork:{delivery_origin:"prompt_image_pilot"}},updated_at:new Date().toISOString()};
+ const rows={[parentId]:base};let deliveries=0;
+ const db={storage:{from(){return {download(){return {data:new Blob([bytes])}}}}},async rpc(fn,args){assert(fn==="instagram_production_action");return {data:{job:rows[args.p_id]}}},from(table){let patch,req={};const f={select(){return f},eq(k,v){req[k]=v;return f},update(p){patch=p;return f},insert(p){rows[p.id]={...p,updated_at:new Date().toISOString(),expires_at:new Date(Date.now()+900000).toISOString()};return {}},maybeSingle(){if(table==="news_items")return {data:n};if(table==="ai_cost_settings")return {data:{fx_toman:345000}};const row=rows[req.id];if(!row||Object.keys(req).some(k=>row[k]!==req[k]))return {data:null};if(patch)Object.assign(row,patch);return {data:row}}};return f;}};
+ const route=new Function("crypto","TextEncoder","makeOpenAiArtworkQuote","runConfirmedOpenAiArtwork","deliverApprovedArtwork",app+"\nreturn radinImagePilot;")(crypto,TextEncoder,
+ async args=>{assert(args.prompt==="نوشته را خواناتر کن");assert(args.sourceBytes[0][0]===5);return {digest,estimatedToman:13800,authorizedToman:34500}},async()=>{throw Error("unexpected paid call")},async ({job})=>{assert(job.state==="review");deliveries++;job.state="ready";job.provider_receipt.manual_artwork.approved_in="telegram_owner_image_consent"});
+ const call=(action,args={})=>route({db,body:{actor:5,id:parentId,action,...args},apiKey:"mock",botToken:"mock"});
+ const quote=await call("ai_art_quote");assert(quote.resume.token===digest.slice(0,12));
+ const out=await call("ai_art_run",{token:quote.resume.token});assert(deliveries===1&&out.delivered===true&&!out.publication);
+ const rev=await call("ai_art_revise_quote",{event:1,direction:"نوشته را خواناتر کن"});assert(rev.id!==parentId&&rev.quote.estimatedToman===13800);assert(rows[parentId].state==="ready"&&rows[rev.id].state==="review"&&n.published===false);
+}
+
+test("prepared delivery retries free; editing a preview creates a separate uncharged quote",()=>verifyRevision(app,assert.ok));
