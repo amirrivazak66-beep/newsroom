@@ -102,6 +102,20 @@ function alignSlideTitleWrap(before, after) {
   return [[before.slice(0,x).join(" "),after.slice(0,y).join(" ")],
     ...before.slice(x).map((line,i)=>[line,after[y+i]])];
 }
+// Social chrome is never a missing editorial row. Only strip exact, outer attribution/CTA lines.
+function splitOuterSlideChrome(rows){
+  const first=rows[0]??"",last=rows.at(-1)??"";
+  const header=/^[\p{L}\p{N}_. -]{1,48}\s*\|\s*@[\p{L}\p{N}_.-]{1,32}\s*\|\s*(?:Instagram\s+)?follow us for more[.!\s]*$/iu;
+  const footer=/^(?:save (?:this|the) post|follow us for more|این پست را ذخیره کنید|برای مطالب بیشتر ما را دنبال کنید)[.!؟\s]*$/iu;
+  const start=header.test(first)?1:0,end=footer.test(last)?rows.length-1:rows.length;
+  return end>start?rows.slice(start,end):rows;
+}
+function translationRowPairs(before,after){
+  if(before.length===after.length)return before.map((raw,i)=>[raw,after[i]]);
+  const a=splitOuterSlideChrome(before),b=splitOuterSlideChrome(after);
+  if(a.length>=2&&a.length===b.length)return a.map((raw,i)=>[raw,b[i]]);
+  return alignSlideTitleWrap(before,after);
+}
 export function localizePosterOutput(value,job,readNumberedList){
   const sources=job.input_snapshot??{};
   const slides=value.slides??[];
@@ -117,7 +131,7 @@ export function localizePosterOutput(value,job,readNumberedList){
     const before=lines(slide.text).filter(l=>!provenanceLine(l)),after=lines(slide.text_fa).filter(l=>!provenanceLine(l));
     const needs=foreignFlag(slide.source_language)||sourceNeedsPersian(slide.text)||sameScriptForeign(slide.text);
     if(before.length&&needs){
-      const pairs=before.length===after.length ? before.map((raw,i)=>[raw,after[i]]) : alignSlideTitleWrap(before,after);
+      const pairs=translationRowPairs(before,after);
       result.slideText.push(pairs.map(([raw,fa])=>translated(raw,fa,{force:true,limit:700})).join("\n"));
     }else result.slideText.push(slide.text);
   }
