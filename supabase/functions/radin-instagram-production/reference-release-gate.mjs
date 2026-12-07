@@ -32,7 +32,10 @@ export function referenceReleaseDecision(job, reference) {
   if (slides.length === 1 && reference?.version === "radin-reference-map-v1" &&
       typeof reference.svg === "string" && reference.svg.startsWith("<svg")) return { mode: "reference" };
 
-  if (slides.some(s => DESIGNED.has(s.visual_kind) || hasStructure(s)) ||
+  const inv=job.copy?.visual_inventory;
+  const observed=inv?.version==="radin-visual-intake-v1"&&inv.sourceRevision===job.source_revision&&inv.slides?.length===slides.length&&
+    inv.slides.some(x=>x.layout!=="unknown"&&!["freeform","text-hierarchy"].includes(x.layout)&&x.elements?.some(o=>["shape","legend","axis","data-grid","link"].includes(o.role)));
+  if (observed || slides.some(s => DESIGNED.has(s.visual_kind) || hasStructure(s)) ||
       job.copy?.reference_visual || job.copy?.posters?.some(p => ["graphic", "table"].includes(p?.graphic?.kind))) {
     return { mode: "review", reason: "reference_visual_rebuild_needs_review" };
   }

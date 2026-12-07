@@ -1,0 +1,7 @@
+# One-to-ten source visual analysis and composition
+
+The live intake records a separate visual observation per source image with its actual encoded dimensions and byte digest. The same read that transcribes and translates supplies approximate colors, family/layout, and normalized element boxes; it does not allocate another provider request, change the budget action, increase output-token caps, or approve its own work. Stored receipts preserve older workflows. If observations contradict a plain-photo fallback, keep the draft and refuse the generic layout.
+
+The reviewed album compiler is a separate, local acceptance candidate. It plans different 4:5 and 9:16 canvases, accepts typed renderer artifacts only, requires every source in order, and rejects missing labels, mismatched source media/versions, unapproved colors and small text. A visually related group can cover several original images only with coverage for each. It produces one SVG per profile for private quality review, never a sequence of exports forced by slide count. It cannot consume SVG pasted from users or approve model claims. Test with `node --test tests/radin-visual-system.test.mjs`.
+
+The live reference fan and map release paths remain separate validated renderers. The album compiler still needs trusted artifact-producing adapters and a representative end-to-end rollout for mixed content before becoming the default. A single fixture or a strong text read is not proof of correct graphic extraction or rendering for every topic. Do not retry a paid read to add observations to old jobs.
