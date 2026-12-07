@@ -72,15 +72,16 @@ test('a lost wake-up leaves the durable job queued for cron',async()=>{
  assert.ok(s.rpcCalls.some(x=>x.name==='enqueue_radin_preview'));
 });
 
-test('enabling auto queue fills ready news and immediately displays the queue',async()=>{
+test('enabling the scheduler displays manual schedules; database policy controls autofill',async()=>{
  const s=await run({toggle:true});
  assert.ok(s.updates.some(x=>x.auto_publish===true));
  assert.ok(s.rpcCalls.some(x=>x.name==='fill_radin_publish_queue'));
- assert.ok(s.calls.some(x=>x.body.text?.includes('صف ارسال زمان‌بندی‌شده')));
+ assert.ok(s.calls.some(x=>x.body.text?.includes('صف انتشار با زمان‌بندی دستی')));
 });
-test('queue view includes stories still being processed',async()=>{
+test('queue view excludes unscheduled stories still being processed',async()=>{
  const s=await run({queueView:true});
- assert.ok(s.calls.some(x=>x.body.text?.includes('در حال ساخت — خبر تازه')));
+ assert.ok(s.calls.some(x=>x.body.text?.includes('صف انتشار با زمان‌بندی دستی')));
+ assert.ok(s.calls.every(x=>!x.body.text?.includes('در حال ساخت — خبر تازه')));
 });
 
 test('forwarded source caption keeps the first line as well as the body',async()=>{
