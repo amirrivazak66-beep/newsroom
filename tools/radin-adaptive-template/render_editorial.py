@@ -17,7 +17,6 @@ def load_image(base,name):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('plan',type=Path);p.add_argument('--assets',type=Path,required=True)
-    p.add_argument('--logo',required=True,help='Relative to --assets')
     p.add_argument('--fonts',type=Path,required=True);p.add_argument('--out',type=Path,required=True)
     arg=p.parse_args()
     base=arg.assets.resolve(strict=True)
@@ -29,9 +28,8 @@ def main():
     for k in ('source','note'):
         if k in data:options[k]=data[k]
     entries=[Entry(x['title'],x['body'],load_image(base,x['image']) if x.get('image') else None) for x in data.pop('entries')]
-    logo=load_image(base,arg.logo)
     # First validate both formats; no partial package if either needs review.
-    outputs=[(label,render(entries,aspect=asp,logo=logo,font_dir=arg.fonts,**options)) for asp,label in [('4:5','poster'),('9:16','story')]]
+    outputs=[(label,render(entries,aspect=asp,font_dir=arg.fonts,**options)) for asp,label in [('4:5','poster'),('9:16','story')]]
     arg.out.mkdir(parents=True,exist_ok=True)
     for label,image in outputs:image.save(arg.out/f'radin-{label}.png',optimize=True)
 

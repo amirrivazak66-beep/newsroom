@@ -2,19 +2,22 @@
 from dataclasses import dataclass
 from math import ceil, sin, pi
 from pathlib import Path
+from hashlib import sha256
 import re
 from PIL import Image, ImageDraw, ImageFont, ImageColor, features
 
 W=1080
 FA='۰۱۲۳۴۵۶۷۸۹'
-COLORS={'nutrition':('#b63719','#f9f0e2','#f4e0d1'),
+COLORS={'nutrition':('#b72e0d','#fcf1e4','#f3ded0'),
         'economy':('#23624d','#f3f5ed','#dfead9'),
         'sport':('#185988','#f1f5f7','#deebf3'),
         'culture':('#813f61','#f8eff4','#efdfeb'),
         'politics':('#7a4930','#f7f1e9','#ecdfcf'),
         'social':('#246371','#eff6f5','#dbecee'),
         'general':('#67512d','#f8f2e7','#f1e3cb')}
-NAVY='#132338'
+NAVY='#14253d'
+PAPER_INSIDE='#fdf7ee'
+BRAND_LOGO_SHA256='70fc6053d6175cbbc7ab237bacb6a66a41a13d7eeaae27e821fbae5f2f626350'
 INK='#252022'
 TEXT='#604f46'
 LINE='#dccbbb'
@@ -39,7 +42,14 @@ def alpha_fit(im,w,h):
     out=im.convert('RGBA');out.thumbnail((w,h),Image.Resampling.LANCZOS)
     return out
 
-def render(entries, *, headline_parts, tag, topic, aspect, logo, font_dir,
+def reference_logo():
+    path=Path(__file__).with_name('brand-reference-logo.png')
+    if sha256(path.read_bytes()).hexdigest()!=BRAND_LOGO_SHA256:
+        raise ValueError('brand_logo_not_approved')
+    with Image.open(path) as logo:
+        return logo.copy()
+
+def render(entries, *, headline_parts, tag, topic, aspect, font_dir,
            source=None, note=None, input_mode='text'):
     if not features.check('raqm'):raise RuntimeError('rtl_shaping_unavailable')
     if input_mode not in ('text','visual') or not 1<=len(entries)<=10:raise ValueError('invalid_content')
@@ -52,7 +62,7 @@ def render(entries, *, headline_parts, tag, topic, aspect, logo, font_dir,
     H=1920 if aspect=='9:16' else 1350;story=H==1920
     accent,paper,chip=COLORS.get(topic,COLORS['general'])
     im=Image.new('RGB',(W,H),paper);d=ImageDraw.Draw(im)
-    d.rounded_rectangle((18,18,W-18,H-18),31,fill='#fcf7ef',outline=LINE,width=2)
+    d.rounded_rectangle((18,18,W-18,H-18),31,fill=PAPER_INSIDE,outline=LINE,width=2)
     font_dir=Path(font_dir)
     def ff(n,b=False):return ImageFont.truetype(str(font_dir/('NotoSansArabic-Bold.ttf' if b else 'NotoSansArabic-Regular.ttf')),n)
     latin='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
@@ -92,10 +102,10 @@ def render(entries, *, headline_parts, tag, topic, aspect, logo, font_dir,
     d.rounded_rectangle((57,head+10,261,head+57),23,fill=chip)
     rt(tag,159,head+14,fit_title(tag,179,25,18),accent,True,'mt')
     # The original logo remains in the same position; never place it over imagery.
-    art_at(logo,930,head+61,144 if story else 116,128 if story else 109)
+    art_at(reference_logo(),933,279 if story else 181,192 if story else 146,145 if story else 111)
     x=521
-    rt(head1,x,head+71,fit_title(head1,630,65 if story else 53,36),INK,True,'mt')
-    rt(head2,x,head+(157 if story else 139),fit_title(head2,650,80 if story else 63,38),accent,True,'mt')
+    rt(head1,x,head+71,fit_title(head1,600,65 if story else 53,36),INK,True,'mt')
+    rt(head2,x,head+(157 if story else 139),fit_title(head2,620,80 if story else 63,38),accent,True,'mt')
     under=head+(263 if story else 226)
     d.line([(248,under+3),(450,under-1),(630,under-1),(807,under+3)],fill=accent,width=3)
     y0=under+38; footer=(1584 if story else 1120); last=footer-16

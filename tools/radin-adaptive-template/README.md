@@ -3,7 +3,10 @@ The approved outer layout is independent of the editorial topic and of the sourc
 graphic: cream paper, rounded frame, official logo, RTL tag and title hierarchy,
 numbered grid, attribution and signature, branded channel/site bar. The story is
 laid out independently with larger imagery and ornamental safe-area fields. The
-topic changes palette and editorial content, not the brand anatomy.
+topic changes accent and editorial content, not the brand anatomy. The approved
+logo tile comes directly from the user’s Radin template; its original pixels and
+navy background are locked by SHA-256. The warm nutrition paper colors are
+sampled from that same approved reference.
 
 Pass an already reviewed plan and locally rebuilt visual assets; no downloader,
 network request, AI, publication or billing lives in this renderer. Do not copy
@@ -20,7 +23,7 @@ Python 3.11+, Pillow with libraqm, NotoSansArabic regular and bold TTFs and Deja
 Sans (Debian packages fonts-noto-core and fonts-dejavu-core).
 Preview runner:
 ```sh
-python render_editorial.py plan.json --assets ./reviewed-art --logo logo.png \
+python render_editorial.py plan.json --assets ./reviewed-art \
   --fonts /usr/share/fonts/truetype/noto --out ./preview-media
 python -m unittest -v
 ```
