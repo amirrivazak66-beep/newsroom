@@ -1,3 +1,4 @@
+import {stripEditorialPromo} from './editorial-promo-policy.mjs';
 import {foreignLayoutIntent,renderForeignReferencePackage} from './foreign-reference-default.mjs';
 import {FAN_REFERENCE_LOGO} from './reference-fan-logo.mjs';
 import {normalizeNativeCaption,RADIN_REPRODUCTION_SIGNATURE} from './native-reproduction.mjs';
@@ -25,10 +26,7 @@ export async function confirmSavedForeignAssets(job){
  }
 }
 export function captionForForeign(job){
- if(!job.provider_receipt?.foreign_layout_package)return normalizeNativeCaption(job.copy.caption);
- const intent=defaultForeignIntent(job.copy,job,job.provider_receipt.foreign_layout_package.sourceNameFa),raw=String(job.copy.caption??"").trim();
- const clean=raw.endsWith(RADIN_REPRODUCTION_SIGNATURE)?raw.slice(0,-RADIN_REPRODUCTION_SIGNATURE.length).trim():raw;
- return normalizeNativeCaption([clean,...[intent.sourceLine,intent.verificationNote].filter(t=>t&&!clean.includes(t))].join("\n\n"));
+ return normalizeNativeCaption(stripEditorialPromo(job.copy.caption));
 }
 export function renderSavedForeign(job,{profile="telegram"}={}){
  const saved=job?.provider_receipt?.foreign_layout_package;

@@ -1,3 +1,4 @@
+import {withoutPromoCopy} from './editorial-promo-policy.mjs';
 import {defaultForeignIntent} from './foreign-reference-bridge.mjs';
 import {collectVisualInventory,VISUAL_OBSERVATION_GUIDANCE,VISUAL_OBSERVATION_SCHEMA} from './visual-intake.mjs';
 import {assertEditorialHeading} from './editorial-reference-credit.mjs';
@@ -88,7 +89,7 @@ export function posterLayouts(poster){
 export function posterCopyFromReceipt(receipt,job){
  if(receipt?.status!=='completed')throw Error('poster_response_incomplete');
  const text=(receipt.output||[]).flatMap(o=>o.type==='message'?o.content||[]:[]).filter(p=>p.type==='output_text').map(p=>p.text).join('');
- const decoded=JSON.parse(text);
+ const decoded=withoutPromoCopy(JSON.parse(text));
  if(Array.isArray(decoded?.posters)&&Array.isArray(decoded.slides)){
   if(job.output_count===1&&typeof decoded.caption==='string'){const stripped=dropInputByline(decoded.caption,decoded.posters);decoded.caption=stripped;}
   const source=[job.input_snapshot.caption,job.input_snapshot.source_caption,...decoded.slides.map(s=>s?.text)].join('\n');

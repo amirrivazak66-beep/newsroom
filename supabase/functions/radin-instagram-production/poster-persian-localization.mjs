@@ -1,3 +1,4 @@
+import {isEditorialPromoLine} from './editorial-promo-policy.mjs';
 const arabic = /[\p{Script=Arabic}&&[\p{L}]]/v;
 const digitKey = s=>String(s??"").normalize("NFKC").replace(/[۰-۹٠-٩]/gu,c=>String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(c)%10));
 const lines = s=>String(s??"").replace(/\\n/gu,"\n").split(/\r?\n/u).map(x=>x.trim()).filter(Boolean);
@@ -102,19 +103,11 @@ function alignSlideTitleWrap(before, after) {
   return [[before.slice(0,x).join(" "),after.slice(0,y).join(" ")],
     ...before.slice(x).map((line,i)=>[line,after[y+i]])];
 }
-// Social chrome is never a missing editorial row. Only strip exact, outer attribution/CTA lines.
-function splitOuterSlideChrome(rows){
-  const first=rows[0]??"",last=rows.at(-1)??"";
-  const header=/^[\p{L}\p{N}_. -]{1,48}\s*\|\s*@[\p{L}\p{N}_.-]{1,32}\s*\|\s*(?:Instagram\s+)?follow us for more[.!\s]*$/iu;
-  const footer=/^(?:save (?:this|the) post|follow us for more|این پست را ذخیره کنید|برای مطالب بیشتر ما را دنبال کنید)[.!؟\s]*$/iu;
-  const start=header.test(first)?1:0,end=footer.test(last)?rows.length-1:rows.length;
-  return end>start?rows.slice(start,end):rows;
-}
 function translationRowPairs(before,after){
-  if(before.length===after.length)return before.map((raw,i)=>[raw,after[i]]);
-  const a=splitOuterSlideChrome(before),b=splitOuterSlideChrome(after);
-  if(a.length>=2&&a.length===b.length)return a.map((raw,i)=>[raw,b[i]]);
-  return alignSlideTitleWrap(before,after);
+ const a=before.filter(l=>!isEditorialPromoLine(l)),b=after.filter(l=>!isEditorialPromoLine(l));
+ if(!a.length&&!b.length)return [];
+ if(a.length&&a.length===b.length)return a.map((raw,i)=>[raw,b[i]]);
+ return alignSlideTitleWrap(a,b);
 }
 export function localizePosterOutput(value,job,readNumberedList){
   const sources=job.input_snapshot??{};

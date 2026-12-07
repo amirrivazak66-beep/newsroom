@@ -1,3 +1,4 @@
+import {isEditorialPromoLine,isNonPublicEditorialLine} from './editorial-promo-policy.mjs';
 // Default policy for non-Persian source material. A plan is never a publish action.
 export const FOREIGN_LAYOUT_VERSION="radin-foreign-graphics-v1";
 const languages=new Set(["fa","other","mixed","none","unknown"]);
@@ -33,6 +34,12 @@ export function foreignLayoutIntent({sourceRevision,slides,captionLanguage,topic
 const B=b=>b&&[b.x,b.y,b.w,b.h].every(Number.isInteger)&&b.x>=0&&b.y>=0&&b.w>0&&b.h>0;
 const contained=(a,b)=>a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h;
 const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+function validLocalizedEdit(r){
+ if(r.role==="removed-promo")return isEditorialPromoLine(r.sourceText)&&!(r.translation??"");
+ if(r.role==="removed-editorial-metadata")return isNonPublicEditorialLine(r.sourceText)&&!(r.translation??"");
+ return r.role==="localized-text"&&["fa","numeric-fa"].includes(r.language)&&
+   !!tidy(r.translation)&&(r.language==="fa"?fa.test(r.translation):/[۰-۹]/u.test(r.translation));
+}
 export function verifyTextOnlyGraphic({sourceRgb,localizedRgb,width,height,regions,protectedRegions=[],expectedTextIds}){
  if(!(sourceRgb instanceof Uint8Array)||!(localizedRgb instanceof Uint8Array)||!Number.isInteger(width)||!Number.isInteger(height)||width<20||height<20||width*height>12e6||
    sourceRgb.length!==width*height*3||localizedRgb.length!==sourceRgb.length||!Array.isArray(regions)||!Array.isArray(expectedTextIds)||!regions.length||
@@ -42,8 +49,7 @@ export function verifyTextOnlyGraphic({sourceRgb,localizedRgb,width,height,regio
  if(protectedRegions.some(b=>!B(b)||!contained(b,canvas)))throw Error("foreign_localization_zone_invalid");
  const ids=regions.map(r=>r.id);
  if(!unique(ids)||ids.some(id=>!expectedTextIds.includes(id))||regions.some((r,i)=>!B(r)||!contained(r,canvas)||
-    r.role!=="localized-text"||!["fa","numeric-fa"].includes(r.language)||
-    !tidy(r.translation)||!(r.language==="fa"?fa.test(r.translation):/[۰-۹]/u.test(r.translation))||
+    !validLocalizedEdit(r)||
     protectedRegions.some(p=>overlap(r,p))||regions.slice(0,i).some(p=>overlap(r,p))))
    throw Error("foreign_localization_zone_invalid");
  const allowed=new Uint8Array(width*height);
@@ -63,7 +69,7 @@ export function verifyTextOnlyGraphic({sourceRgb,localizedRgb,width,height,regio
   }
   if(!changed)throw Error("foreign_localization_region_unmodified");
  }
- return {method:"text-only-pixels-v1",outsideChanged:0,translatedRegions:regions.length,touched};
+ return {method:"text-only-pixels-v1",outsideChanged:0,translatedRegions:regions.filter(r=>r.role==="localized-text").length,removedRegions:regions.filter(r=>r.role!=="localized-text").length,touched};
 }
 const dimensions={
  telegram:{w:1080,h:1350,top:199,bottom:1120,gap:12},
@@ -119,7 +125,7 @@ export function renderForeignReferencePackage({intent,assets,sourceDigests,title
    return `<image data-slides="${a.sources.map(x=>x.index).join(",")}" x="${x-maxW-col*(maxW+q.gap)+(maxW-width)/2}" y="${q.top+leadSpace+row*(maxH+q.gap)+(maxH-height)/2}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" href="${a.png}"/>`;
   }).join("");
   const fy=q.bottom+76, headerY=story?202:83;
-  const credits=`<text x="${x}" y="${fy-41}" text-anchor="end" direction="rtl" font-size="24" fill="#435271">${e(intent.sourceLine)}</text>${intent.verificationNote?`<text x="${x}" y="${fy-10}" text-anchor="end" direction="rtl" font-size="20" fill="#435271">${e(intent.verificationNote)}</text>`:""}`;
+  const credits="";
   const header=usingAlbum?`<text x="${x}" y="${q.top+45}" text-anchor="end" direction="rtl" font-size="42" font-weight="700" fill="#14253d">${h1}</text><text x="${x}" y="${q.top+84}" text-anchor="end" direction="rtl" font-size="23" fill="#435271">${lead}</text>`:"";
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${q.w}" height="${q.h}" viewBox="0 0 ${q.w} ${q.h}" font-family="Vazirmatn"><rect width="${q.w}" height="${q.h}" fill="#fcf5e8"/><rect x="22" y="22" width="1036" height="${q.h-44}" rx="27" stroke="#dacfb8" stroke-width="2" fill="#fffcf6"/>${motif(intent.theme,q.w,story)}<image x="849" y="${headerY-17}" width="160" height="117" href="${brand.logo}" preserveAspectRatio="xMidYMid meet"/><rect x="70" y="${headerY+15}" width="244" height="47" rx="22" fill="${intent.theme.accent}" fill-opacity=".12"/><text x="192" y="${headerY+46}" text-anchor="middle" direction="rtl" font-size="26" font-weight="700" fill="${intent.theme.accent}">${e(intent.theme.label)}</text>${header}${content}${credits}<path d="M66 ${fy+9} H1014" stroke="${intent.theme.accent}" stroke-opacity=".52" stroke-width="2"/><text x="540" y="${fy+43}" text-anchor="middle" direction="rtl" font-size="23" fill="#14253d">ترجمه و صفحه‌آرایی: تحریریهٔ پایگاه خبری رادین</text><rect x="70" y="${fy+62}" width="940" height="49" rx="18" fill="#14253d"/><path d="M190,${fy+86} l18 -8 -6 15 -4 -5 5 -6 -8 5Z" fill="#e0b268"/><text x="310" y="${fy+94}" text-anchor="middle" font-size="24" fill="#fffdf7">${brand.channel}</text><circle cx="663" cy="${fy+86}" r="9" stroke="#e0b268" stroke-width="1.5" fill="none"/><path d="M654 ${fy+86} H672 M663 ${fy+77} Q655 ${fy+86} 663 ${fy+95} Q671 ${fy+86} 663 ${fy+77}" stroke="#e0b268" fill="none"/><text x="810" y="${fy+94}" text-anchor="middle" font-size="24" fill="#fffdf7">${brand.site}</text>${story?`<g transform="translate(0 1690)" opacity=".55">${motif(intent.theme,q.w,false)}</g>`:""}</svg>`;
   return [profile,{svg,width:q.w,height:q.h,outputCount:1}];
