@@ -1,3 +1,4 @@
+import {renderSavedForeign,confirmSavedForeignAssets,FOREIGN_PREVIEW_VERSION,captionForForeign} from './foreign-reference-bridge.mjs';
 import {attachPosterPreview,confirmPosterPreview,posterPreviewPacket} from './poster-preview-package.mjs';
 import {referenceReleaseDecision} from './reference-release-gate.mjs';
 import {renderCheckedOutput} from './output-gate.mjs';
@@ -33,8 +34,9 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
   await phase('preparing');const fontBuffers=await fonts();
   // One raster per edge request keeps a carousel inside the per-request CPU budget.
   for(let i=outputs.length,end=Math.min(outputs.length+1,job.copy.posters.length);i<end;i++){
-   const original=job.copy.posters[i],reference=renderReferenceForJob({job,poster:original,atlas:europeReferenceAtlas,logoData:'data:image/png;base64,'+RADIN_INFOGRAPHIC_LOGO_BASE64});
-   const visualDecision=referenceReleaseDecision(job,reference);
+   if(job.provider_receipt?.foreign_layout_package)await confirmSavedForeignAssets(job);
+   const original=job.copy.posters[i],reference=renderSavedForeign(job)??renderReferenceForJob({job,poster:original,atlas:europeReferenceAtlas,logoData:'data:image/png;base64,'+RADIN_INFOGRAPHIC_LOGO_BASE64});
+   const visualDecision=reference?.version===FOREIGN_PREVIEW_VERSION?{mode:'reviewed-reference'}:referenceReleaseDecision(job,reference);
    if(visualDecision.mode==='review')throw Error(visualDecision.reason);
    let svg=reference?.svg;
    if(visualDecision.mode==='plain'){
@@ -45,7 +47,7 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
    await phase('rasterizing');const png=new Resvg(svg,{fitTo:{mode:'width',value:reference?1080:864},font:{fontBuffers:outputFonts,defaultFontFamily:'Vazirmatn',loadSystemFonts:false},languages:['fa','en']}).render().asPng();
    await phase('storing');const path='instagram-posters/'+job.item_id+'/'+job.id+'/'+i+'-'+outputVersion+'.png',stored=await db.storage.from('radin-graphics').upload(path,png,{contentType:'image/png',upsert:false});if(stored.error&&String(stored.error.statusCode)!=='409')throw Error('poster_storage_failed');
    const url=db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl;
-   const packet=posterPreviewPacket(job,{index:i});
+   const packet=posterPreviewPacket({...job,copy:{...job.copy,caption:captionForForeign(job)}},{index:i,storyReady:outputVersion===FOREIGN_PREVIEW_VERSION});
    const form=new FormData();form.append('chat_id',String(job.actor_id));form.append('photo',new Blob([png],{type:'image/png'}),'poster.png');attachPosterPreview(form,packet);
    await phase('sending');sending=true;const r=await fetch('https://api.telegram.org/bot'+botToken+'/sendPhoto',{method:'POST',body:form,signal:AbortSignal.timeout(30000)}),sent=await r.json();
    if(!r.ok||!sent.ok)throw Error('poster_preview_receipt_uncertain');
@@ -53,6 +55,6 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
    outputs.push({index:i,type:'photo',...confirmed,url,render_version:outputVersion});
    const saved=await db.from('instagram_poster_jobs').update({outputs,render_phase:'checkpointed',updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(saved.error||!saved.data)throw Error('poster_preview_receipt_uncertain');sending=false;
   }
-  const done=await db.from('instagram_poster_jobs').update({state:outputs.length===job.output_count?'ready':'review',render_phase:outputs.length===job.output_count?'complete':'checkpointed',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(done.error||!done.data)throw Error('poster_receipt_uncertain');
+  const done=await db.from('instagram_poster_jobs').update({state:outputs.length===job.output_count?'ready':'review',render_phase:outputs.length===job.output_count?'complete':'checkpointed',copy:{...job.copy,caption:captionForForeign(job)},error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering').select('id').maybeSingle();if(done.error||!done.data)throw Error('poster_receipt_uncertain');
  }catch(e){const code=/^[a-z0-9_]+$/.test(String(e?.message||''))?e.message:'poster_render_failed';await db.from('instagram_poster_jobs').update({state:sending?'unknown':(code==='reference_visual_rebuild_needs_review'||code==='reference_visual_inventory_incomplete'||code==='reference_map_needs_review')?'review':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('id',job.id).eq('state','rendering');}
 }

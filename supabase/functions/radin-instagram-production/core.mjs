@@ -1,3 +1,4 @@
+import {defaultForeignIntent} from './foreign-reference-bridge.mjs';
 import {collectVisualInventory,VISUAL_OBSERVATION_GUIDANCE,VISUAL_OBSERVATION_SCHEMA} from './visual-intake.mjs';
 import {assertEditorialHeading} from './editorial-reference-credit.mjs';
 import {EDITORIAL_WRITING_GUIDE} from '../_shared/radin-editorial-desk.mjs';
@@ -102,6 +103,7 @@ export function posterCopyFromReceipt(receipt,job){
   });
  }
  const copy=validatePosterCopy(decoded,job);
+ if(copy.slides?.some(s=>s.source_language==='other'||s.source_language==='mixed'))copy.foreign_reference_default=defaultForeignIntent(copy,job);
  if(Array.isArray(receipt._radin_visual_measurements)){
   try{return {...copy,visual_inventory:collectVisualInventory({job,slides:copy.slides,measurements:receipt._radin_visual_measurements})};}catch{}
  }
