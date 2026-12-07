@@ -26,3 +26,15 @@ test('an oversized decorated render falls back',()=>{
  assert.equal(rasterStoryWithDecoration(svg,{},s=>{attempts++;return s===svg?bytes:new Uint8Array(5000001)}),bytes);
  assert.equal(attempts,2);
 });
+test('uses actual footer bounds and fails open if no space',async()=>{
+ const {storyFooterBand}=await import('../supabase/functions/radin-instagram-export/story-decoration.mjs');
+ assert.deepEqual(storyFooterBand(1706),{x:48,y:1718,w:984,h:162});
+ assert.equal(storyFooterBand(1850),null);
+ assert.match(decorateStorySvg(svg,{subject:'مغز'}),/data-layout="isometric"/);
+});
+test('measures occupied header and lower footer in 9:16 SVG',async()=>{
+ const {storyBandsFromSvg}=await import('../supabase/functions/radin-instagram-export/story-decoration.mjs');
+ assert.deepEqual(storyBandsFromSvg('<rect x="44" y="1600" width="984" height="111"/><text x="400" y="90">logo</text>'),[{x:48,y:1723,w:984,h:157}]);
+ assert.ok(storyBandsFromSvg('<text x="400" y="1735">footer</text>').at(-1).y>1735);
+ assert.equal(storyBandsFromSvg('<text x="400" y="1845">footer</text>').length,1);
+});

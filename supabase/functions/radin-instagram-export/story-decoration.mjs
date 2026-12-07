@@ -16,22 +16,56 @@ export function storyTopic(text,family=''){
  for(const [re,k] of [[/هورمون|مغز|عصب|brain|hormone|neural/u,'brain'],[/نقشه|جغرافیا|map|geograph/u,'map'],[/اقتصاد|سهام|مالی|بورس|business|stock|econom/u,'economy'],[/ورزش|فوتبال|sport|football/u,'sports'],[/سلامت|پزشک|درمان|health|medical/u,'health'],[/سیاست|مجلس|دولت|انتخابات|politic|election/u,'civic'],[/فناوری|علم|technology|science/u,'science'],[/هنر|فرهنگ|فیلم|cinema|culture/u,'culture']])if(re.test(t))return k;
  return ({map:'map',table:'economy',chart:'economy',photo:'photo',diagram:'network',timeline:'network'})[family]||'network';
 }
-const defaults=[{x:50,y:38,w:980,h:123},{x:50,y:1764,w:980,h:118}];
+const defaults=[{x:48,y:38,w:984,h:132},{x:48,y:1730,w:984,h:152}];
 function valid(z){return z&&[z.x,z.y,z.w,z.h].every(Number.isFinite)&&z.x>=30&&z.y>=30&&z.w>=95&&z.h>=45&&z.x+z.w<=1050&&z.y+z.h<=1890}
 function overlap(a,b){return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h}
+export function storyFooterBand(footerBottom=1710){
+ const n=Number(footerBottom);
+ if(!Number.isFinite(n))return null;
+ const y=Math.max(1640,Math.ceil(n+12)), h=1880-y;
+ return h>=64?{x:48,y,w:984,h}:null;
+}
+const colors={
+ brain:['#1b7f86','#40c9bc','#aadbd7','#865cbb','#f8c56d'],
+ economy:['#892a4d','#eb8fa1','#ffd2bc','#6265b2','#f6be67'],
+ sports:['#226d56','#64cc9b','#bde8a2','#5a67ba','#f7c861'],
+ map:['#325990','#73aad9','#c9e6f4','#7968bc','#f9be70'],
+ science:['#5556a0','#968dea','#d9d7fe','#2b9ba0','#efac59'],
+ health:['#1b7f86','#40c9bc','#aadbd7','#865cbb','#f8c56d'],
+ civic:['#5c457b','#aa89cc','#e1cee9','#4f84ad','#ffcc7b'],
+ culture:['#864234','#dc9177','#ffd5bd','#a0619f','#f4bd57'],
+ photo:['#366e91','#74afd1','#d2ecf6','#8c69bc','#f3bc61'],
+ network:['#266d70','#70b8b2','#c6e7dc','#8271b0','#edba72'],
+};
+function cube(x,y,w,d,h,side,top,right){
+ return `<g transform="translate(${x} ${y})"><path d="M0 0 L${w} ${-d} ${w} ${h-d} 0 ${h}Z" fill="${side}"/><path d="M0 0 L${-w} ${-d} ${-w} ${h-d} 0 ${h}Z" fill="${right}"/><path d="M0 ${-2*d} L${w} ${-d} 0 0 ${-w} ${-d}Z" fill="${top}"/></g>`;
+}
+function isometricScene(topic,wide,dark,mode){
+ const [ink,mid,lite,extra,gold]=colors[topic],point=dark?'#e7fffb':ink;
+ const symbol=(topic==="brain"&&mode==="header"?palette.network:topic==="brain"&&mode==="footer"?palette.health:palette[topic])[1];
+ const plinth=cube(0,27,73,30,17,ink,lite,mid);
+ const props=wide?[
+   cube(-207,30,41,17,18,ink,lite,mid),cube(-207,9,24,10,19,ink,lite,mid),
+   cube(204,37,42,18,17,extra,lite,mid),cube(204,12,25,11,20,extra,lite,mid),
+   cube(-321,43,21,9,11,ink,lite,mid),cube(321,43,21,9,11,extra,lite,mid)
+ ].join(''):'';
+ const trace=wide?`<path d="M-360 40l55-26h42l57-27 53 24 61-28m184 1 59 27 52-20 57 25h39l53 25" stroke="${point}" stroke-width="1.8" opacity=".6" fill="none" stroke-dasharray="4 7"/><g fill="${gold}"><circle cx="-305" cy="14" r="4"/><circle cx="-149" cy="11" r="5"/><circle cx="151" cy="11" r="5"/><circle cx="301" cy="16" r="4"/></g>`:'';
+ let extraMarks='';
+ if(topic==='economy')extraMarks=`<path d="M-22 8v-16m15 19v-28m15 24v-34m15 23v-37" stroke="${gold}" stroke-width="7" stroke-linecap="round"/>`;
+ else if(topic==='brain'||topic==='science')extraMarks=`<g fill="${gold}"><circle cx="-36" cy="-30" r="5"/><circle cx="33" cy="-23" r="4"/><circle cx="14" cy="-48" r="4"/></g><path d="M-39-29l12 10m53-6 13-4m-22-9 0-11" stroke="${gold}" stroke-width="2" fill="none"/>`;
+ return trace+props+plinth+cube(0,11,47,19,25,ink,mid,extra)+
+ `<path d="M-42-9v-33l42-17 42 17v33L0 8Z" fill="${lite}" fill-opacity=".72" stroke="${point}" stroke-width="1.6"/><path d="M-42-42 0-25 42-42M0-25V8" fill="none" stroke="${point}" stroke-opacity=".35" stroke-width="1.6"/><g transform="translate(0 -20) scale(.79)" fill="none" stroke="${ink}" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><path d="${symbol}"/></g>`+extraMarks;
+}
 export function storyDecoration({subject='',family='',zones=defaults,protectedZones=[],dark=false}={}){
- const chosen=storyTopic(subject,family),[ink,path]=palette[chosen];
+ const chosen=storyTopic(subject,family),[ink,mid,lite]=colors[chosen];
  if(!Array.isArray(zones)||zones.length>7||!Array.isArray(protectedZones)||protectedZones.length>32)return '';
  const boxes=zones.filter((z,i)=>valid(z)&&!protectedZones.some(o=>o&&overlap(z,o))&&!zones.slice(0,i).some(o=>valid(o)&&overlap(z,o)));
  return boxes.map((z,i)=>{
-   const {x,y,w,h}=z,cx=x+w/2,cy=y+h/2,k=Math.min(h/63,w/100,1.40),r=31*k,c=dark?'#8ed9dd':ink;
-   const complement=chosen==='brain'?(z.y>1500?palette.health[1]:palette.network[1]):({
-     economy:'M-24-15h48v30h-48zm0 10h48m-48 10h48m-16-20v30m16-30v30',
-     map:'M0 22S-17 1-17-8a17 17 0 1 1 34 0c0 9-17 30-17 30Zm6-30a6 6 0 1 1-12 0 6 6 0 1 1 12 0',
-   })[chosen]||palette.network[1];
-   const symbol=i===0||chosen==='network'?path:complement;
-   const rays=w>260?`<path d="M${x+16},${cy+12} Q${cx-w*.25},${y+8} ${cx-r-12},${cy} M${cx+r+12},${cy} Q${cx+w*.25},${y+8} ${x+w-16},${cy+12}" fill="none" stroke="${c}" stroke-opacity=".42" stroke-width="2"/><path d="M${x+25},${cy+22} H${cx-r-36} M${cx+r+36},${cy+22} H${x+w-25}" stroke="${c}" stroke-opacity=".23" stroke-width="2" stroke-dasharray="4 10"/>`:'';
-   return `<g data-radin-story-decoration="${chosen}:${i}" aria-hidden="true"><rect x="${x+2}" y="${y+3}" width="${w-4}" height="${h-6}" rx="${Math.min(31,h/3)}" fill="${c}" fill-opacity="${dark?.065:.095}"/>${rays}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}" fill-opacity=".09" stroke="${c}" stroke-opacity=".26"/><g transform="translate(${cx} ${cy}) scale(${k*.77})" fill="none" stroke="${c}" stroke-opacity=".88" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="${symbol}"/></g></g>`;
+   const {x,y,w,h}=z,cx=x+w/2,cy=y+h*.54,wide=w>=550;
+   const scale=Math.min((h-12)/134,(w-12)/(wide?790:175),1.45);
+   const mode=y<220?"header":y>1700?"footer":"bridge";
+   const decoration=isometricScene(chosen,wide,dark,mode),fill=dark?mid:lite;
+   return `<g data-radin-story-decoration="${chosen}:${i}" data-layout="isometric" aria-hidden="true"><rect x="${x+2}" y="${y+3}" width="${w-4}" height="${h-6}" rx="${Math.min(31,h/3)}" fill="${fill}" fill-opacity="${dark?.14:.43}"/><path d="M${x+24} ${y+h-12}H${x+w-24}" stroke="${ink}" stroke-opacity=".22" stroke-width="1.5"/><g transform="translate(${cx} ${cy}) scale(${scale})">${decoration}</g></g>`;
  }).join('');
 }
 export function decorateStorySvg(svg,options={}){
@@ -52,4 +86,22 @@ export function rasterStoryWithDecoration(svg,options,raster){
    }catch{/* Decoration is optional. Recover with exactly the original SVG. */}
  }
  return raster(svg);
+}
+export function storyBandsFromSvg(svg, {minimumFooterBottom=1690}={}){
+ const safeTop={x:48,y:38,w:984,h:132};
+ let bottom=minimumFooterBottom, claimedTop=false;
+ for(const hit of String(svg??'').matchAll(/<(text|rect|image)\b([^>]{0,1100})>/gu)){
+  const [_,kind,attrs]=hit;
+  const n=k=>Number(attrs.match(new RegExp('(?:^|\\s)'+k+'="(\\d+(?:\\.\\d+)?)"','u'))?.[1]??NaN);
+  const x=n('x'), y=n('y'),w=n('width'),h=n('height');
+  if(!Number.isFinite(y))continue;
+  if(kind==='text'){
+   if(y>=1480)bottom=Math.max(bottom,y+38);
+   if(y<191)claimedTop=true;
+  }else if(Number.isFinite(h)&&h<=650&&Number.isFinite(w)&&w>=100&&Number.isFinite(x)){
+   if(y>=1480)bottom=Math.max(bottom,y+h);
+   if(y<170&&y+h>38)claimedTop=true;
+  }
+ }
+ return [...(claimedTop?[]:[safeTop]),storyFooterBand(bottom)].filter(Boolean);
 }

@@ -1,4 +1,4 @@
-import {decorateStorySvg} from './story-decoration.mjs';
+import {decorateStorySvg,storyBandsFromSvg} from './story-decoration.mjs';
 // Full canvas story composition. Summary must be complete and prevalidated.
 const esc = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const clean = value => String(value || '').replace(/<[^>]*>/g,' ').replace(/https?:\/\/\S+|@[a-z0-9_]+/gi,' ').replace(/\s+/g,' ').trim();
@@ -56,5 +56,5 @@ export function buildStorySvg({imageData,title,summary,artData="",variant=0}) {
   <path d="M130 1718 H340 M740 1718 H950" stroke="url(#gold)" stroke-width="3"/>
   <text x="540" y="1735" text-anchor="middle" font-family="Vazirmatn" font-size="49" font-weight="700" fill="#D6AA4B">@RadinNews</text>
   </svg>`;
-  return decorateStorySvg(svg,{subject:title+" "+summary,dark:true});
+  return decorateStorySvg(svg,{subject:title+" "+summary,dark:true,zones:storyBandsFromSvg(svg)});
 }
