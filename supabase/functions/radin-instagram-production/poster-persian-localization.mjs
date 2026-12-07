@@ -1,4 +1,4 @@
-import {isEditorialPromoLine} from './editorial-promo-policy.mjs';
+import {isNonPublicEditorialLine} from './editorial-promo-policy.mjs';
 const arabic = /[\p{Script=Arabic}&&[\p{L}]]/v;
 const digitKey = s=>String(s??"").normalize("NFKC").replace(/[۰-۹٠-٩]/gu,c=>String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(c)%10));
 const lines = s=>String(s??"").replace(/\\n/gu,"\n").split(/\r?\n/u).map(x=>x.trim()).filter(Boolean);
@@ -70,7 +70,18 @@ function sourceLiteralValue(raw){
 }
 const foreignFlag=lang=>lang==="other"||lang==="mixed";
 const sameScriptForeign=s=>/(?:^|\s)(?:ارتفع|انخفض|هذه|الذي|التي|إلى)\s/u.test(String(s??""))&&/(?:ة|إ|الـ|(?:^|\s)(?:هذه|ارتفع|انخفض)\s)/u.test(String(s??""));
+// A currency ticker before a percentage labels the value; it is not the unit of measure.
+function localizeTickerPercent(source,text){
+ const m=digitKey(source).trim().match(/^(USD|EUR|JPY|GBP|CNY|CHF|AUD|CAD|HKD|SGD|INR|KRW|NZD|NOK|SEK|DKK|MXN|BRL|ZAR|TRY|PLN|TWD|THB|ILS|AED|SAR|IDR|MYR|CLP|CZK|HUF|COP|PHP|RON|ISK|PEN|ARS|RUB|VND|EGP)\s*[|·]\s*(\d+(?:[.,٫]\d+)?)\s*[%٪]$/u);
+ if(!m||typeof text!=="string")return null;
+ const n=digitKey(text).trim().match(/^(\d+(?:[.,٫]\d+)?)\s*[%٪]$/u);
+ if(!n)return null;
+ if(Number(m[2].replace(/[,٫]/gu,"."))!==Number(n[1].replace(/[,٫]/gu,".")))throw Error("poster_translation_numbers_changed");
+ sameMeasures(m[2]+"%",n[1]+"%");
+ return text.trim()+" · "+m[1];
+}
 function translated(source,text,{force=false,limit=2400}={}){
+ const ticker=localizeTickerPercent(source,text);if(ticker!==null)return ticker;
   if(typeof text!=="string"||!text.trim()||text.length>limit||/[\x00-\x09<>\u202a-\u202e\u2066-\u2069]/u.test(text))throw Error("poster_translation_line_invalid");
   const sourceValue=sourceLiteralValue(source);
   if(sourceValue!==null)return sourceValue;
@@ -103,8 +114,14 @@ function alignSlideTitleWrap(before, after) {
   return [[before.slice(0,x).join(" "),after.slice(0,y).join(" ")],
     ...before.slice(x).map((line,i)=>[line,after[y+i]])];
 }
+function isPublisherContactLine(value){
+ const t=digitKey(value).trim();
+ return /^(?:https?:\/\/|www\.)[A-Za-z0-9][A-Za-z0-9.-]{2,100}\s+\+[1-9]\d{0,2}[- ]\d{7,15}$/u.test(t)||
+ /^(?:for more such (?:financial|business|market) updates|download the [A-Za-z][A-Za-z0-9 -]{1,55} app|get it on google play|download on the app store)[.!]?$/iu.test(t);
+}
 function translationRowPairs(before,after){
- const a=before.filter(l=>!isEditorialPromoLine(l)),b=after.filter(l=>!isEditorialPromoLine(l));
+ const keep=l=>!isNonPublicEditorialLine(l)&&!isPublisherContactLine(l);
+ const a=before.filter(keep),b=after.filter(keep);
  if(!a.length&&!b.length)return [];
  if(a.length&&a.length===b.length)return a.map((raw,i)=>[raw,b[i]]);
  return alignSlideTitleWrap(a,b);

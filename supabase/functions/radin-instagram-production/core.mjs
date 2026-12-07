@@ -111,7 +111,7 @@ export function posterCopyFromReceipt(receipt,job){
  return copy;
 }
 export async function recoverStoredPosterCopy(db,job){
- if(job?.state!=='failed'||!['poster_copy_too_long','poster_text_does_not_fit','poster_word_too_long','poster_graphic_invalid','poster_graphic_not_in_source','poster_number_not_in_source'].includes(job.error_code)||!job.provider_receipt)return false;
+ if(job?.state!=='failed'||!['poster_copy_invalid','poster_copy_too_long','poster_text_does_not_fit','poster_word_too_long','poster_graphic_invalid','poster_graphic_not_in_source','poster_number_not_in_source'].includes(job.error_code)||!job.provider_receipt)return false;
  let copy;try{copy=posterCopyFromReceipt(job.provider_receipt,job);}catch{return false;}
  const result=await db.from('instagram_poster_jobs').update({copy,state:'review',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('actor_id',job.actor_id).eq('state','failed').eq('error_code',job.error_code).eq('updated_at',job.updated_at).select('id').maybeSingle();
  if(result.error||!result.data)return false;
