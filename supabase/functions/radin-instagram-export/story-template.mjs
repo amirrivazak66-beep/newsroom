@@ -1,3 +1,4 @@
+import {decorateStorySvg} from './story-decoration.mjs';
 // Full canvas story composition. Summary must be complete and prevalidated.
 const esc = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const clean = value => String(value || '').replace(/<[^>]*>/g,' ').replace(/https?:\/\/\S+|@[a-z0-9_]+/gi,' ').replace(/\s+/g,' ').trim();
@@ -31,7 +32,7 @@ export function buildStorySvg({imageData,title,summary,artData="",variant=0}) {
   const photoX=variant===1?80:0,photoY=variant===1?320:300,photoWidth=variant===1?920:1080,photoHeight=variant===1?680:820;
   const headlineY=variant===1?1090:1040;
   const dots=Array.from({length:230},(_,i)=>{const a=i*2.39996,r=Math.sqrt(i/230);return `<circle cx="${240+420*r*Math.cos(a)}" cy="${1640+220*r*Math.sin(a)}" r="2"/>`;}).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
   <defs>
   <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#071426" stop-opacity="0"/><stop offset=".63" stop-color="#071426" stop-opacity=".05"/><stop offset="1" stop-color="#071426"/></linearGradient>
   <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" x2="1080"><stop stop-color="#D6AA4B" stop-opacity="0"/><stop offset=".5" stop-color="#ffce67"/><stop offset="1" stop-color="#D6AA4B" stop-opacity="0"/></linearGradient>
@@ -55,4 +56,5 @@ export function buildStorySvg({imageData,title,summary,artData="",variant=0}) {
   <path d="M130 1718 H340 M740 1718 H950" stroke="url(#gold)" stroke-width="3"/>
   <text x="540" y="1735" text-anchor="middle" font-family="Vazirmatn" font-size="49" font-weight="700" fill="#D6AA4B">@RadinNews</text>
   </svg>`;
+  return decorateStorySvg(svg,{subject:title+" "+summary,dark:true});
 }
