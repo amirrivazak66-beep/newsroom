@@ -4,6 +4,10 @@ import { storyRowIcon } from "./story-editorial-illustrated.mjs";
 
 const html = s=>String(s??"").replace(/[&<>"']/gu,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
 const fa = s=>String(s).replace(/[0-9]/gu,c=>"۰۱۲۳۴۵۶۷۸۹"[Number(c)]);
+function isManualStorySourceOutput(job) {
+  const receipt=job?.outputs?.[0];
+  return receipt?.render_version==="user-approved-artwork-v1" && /^[a-f0-9]{64}$/u.test(receipt.sha256??"");
+}
 export function nativeStorySource(item, jobs, actor) {
   if (!item || String(item.telegram_chat_id)!==String(actor) || item.review_status==="rejected") return null;
   return (jobs??[]).find(job=>{
@@ -12,9 +16,11 @@ export function nativeStorySource(item, jobs, actor) {
     return job.item_id===item.id && String(job.actor_id)===String(actor) && (current||applied) &&
       job.output_count===1 && job.outputs?.length===1 && job.outputs[0]?.type==="photo" &&
       (job.outputs[0]?.render_version===NATIVE_POSTER_VERSION ||
+        isManualStorySourceOutput(job) ||
         (job.outputs[0]?.render_version==="radin-reference-map-v1" && job.copy?.reference_visual?.family==="map" && job.copy.reference_visual.reviewed===true && job.copy.reference_visual.mediaKey===job.input_snapshot?.media?.[job.copy.reference_visual.sourceIndex-1]?.storage_path)) &&
       !!job.outputs[0]?.file_id &&
-      job.copy?.posters?.length===1&&job.copy.caption?.endsWith(RADIN_REPRODUCTION_SIGNATURE);
+      job.copy?.posters?.length===1&&
+      (isManualStorySourceOutput(job) || (typeof job.copy.caption==="string"&&job.copy.caption.trimEnd().endsWith(RADIN_REPRODUCTION_SIGNATURE)));
   })??null;
 }
 const palette = [
