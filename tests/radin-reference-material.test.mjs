@@ -27,10 +27,10 @@ test('reject unsafe colors, invalid texture period, and all-white source',()=>{
 test('a reviewed texture requirement cannot be removed to get a passing preview',()=>{
  const media={storage_path:'img'};
  const job={source_revision:1,output_count:1,input_snapshot:{media:[media],source_name:'@src'},copy:{slides:[{index:1,unreadable:false,text:'First 40%\nSecond 35%\nThird 25%',text_fa:'اولی ۴۰٪\nدومی ۳۵٪\nسومی ۲۵٪'}],posters:[{source_index:1,headline:'نمودار'}],reference_visual:{encoding:'segmented-fan',family:'chart',reviewed:true,coverage:'complete',palette:'red',sourceIndex:1,sourceRevision:1,sourceCredit:'@src',mediaKey:'img',expectedRows:3,mediaSha256:hash,reviewedTextureRequired:true}}};
- assert.throws(()=>renderReferenceFan(job,'data:image/png;base64,AAAA'),/texture_unconfirmed/);
+ assert.throws(()=>renderReferenceFan(job,'data:image/png;base64,AAAA'),/material_evidence_invalid/);
  const m=extractReferenceMaterial(input,opts);
  for(const profile of ['telegram','story']){
   const v=renderReferenceFan(job,'data:image/png;base64,AAAA',{material:m,profile});
-  assert.equal((v.svg.match(/data-slice=/g)??[]).length,3);assert.match(v.svg,/id="ref-grain"/);assert.match(v.svg,/۴۰٪/);
+  assert.equal((v.svg.match(/data-slice=/g)??[]).length,3);assert.doesNotMatch(v.svg,/ref-grain|<pattern/u);assert.equal((v.svg.match(/data-source-connector=/g)??[]).length,3);assert.match(v.svg,/linearGradient id="sector-finish-0"/u);assert.match(v.svg,/۴۰٪/);
  }
 });
