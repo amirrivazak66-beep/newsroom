@@ -6,7 +6,7 @@ test('expired key is distinct from billing, policy and transient errors',()=>{
  assert.equal(providerErrorCode(429,'billing quota exceeded','rejected'),'ai_credits_unavailable');
  assert.equal(providerErrorCode(503,'busy','rejected'),'rejected');
  assert.match(previewFailureMessage('ai_api_key_expired'),/منقضی/);
- assert.match(previewFailureMessage('ai_api_key_expired'),/OPENAI_API_KEY/);
+ assert.match(previewFailureMessage('ai_api_key_expired'),/تنظیمات امن/);
  assert.match(previewFailureMessage('ai_credits_unavailable'),/اعتبار/);
  assert.doesNotMatch(previewFailureMessage('arbitrary sensitive provider error'),/sensitive/);
 });
@@ -18,4 +18,9 @@ test('budget errors identify the actual limit instead of conflating money and re
  assert.match(previewFailureMessage('ai_budget_assistant_limit'),/دستیار/);
  assert.match(previewFailureMessage('ai_budget_minimum_balance'),/حداقل/);
  assert.match(previewFailureMessage('ai_budget_request_limit'),/تعداد درخواست/);
+});
+test('private preview notices explain the action without provider brands or secret names',()=>{
+ const codes=['ai_api_key_expired','economic_gemini_busy','economic_gemini_timeout','economic_gemini_unavailable','economic_source_image_required','poster_choice_required'];
+ for(const code of codes)assert.doesNotMatch(previewFailureMessage(code),/Gemini|OpenAI|OPENAI_API_KEY|هوشا/i);
+ assert.match(previewFailureMessage('poster_choice_required'),/روش طراحی/);
 });

@@ -8,10 +8,11 @@ export function providerErrorCode(status,message,fallback){
 export function previewFailureMessage(reason){
  const saved='خبر ذخیره شده و منتشر نشده است.';
  if(/watermark_|واترمارک/.test(reason))return 'واترمارک کامل نشد؛ نسخهٔ بدون واترمارک منتشر نشد. برای جلوگیری از هزینهٔ تکراری، مدیر وضعیت پردازش را بررسی کند. '+saved;
- if(/economic_source_image_required/.test(reason))return 'برای پوستر اقتصادی، عکس خبر لازم است؛ خبر را همراه عکس بفرستید. هیچ تصویر پولی جایگزین ساخته نشد. '+saved;
- if(/economic_gemini_busy/.test(reason))return 'سرویس Gemini موقتاً شلوغ است و تیتر اقتصادی آماده نشد؛ این خطا از دسترسی دستیار یا مبلغ بودجه نیست. کمی بعد «تلاش دوباره» را بزنید و روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
- if(/economic_gemini_timeout/.test(reason))return 'پاسخ Gemini در زمان مجاز نرسید؛ کمی بعد دوباره روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
- if(/economic_gemini_unavailable/.test(reason))return 'تیتر Gemini آماده نشد؛ سهمیه یا اتصال Gemini را بررسی کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(reason==='poster_choice_required')return 'روش طراحی هنوز انتخاب نشده است؛ «تلاش دوباره» را بزنید و روش را انتخاب کنید. '+saved;
+ if(/economic_source_image_required/.test(reason))return 'برای پوستر اقتصادی، عکس خبر لازم است. عکس را همراه خبر بفرستید یا «انتخاب روش دیگر» را بزنید. هزینه‌ای برای ساخت پوستر کسر نشد. '+saved;
+ if(/economic_gemini_busy/.test(reason))return 'سرویس آماده‌سازی تیتر موقتاً شلوغ است و تیتر اقتصادی آماده نشد؛ این خطا از دسترسی دستیار یا مبلغ بودجه نیست. کمی بعد «تلاش دوباره» را بزنید و روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(/economic_gemini_timeout/.test(reason))return 'پاسخ سرویس آماده‌سازی تیتر در زمان مجاز نرسید؛ کمی بعد دوباره روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(/economic_gemini_unavailable/.test(reason))return 'تیتر آماده نشد؛ مدیر سهمیه یا اتصال سرویس را بررسی کند. سرویس پولی جایگزین اجرا نشد. '+saved;
  if(/economic_graphic_edit_requires_creative/.test(reason))return 'برای ویرایش تصویری، ابتدا پوستر خلاقانه AI (پولی) را انتخاب کنید. '+saved;
  if(/ai_budget_assistant_poster_limit/.test(reason))return 'سقف تعداد پوستر خلاقانهٔ روزانهٔ این دستیار رسیده است؛ شمارش بر اساس روز ایران است. پوستر اقتصادی از این سهمیه کم نمی‌شود. '+saved;
  if(/ai_budget_retry_limit/.test(reason))return 'تعداد تلاش مجاز این درخواست تمام شد؛ این خطا مربوط به مبلغ بودجه نیست. برای درخواست دستی جدید «تلاش دوباره» را بزنید و روش طراحی را انتخاب کنید. '+saved;
@@ -21,7 +22,7 @@ export function previewFailureMessage(reason){
  if(/ai_budget_minimum_balance/.test(reason))return 'ماندهٔ محاسباتی پس از رزرو به حداقل تعیین‌شده می‌رسد؛ افزایش سقف روزانه این محدودیت را تغییر نمی‌دهد. مدیر اصلی مانده و حداقل را در /budget بررسی کند. '+saved;
  if(/ai_budget_request_limit/.test(reason))return 'سقف تعداد درخواست‌های روزانه رسیده است؛ این محدودیت با سقف مبلغ متفاوت است. '+saved;
  if(/ai_budget_/.test(reason))return 'بررسی بودجه کامل نشد؛ تولید برای حفظ اعتبار متوقف شد. مدیر اصلی /budget را بررسی کند. '+saved;
- if(/ai_api_key_expired/.test(reason))return 'آماده‌سازی متوقف شد: کلید API هوش مصنوعی منقضی شده است. مدیر باید OPENAI_API_KEY را در تنظیمات امن سرور جایگزین کند. '+saved;
+ if(/ai_api_key_expired/.test(reason))return 'آماده‌سازی متوقف شد: کلید API هوش مصنوعی منقضی شده است. مدیر باید کلید سرویس را در تنظیمات امن سرور جایگزین کند. '+saved;
  if(/ai_authentication_failed/.test(reason))return 'آماده‌سازی متوقف شد: سرویس هوش مصنوعی کلید API را معتبر نمی‌داند. مدیر باید تنظیمات اتصال را بررسی کند. '+saved;
  if(/ai_access_denied/.test(reason))return 'آماده‌سازی متوقف شد: دسترسی سرویس هوش مصنوعی به مدل مجاز نیست. '+saved;
  if(/ai_credits_unavailable/.test(reason))return 'آماده‌سازی متوقف شد: اعتبار یا سهمیه سرویس هوش مصنوعی کافی نیست. '+saved;
