@@ -466,10 +466,22 @@ function watermarkMagic(bytes,type){
  if(type==='video')return String.fromCharCode(...bytes.slice(4,8))==='ftyp';
  return png||(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||(String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP');
 }
+function watermarkRecoveryText(code){
+ switch(code){
+  case 'watermark_pending':return 'پردازش قبلی در حال بررسی است؛ دوباره تولید نکنید.';
+  case 'watermark_duration_limit':return 'ویدیو از سقف ۳ دقیقه برای واترمارک طولانی‌تر است. یک نسخهٔ کوتاه‌تر بفرستید.';
+  case 'watermark_telegram_download_limit':return 'تلگرام فایل را به‌دلیل حجم بالا برای پردازش تحویل نداد. نسخهٔ حداکثر ۲۰ مگابایتی را بفرستید.';
+  case 'watermark_file_too_large':return 'حجم فایل از سقف پردازش بالاتر است. نسخهٔ سبک‌تر را بفرستید.';
+  case 'watermark_telegram_file_unavailable':case 'watermark_source_invalid':return 'فایل اصلی در دسترس نیست. آن را دوباره مستقیم به ربات بفرستید.';
+  case 'watermark_telegram_download_busy':return 'دریافت فایل از تلگرام موقتاً مشکل دارد. اصل فایل را نگه دارید.';
+  case 'watermark_media_invalid':return 'فرمت فایل خوانده نشد. برای ویدیو نسخهٔ MP4 بفرستید.';
+  default:return 'کد: '+(/^watermark_[a-z_]+$/.test(String(code))?code:'watermark_failed');
+ }
+}
 async function ensureMediaWatermark(db,itemId){
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),secret=Deno.env.get('TELEGRAM_WEBHOOK_SECRET');
  const r=await fetch(url+'/functions/v1/radin-media-watermark',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key,'x-radin-telegram-secret':secret},body:JSON.stringify({item_id:itemId}),signal:AbortSignal.timeout(115000)});
- const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error('واترمارک کامل نشد؛ خبر منتشر نشده است. '+(result.error==='watermark_pending'?'پردازش قبلی در حال بررسی است؛ دوباره تولید نکنید.':'کد: '+(result.error||'watermark_failed')));
+ const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error('واترمارک کامل نشد؛ خبر منتشر نشده است. '+watermarkRecoveryText(result.error));
  return result;
 }
 async function watermarkAsset(itemId,url){
@@ -552,7 +564,8 @@ async function instagramSignedImage(db,item){
 async function offerInstagramMode(db,telegram,itemId,chatId){
  const {data:item,error}=await db.from('news_items').select('id,title,telegram_chat_id,published,review_status,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected'){await telegram('sendMessage',{chat_id:chatId,text:'این خبر دیگر قابل آماده‌سازی نیست، قبلاً منتشر شده یا خواندن آن انجام نشد.'});return false;}
- await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard,...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
+ const hasImage=item.instagram_media.some(m=>m.type==='photo'||m.thumbnail_path);
+ await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید یا انتشار انجام نمی‌شود.'+(!hasImage?'\nاین ویدیو عکسِ کاور ندارد؛ اصل ویدیو و مسیر زیرنویس در دسترس‌اند.':''),reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard.filter(row=>hasImage||!row.some(button=>button.callback_data?.startsWith('igp:design:'))),...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
 }
 async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  const download=async(url,limit)=>{const checked=instagramCdnUrl(url);const response=await publicSourceFetch(checked,{redirect:'error',signal:AbortSignal.timeout(20000)});

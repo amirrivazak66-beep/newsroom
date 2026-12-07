@@ -259,15 +259,15 @@
       "slug": "radin-telegram-webhook",
       "name": "radin-telegram-webhook",
       "status": "ACTIVE",
-      "version": 159,
+      "version": 160,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "6c00b15e6b0bbf53ddf12a1c32fe61897d2a18e3220ae7e69f0f517c7bc5a6dc",
+      "ezbr_sha256": "4b25d44ce508469f24e3d4fecd262cea14fe23cf9441ce8b3af7d71520c345ec",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-telegram-webhook/index.ts",
-          "sha256": "265215e407ef750c8a9df5eacfd5b3be4edef676c83da53e2c19786e4125e6a5"
+          "sha256": "7213f68a9601185a39486d31a3c5d711332d50e19260258380fc39123de2ba46"
         },
         {
           "name": "deno.json",
@@ -281,64 +281,67 @@
       "slug": "radin-instagram-import",
       "name": "radin-instagram-import",
       "status": "ACTIVE",
-      "version": 18,
+      "version": 19,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "5ba81edcf08e057982d136f45a18e50cf33574302e577e69fcdfdbdc7d206445",
+      "ezbr_sha256": "343ef6c1a0cd1e158756de5e53650faa261cf867ffe47178af5f52557bb2b1d5",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-instagram-import/index.ts",
-          "sha256": "beea921187db244df1193d93bf6af787ca40fa8eb9194e181f62d5393db5e8d7"
+          "sha256": "a99e987486dc74f871746f55cf3e5cd5fa00045e512e7af253574d6a834eb1d9"
         },
         {
           "name": "deno.json",
           "path": "current/radin-instagram-import/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-video-persian",
       "name": "radin-video-persian",
       "status": "ACTIVE",
-      "version": 22,
+      "version": 24,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "d9ae11c68afc7c59a62cdf221d8207fb9e4e539a072883a500bbbff14d438bea",
+      "ezbr_sha256": "db6c8f78fa332c039aeda2707a40433508ee17105d8a9ecbe50f3de12501c298",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-video-persian/index.ts",
-          "sha256": "909862eeb7ddd590f87c9516da7fe114d3c78c448a51183f6ca018d2ac31f879"
+          "sha256": "9af1b5628b6ebb9b74cb91205d5b44844ed374d5e37ecf7a53294e63641ec63b"
         },
         {
           "name": "deno.json",
           "path": "current/radin-video-persian/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-media-watermark",
       "name": "radin-media-watermark",
       "status": "ACTIVE",
-      "version": 19,
+      "version": 20,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "a167ab1b3ac683e668530ad19d2339facf310276681736a7844f96511613e8a6",
+      "ezbr_sha256": "03cc406e0951b3405c61a2e979ded80bb84c3d2951751bea124750862d2baf22",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-media-watermark/index.ts",
-          "sha256": "f76bd628db4ef302abf972213b531ffcf3595ceff554665437e3af1856c65e8a"
+          "sha256": "22f801503dad0012714e7fc6c2626a5de5dcfe6c2cb99317d67e3e47c4210ba4"
         },
         {
           "name": "deno.json",
           "path": "current/radin-media-watermark/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-infographic-studio",

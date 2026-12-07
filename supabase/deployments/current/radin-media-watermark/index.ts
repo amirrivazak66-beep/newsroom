@@ -167,6 +167,38 @@ async function wmBoundedBytes(response,max){
  try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max)throw Error('watermark_file_too_large');chunks.push(value);}}catch(e){await reader.cancel();throw e;}
  const out=new Uint8Array(length);let at=0;for(const c of chunks){out.set(c,at);at+=c.length;}return out;
 }
+function watermarkMp4Duration(bytes){
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const child=(start,end,wanted)=>{
+  for(let at=start;at+8<=end;){
+   let size=v.getUint32(at),header=8;
+   if(size===1){if(at+16>end)return null;size=v.getUint32(at+8)*4294967296+v.getUint32(at+12);header=16;}
+   if(size===0)size=end-at;
+   if(!Number.isSafeInteger(size)||size<header||size>end-at)return null;
+   if(String.fromCharCode(...bytes.subarray(at+4,at+8))===wanted)return [at+header,at+size];
+   at+=size;
+  }
+  return null;
+ };
+ const movie=child(0,bytes.length,'moov'),header=movie&&child(movie[0],movie[1],'mvhd');
+ if(!header)return null;
+ const [start,end]=header,version=bytes[start];
+ if(version!==0&&version!==1)return null;
+ const offset=start+(version===1?20:12);
+ if(offset+(version===1?12:8)>end)return null;
+ const scale=v.getUint32(offset);
+ const ticks=version===1?v.getUint32(offset+4)*4294967296+v.getUint32(offset+8):v.getUint32(offset+4);
+ if(!scale||!Number.isSafeInteger(ticks)||ticks<=0||ticks===4294967295&&version===0)return null;
+ return ticks/scale;
+}
+function watermarkTelegramFilePath(status,payload){
+ const file=payload?.result;
+ if(status===413||Number(file?.file_size)>20*1024*1024||status===400&&/file is too big|file too large/i.test(String(payload?.description||'')))throw Error('watermark_telegram_download_limit');
+ if(status===429||status>=500)throw Error('watermark_telegram_download_busy');
+ if(status>=400||payload?.ok!==true||!file?.file_path)throw Error('watermark_telegram_file_unavailable');
+ if(!/^[A-Za-z0-9_./-]+$/.test(file.file_path)||file.file_path.includes('..')||file.file_path.startsWith('/'))throw Error('watermark_source_invalid');
+ return file.file_path;
+}
 function watermarkMagic(bytes,type){
  const png=[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
  if(type==='video')return String.fromCharCode(...bytes.slice(4,8))==='ftyp';
@@ -264,7 +296,7 @@ Deno.serve(async(req:Request)=>{
   const version=instagramFooter?'radin-safe-footer-v1':subtitle?SUBTITLE_WATERMARK_VERSION:WATERMARK_VERSION;
   const hash=await sha(version+'|'+item.id+'|'+type+'|'+(subtitle?.identity||source));
   const prior=await db.from('media_watermark_jobs').select('*').eq('source_hash',hash).maybeSingle();if(prior.error)throw Error('watermark_cache_unavailable');
-  if(prior.data){if(prior.data.state==='ready')return prior.data.result;throw Error(prior.data.state==='processing'?'watermark_pending':'watermark_requires_review');}
+  if(prior.data){if(prior.data.state==='ready')return prior.data.result;throw Error(prior.data.state==='processing'?'watermark_pending':prior.data.error_code==='watermark_duration_limit'?'watermark_duration_limit':prior.data.state==='failed'&&['watermark_telegram_download_limit','watermark_file_too_large','watermark_telegram_file_unavailable','watermark_telegram_download_busy','watermark_media_invalid'].includes(prior.data.error_code)?prior.data.error_code:'watermark_requires_review');}
   if(Number(daily.count)>=60)throw Error('watermark_daily_limit');
   if(Date.now()-started>75000)throw Error('watermark_resume_required');
   const claimed=await db.from('media_watermark_jobs').insert({source_hash:hash,item_id:item.id,kind:type,state:'processing'});if(claimed.error)throw Error('watermark_pending');
@@ -275,12 +307,12 @@ Deno.serve(async(req:Request)=>{
    else if(type==='image'&&/^https?:\/\//.test(source)){if(source.startsWith(base+'/storage/v1/object/public/radin-graphics/'))response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});else if(source===item.original_image_url)response=await publicSourceFetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});else throw Error('watermark_source_invalid');}
    else{
     if(!/^[A-Za-z0-9_-]{10,1000}$/.test(source))throw Error('watermark_source_invalid');
-    const r=await fetch('https://api.telegram.org/bot'+bot+'/getFile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({file_id:source}),signal:AbortSignal.timeout(15000)});const f=await r.json();
-    if(!r.ok||!f.ok||!f.result?.file_path||Number(f.result.file_size)>20*1024*1024)throw Error('watermark_telegram_download_limit');
-    if(!/^[A-Za-z0-9_./-]+$/.test(f.result.file_path)||f.result.file_path.includes('..'))throw Error('watermark_source_invalid');
-    response=await fetch('https://api.telegram.org/file/bot'+bot+'/'+f.result.file_path,{redirect:'error',signal:AbortSignal.timeout(20000)});
+    const r=await fetch('https://api.telegram.org/bot'+bot+'/getFile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({file_id:source}),signal:AbortSignal.timeout(15000)});const f=await r.json().catch(()=>null);
+    const filePath=watermarkTelegramFilePath(r.status,f);
+    response=await fetch('https://api.telegram.org/file/bot'+bot+'/'+filePath,{redirect:'error',signal:AbortSignal.timeout(20000)});
    }
    const bytes=await wmBoundedBytes(response,type==='video'?20*1024*1024:10*1024*1024);if(!watermarkMagic(bytes,type))throw Error('watermark_media_invalid');
+   if(type==='video'&&(watermarkMp4Duration(bytes)??0)>180)throw Error('watermark_duration_limit');
    submitted=true;const asset=await upload(bytes,type,'newsroom/media/'+hash,false,Boolean(subtitle));
    const output=await resultBytes(asset,type);if(!watermarkMagic(output,type))throw Error('watermark_output_invalid');if(type==='video')assertWatermarkAudioPreserved(bytes,output);
    let result:any,previewUrl=null;if(subtitle){const path='subtitles/'+subtitle.jobId+'/watermark-layout-v2.mp4',stored=await db.storage.from('instagram-imports').upload(path,output,{contentType:'video/mp4',upsert:true});if(stored.error)throw Error('watermark_storage_failed');const signed=await db.storage.from('instagram-imports').createSignedUrl(path,3600);if(signed.error)throw Error('watermark_storage_failed');previewUrl=signed.data?.signedUrl;}

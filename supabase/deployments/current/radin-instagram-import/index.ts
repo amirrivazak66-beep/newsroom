@@ -193,11 +193,30 @@ async function instagramSignedImage(db,item){
 async function offerInstagramMode(db,telegram,itemId,chatId){
  const {data:item,error}=await db.from('news_items').select('id,title,telegram_chat_id,published,review_status,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected'){await telegram('sendMessage',{chat_id:chatId,text:'این خبر دیگر قابل آماده‌سازی نیست، قبلاً منتشر شده یا خواندن آن انجام نشد.'});return false;}
- await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard,...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
+ const hasImage=item.instagram_media.some(m=>m.type==='photo'||m.thumbnail_path);
+ await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید یا انتشار انجام نمی‌شود.'+(!hasImage?'\nاین ویدیو عکسِ کاور ندارد؛ اصل ویدیو و مسیر زیرنویس در دسترس‌اند.':''),reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard.filter(row=>hasImage||!row.some(button=>button.callback_data?.startsWith('igp:design:'))),...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
+}
+function instagramImportAdvice(code){
+ if(code==='instagram_content_unavailable')return 'این پست از لینک در دسترس ربات نیست. اگر اجازهٔ استفاده دارید، خودِ عکس یا ویدیو را همراه کپشن به ربات بفرستید.';
+ if(code==='instagram_media_link_unavailable')return 'لینک مستقیم رسانه از کار افتاده یا منقضی شده. به‌جای درخواست پولیِ دوباره، فایل اصلی و کپشن را به ربات بفرستید.';
+ if(code==='instagram_media_download_busy')return 'سرور رسانه موقتاً پاسخ نداده است. فایل اصلی و کپشن را می‌توانید مستقیم بفرستید.';
+ if(code==='instagram_album_bytes_limit'||code==='instagram_media_size_limit')return 'حجم پست برای دریافت فعلی زیاد است. نسخهٔ سبک‌تر فایل و کپشن را مستقیم بفرستید.';
+ if(code==='instagram_media_format_invalid'||code==='instagram_media_type_mismatch')return 'فرمت رسانه قابل خواندن نیست. نسخهٔ MP4، JPEG یا PNG و کپشن را مستقیم بفرستید.';
+ if(code==='instagram_materialize_failed')return 'رسانه دریافت شد، اما ثبت پیش‌نویس کامل نشد. برای جلوگیری از هزینهٔ تکراری، دریافت تازه آغاز نمی‌شود.';
+ if(code==='instagram_private_preview_uncertain')return 'نتیجهٔ تحویل خصوصی نامشخص است. ربات برای جلوگیری از ارسال دوباره، همان فایل را خودکار نمی‌فرستد.';
+ return 'دریافت کامل نشد.';
+}
+function instagramMediaStatus(status,redirected){
+ if(redirected)return 'instagram_media_download_failed';
+ if(status===404||status===410||status===401||status===403)return 'instagram_media_link_unavailable';
+ if(status===429||status>=500)return 'instagram_media_download_busy';
+ if(status<200||status>=300)return 'instagram_media_download_failed';
+ return null;
 }
 async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  const download=async(url,limit)=>{const checked=instagramCdnUrl(url);const response=await publicSourceFetch(checked,{redirect:'error',signal:AbortSignal.timeout(20000)});
-  if(!response.ok||response.redirected)throw Error('instagram_media_download_failed');const bytes=await limitedBody(response,limit);
+  const statusError=instagramMediaStatus(response.status,response.redirected);if(statusError)throw Error(statusError);
+  const bytes=await limitedBody(response,limit).catch(e=>{if(/large|limit/i.test(String(e?.message||'')))throw Error('instagram_media_size_limit');throw e;});
   let mime,ext;if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255){mime='image/jpeg';ext='jpg';}else if([137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)){mime='image/png';ext='png';}else if(String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP'){mime='image/webp';ext='webp';}else if(String.fromCharCode(...bytes.slice(4,8))==='ftyp'){mime='video/mp4';ext='mp4';}else throw Error('instagram_media_format_invalid');
   return {bytes,mime,ext};};
  const file=await download(media.url,Math.min(remaining,media.type==='video'?40*1024*1024:8*1024*1024));
@@ -205,12 +224,23 @@ async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  let audioInfo=null;if(media.type==='video'){audioInfo=await prepareInstagramVideo(db,job,media,index,file.bytes);file.bytes=audioInfo.bytes;}
  const storagePath='ig/'+job.actor_id+'/'+job.id+'/'+index+'.'+file.ext;
  const saved=await db.storage.from('instagram-imports').upload(storagePath,file.bytes,{contentType:file.mime,upsert:true});if(saved.error)throw Error('instagram_media_storage_failed');
- const form=new FormData();form.append('chat_id',String(job.actor_id));form.append('caption','اسلاید '+(index+1)+' از '+job.post.media.length+' — پیش‌نمایش خصوصی؛ منتشر نشده');form.append(media.type,new Blob([file.bytes],{type:file.mime}),index+'.'+file.ext);
- const response=await fetch('https://api.telegram.org/bot'+botToken+'/'+(media.type==='video'?'sendVideo':'sendPhoto'),{method:'POST',body:form,signal:AbortSignal.timeout(20000)});const result=await response.json();
- const fileId=media.type==='video'?result.result?.video?.file_id:result.result?.photo?.at(-1)?.file_id;
- if(!response.ok||!result.ok||!fileId)throw Error('instagram_private_preview_failed');
  let thumb=null,thumbBytes=0;
- if(media.type==='video'&&media.thumbnail){const image=await download(media.thumbnail,Math.min(5*1024*1024,remaining-file.bytes.length));thumbBytes=image.bytes.length;if(image.mime==='video/mp4')throw Error('instagram_thumbnail_invalid');thumb='ig/'+job.actor_id+'/'+job.id+'/'+index+'-thumb.'+image.ext;const r=await db.storage.from('instagram-imports').upload(thumb,image.bytes,{contentType:image.mime,upsert:true});if(r.error)throw Error('instagram_thumbnail_storage_failed');}
+ if(media.type==='video'&&media.thumbnail&&remaining>file.bytes.length+100){
+  try{
+   const image=await download(media.thumbnail,Math.min(5*1024*1024,remaining-file.bytes.length));
+   if(image.mime!=='video/mp4'){
+    const path='ig/'+job.actor_id+'/'+job.id+'/'+index+'-thumb.'+image.ext;
+    const r=await db.storage.from('instagram-imports').upload(path,image.bytes,{contentType:image.mime,upsert:true});
+    if(!r.error){thumb=path;thumbBytes=image.bytes.length;}
+   }
+  }catch{ /* an unavailable optional cover cannot discard a valid video */ }
+ }
+ const form=new FormData();form.append('chat_id',String(job.actor_id));form.append('caption','اسلاید '+(index+1)+' از '+job.post.media.length+' — پیش‌نمایش خصوصی؛ منتشر نشده');form.append(media.type,new Blob([file.bytes],{type:file.mime}),index+'.'+file.ext);
+ let response,result;
+ try{response=await fetch('https://api.telegram.org/bot'+botToken+'/'+(media.type==='video'?'sendVideo':'sendPhoto'),{method:'POST',body:form,signal:AbortSignal.timeout(20000)});result=await response.json();}catch{throw Error('instagram_private_preview_uncertain');}
+ const fileId=media.type==='video'?result.result?.video?.file_id:result.result?.photo?.at(-1)?.file_id;
+ if(!response.ok||result?.ok!==true||!fileId)throw Error(response.status>=400&&response.status<500&&result?.ok===false?'instagram_private_preview_failed':'instagram_private_preview_uncertain');
+
  return {index,type:media.type,file_id:fileId,storage_path:storagePath,thumbnail_path:thumb,bytes:file.bytes.length+thumbBytes,...(audioInfo?{audio_status:audioInfo.audio_status}:{})};
 }
 async function processInstagramImport({db,jobId,telegram,botToken,providerKey}){
@@ -244,10 +274,11 @@ async function processInstagramImport({db,jobId,telegram,botToken,providerKey}){
   }
   if(job.state==='ready'){
    const text=cleanInstagramCaption(job.manual_caption||job.post.caption);if(blockedNewsSource({title:job.post.username,text}))throw Error('blocked_source_policy');
-   const first=job.media[0];const signed=await db.storage.from('instagram-imports').createSignedUrl(first.thumbnail_path||first.storage_path,3600);if(signed.error)throw Error('instagram_source_unavailable');
-   const title=text.split(/\n/)[0].slice(0,160);const {data:itemId,error}=await db.rpc('materialize_instagram_import',{p_job:job.id,p_title:title,p_body:text,p_image:signed.data.signedUrl});if(error||!itemId)throw Error('instagram_materialize_failed');await offerInstagramMode(db,telegram,itemId,job.actor_id);
+   const first=job.media.find(m=>m.type==='photo'||m.thumbnail_path);let coverUrl=null;
+   if(first){const signed=await db.storage.from('instagram-imports').createSignedUrl(first.thumbnail_path||first.storage_path,3600);if(signed.error||!signed.data?.signedUrl)throw Error('instagram_source_unavailable');coverUrl=signed.data.signedUrl;}
+   const title=text.split(/\n/)[0].slice(0,160);const {data:itemId,error}=await db.rpc('materialize_instagram_import',{p_job:job.id,p_title:title,p_body:text,p_image:coverUrl});if(error||!itemId)throw Error('instagram_materialize_failed');await offerInstagramMode(db,telegram,itemId,job.actor_id);
   }
- }catch(e){if(!job)return;const code=String(e?.message||'instagram_import_failed');const uncertain=job.state==='queued'&&!/provider_rejected|not_configured/.test(code)||/uncertain/.test(code);await db.from('instagram_import_jobs').update({state:uncertain?'unknown':'failed',error_code:/^[a-z_]+$/.test(code)?code:'instagram_import_failed'}).eq('id',job.id).neq('state','complete');await send(job.actor_id,code.startsWith('instagram_audio_')?'دریافت صدا کامل نشد؛ برای جلوگیری از تحویل ویدیوی بی‌صدا، پردازش متوقف شد. خبر منتشر نشده است.':code==='blocked_source_policy'?'این محتوا به منبع ممنوع منتسب است و وارد صف نشد.':'دریافت کامل نشد؛ هیچ خبری منتشر نشده است. برای جلوگیری از هزینهٔ تکراری، دریافت پولی خودکار تکرار نمی‌شود.',igRefresh(job.id));}
+ }catch(e){if(!job)return;const code=String(e?.message||'instagram_import_failed');const uncertain=job.state==='queued'&&!/provider_rejected|not_configured/.test(code)||/uncertain/.test(code);await db.from('instagram_import_jobs').update({state:uncertain?'unknown':'failed',error_code:/^[a-z_]+$/.test(code)?code:'instagram_import_failed'}).eq('id',job.id).neq('state','complete');await send(job.actor_id,code.startsWith('instagram_audio_')?'دریافت صدا کامل نشد؛ برای جلوگیری از تحویل ویدیوی بی‌صدا، پردازش متوقف شد. خبر منتشر نشده است.':code==='blocked_source_policy'?'این محتوا به منبع ممنوع منتسب است و وارد صف نشد.':instagramImportAdvice(code)+' خبر منتشر نشده و دریافت پولی خودکار تکرار نمی‌شود.',igRefresh(job.id));}
 }
 
 // Server-side only. No cached authorization: revocation applies on the next update.
