@@ -1,0 +1,7 @@
+# Complete-text localization for source graphics, paid read not repeated
+
+Selecting the translation-over-original route is not proof that the translated visual has been built. The broad classifier records up to six high-level visual elements, not the bounding boxes for each text phrase. Never use that cap to quietly omit readable text.
+
+The local prototype uses two independent offline OCR segmentation passes to recover geometry, not language or facts. Match every saved English phrase against adjacent OCR word positions; reject missing, overlapping or distant matches. Keep the saved translation as the authority for replacement. With a reviewed light-textured-paper source, reconstruct only the tight phrase zones and verify no RGB pixels outside those zones changed. Keep real people, artwork, diagram connectors and the source credit. Then wrap the resulting approved asset using the standard foreign-reference package.
+
+`node tools/radin-localization/preview-from-ocr.mjs INPUT aligned-phrases.json FONTS RESVG OUTPUT`; the manifest needs source (English array), translations (aligned Persian array), protectedRegions, and sourceLayout="light-textured-paper". Requires local Tesseract English, ImageMagick, Resvg and Vazirmatn. This is a private preview prototype; it has no equivalent live worker connection, does not repeat model calls and must not auto-publish. For other scripts or layouts, do not claim auto coverage. Test: `node --test tests/radin-ocr-phrase-geometry.test.mjs`.
