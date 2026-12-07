@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bindEditorialSubject,checkEditorialSubjectOutput} from '../supabase/functions/radin-instagram-production/visual-focal-subject.mjs';
+const a='a'.repeat(64),b='b'.repeat(64);
+const source={mediaSha256:a,sourceRevision:4,sourceText:"A public profile of Marie Curie (science)"};
+const proof={required:true,reviewed:true,kind:'person',sourceRevision:4,mediaSha256:a,localizedName:'ماری کوری',evidenceNames:['Marie Curie'],assetSha256:b,assetRights:'public-domain',assetCredit:'Archive photo'};
+const profile=(width,height)=>({width,height,verified:true,sourceRevision:4,subjectMediaSha256:a,assetSha256:b,subjectBox:{x:100,y:300,w:280,h:340},dataLabelBoxes:[{x:430,y:300,w:330,h:32}],brandBoxes:[{x:900,y:210,w:90,h:70}]});
+const one=()=>({subject:bindEditorialSubject({proof,source}),headline:'ماری کوری و پژوهش علمی',caption:'مرور زندگی ماری کوری',profiles:{telegram:profile(1080,1350),story:profile(1080,1920)}});
+test('both platform layouts preserve a verified named subject',()=>assert.equal(checkEditorialSubjectOutput(one()).state,'eligible_for_private_preview'));
+test('ordinary anonymous content does not gain a fabricated character',()=>assert.equal(checkEditorialSubjectOutput({subject:bindEditorialSubject({proof:null,source})}).state,'not_subject_driven'));
+test('wrong person or stale evidence is not approved by an AI-like flag',()=>{for(const patch of [{evidenceNames:['Unrelated person']},{sourceRevision:5},{mediaSha256:b},{reviewed:false}])assert.throws(()=>bindEditorialSubject({proof:{...proof,...patch},source}),/focal_subject_needs_source_review/);});
+test('photographic asset needs provenance, not simply a portrait placeholder',()=>assert.throws(()=>bindEditorialSubject({proof:{...proof,assetRights:'unknown'},source}),/asset_needs_review/));
+test('both headline and caption explicitly retain the subject',()=>{assert.throws(()=>checkEditorialSubjectOutput({...one(),headline:'پژوهش علمی'}),/missing_from_headline/);assert.throws(()=>checkEditorialSubjectOutput({...one(),caption:'پژوهش علمی'}),/missing_from_caption/);});
+test('unreadably small portraits or mismatched assets and ratios are blocked',()=>{let x=one();x.profiles.story.subjectBox.w=100;assert.throws(()=>checkEditorialSubjectOutput(x),/too_small/);x=one();x.profiles.story.height=1350;assert.throws(()=>checkEditorialSubjectOutput(x),/profile_invalid/);x=one();x.profiles.telegram.assetSha256=a;assert.throws(()=>checkEditorialSubjectOutput(x),/too_small/);});
+test('the graphic focal point must not cover data labels or logo',()=>{const x=one();x.profiles.telegram.dataLabelBoxes[0].x=110;assert.throws(()=>checkEditorialSubjectOutput(x),/covers_data_or_brand/);});
