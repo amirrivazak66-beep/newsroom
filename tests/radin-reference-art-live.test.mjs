@@ -20,7 +20,7 @@ test('bot route quote uses the saved translation and never calls provider before
    makeOpenAiArtworkQuote,runConfirmedOpenAiArtwork,async()=>[],b64,b64(png(1080,100)),
    class {constructor(svg){this.svg=svg}render(){return {asPng:()=>png(1080,this.svg.includes('height="1920"')?1920:1350)}}},
    x=>x,async({job})=>{assert.equal(job.provider_receipt.manual_artwork.delivery_origin,"prompt_image_pilot");counts.delivery++;j.state="ready"},
-   async(url,options)=>{counts.paid++;assert.match(JSON.parse(options.body).prompt,/RADIN REFERENCE ARTWORK POLICY/);return new Response(JSON.stringify({data:[{b64_json:b64(png(1024,1536))}],usage:{input_tokens_details:{text_tokens:100,image_tokens:400},output_tokens:500}}));});
+   async(url,options)=>{counts.paid++;assert.equal(JSON.parse(options.body).size,"1024x1024");assert.match(JSON.parse(options.body).prompt,/RADIN REFERENCE ARTWORK POLICY/);return new Response(JSON.stringify({data:[{b64_json:b64(png(1024,1024))}],usage:{input_tokens_details:{text_tokens:100,image_tokens:400},output_tokens:500}}));});
  const call=body=>route({db,body:{actor:5,id,...body},apiKey:"mock",botToken:"mock"});
  const quote=await call({action:"ai_art_quote"});
  assert.deepEqual(counts,{paid:0,delivery:0,reserve:0,book:0});
@@ -59,7 +59,7 @@ test("retains the paid image after rendering failure and resumes without paying;
 
 
 async function verifyRevision(app,assert){
- const bytes=new Uint8Array([5,2,3]), dig="05".repeat(32), digest="a".repeat(64), parentId="00000000-0000-4000-8000-000000000001";
+ const bytes=new Uint8Array([5,2,3]), dig=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join(""), digest="a".repeat(64), parentId="00000000-0000-4000-8000-000000000001";
  const n={published:false,editorial_revision:1,telegram_chat_id:5,publication_state:"idle"};
  const base={id:parentId,item_id:"item",actor_id:5,source_revision:1,state:"failed",render_phase:"preparing",output_count:1,input_snapshot:{media:[{type:"photo"}]},copy:{caption:"کپشن",persian_localization:{slideText:["خبر"]}},provider_receipt:{radin_image_pilot:{phase:"prepared",quoteDigest:digest,model_asset_sha256:dig},manual_artwork:{delivery_origin:"prompt_image_pilot"}},updated_at:new Date().toISOString()};
  const rows={[parentId]:base};let deliveries=0;
