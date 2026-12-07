@@ -1,3 +1,5 @@
+import {renderReferenceFan} from "./reference-fan.mjs";
+import {FAN_REFERENCE_LOGO} from "./reference-fan-logo.mjs";
 import {selectReferenceRenderer} from "./reference-structure.mjs";
 import {renderReferenceWeatherMap} from "./reference-weather-map.mjs";
 import {chooseApprovedReference} from "./reference-learning.mjs";
@@ -9,6 +11,8 @@ export function inferMapVisual(slide) {
   return raw.split(/\r?\n/u).filter(x=>/^\s*[+−-]?[0-9۰-۹٠-٩]+(?:[.,٫][0-9۰-۹٠-٩]+)?\s*(?:°(?:\s*[CFcf])?|[%٪])?\s*$/u.test(x)).length>=3;
 }
 export function renderReferenceForJob({job,poster,atlas,logoData,profile="telegram",approvedRecipes}){
+  const fan=renderReferenceFan(job,FAN_REFERENCE_LOGO,{profile});
+  if(fan)return fan;
   const copy=job?.copy, ref=copy?.reference_visual;
   const slide=copy?.slides?.[poster?.source_index-1];
   const geographic=inferMapVisual(slide);

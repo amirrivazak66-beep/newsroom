@@ -1,3 +1,4 @@
+import {reviewedFanPlan,FAN_REFERENCE_VERSION} from "./reference-fan.mjs";
 // A plain photo/text layout is not a successful reproduction of a designed source.
 const PLAIN = new Set(["photo", "text"]);
 const DESIGNED = new Set(["map", "interval", "chart", "table", "diagram", "designed", "mixed", "timeline", "illustrated-list"]);
@@ -21,6 +22,10 @@ export function referenceReleaseDecision(job, reference) {
   if (!Array.isArray(slides) || !Array.isArray(media) || slides.length !== media.length ||
       slides.length < 1 || slides.length > 10 || slides.some((s, i) => !s || s.index !== i + 1 || s.unreadable !== false)) {
     return { mode: "review", reason: "reference_visual_inventory_incomplete" };
+  }
+  if(reference?.version===FAN_REFERENCE_VERSION&&typeof reference.svg==="string"&&reference.svg.startsWith("<svg")){
+    try { if(reviewedFanPlan(job))return {mode:"reference"}; }
+    catch(e){ return {mode:"review",reason:e.message}; }
   }
   // Existing dedicated map route verifies the source key, reviewed data, and renderer.
   // Never apply that single-image proof to a whole album.

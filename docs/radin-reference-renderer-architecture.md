@@ -1,0 +1,11 @@
+# Radin design failures: architecture and recovery boundaries
+
+The saved OCR payload and translated draft are independent from visual evidence. The deployed router handled reviewed weather maps, yet its gate rightly stopped most complex families that had no matching renderer. Generic photo rendering would hide the real defect. Typical examples: a photo-labelled collage with meaningful shapes, an illustrated staircase, and a mixed photo/fan chart with intact data. They are three families, not one generic template.
+
+1. For 1–10 input slides, retain immutable slide IDs, revision, original OCR and translated text. Keep a distinct visual inventory: family, encoding, labels/units, crop geometry, and which rendered group covers which source. Do not silently drop unsupported slides.
+2. Select a renderer using approved family/encoding, not the editorial headline or OCR row shape alone. Keep named chart/table/map/timeline/illustration recipes. Never let a model’s own `reviewed` boolean certify its output.
+3. For the new red segmented fan recipe, a trusted visual review must bind family, exact source image, saved attribution, current revision and expected row count. The renderer independently rechecks source and localized values, positive parts, unique labels and complete total; then generates both dimensions term-for-term. A single-image review does not bless other images in an album. The recipe preserves ordered, proportional wedges and all labels, not a pasted source image.
+4. Save authenticated private preview, full caption and controls on the same job; provide the matching Story from the same reference on click. Content is not scheduled or published by this step. If a valid renderer is missing, keep the same draft available with an actionable diagnostic and no second paid read.
+5. Remaining work: durable production visual inventory, general chart-family recognition and independent verification; grouped coverage for albums; reusable staircase/collage renderers on the native worker; end-to-end checked triplets (input, evidence, output), not per-post code branches.
+
+Validate: `node --test tests/radin-reference-fan.test.mjs`; a real saved example is an editorial/private regression and is not committed here.
