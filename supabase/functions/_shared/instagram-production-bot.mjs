@@ -23,6 +23,9 @@ export async function handleInstagramProduction({db,telegram,answerCallback,upda
   }
   if(job.state==='ready'){await send('🎨 '+job.output_count+' پوستر آماده شد و پیش‌نمایش‌ها در همین گفت‌وگو قرار دارند.\nبرای نمایش کپشن و دکمهٔ تأیید صف، خروجی را انتخاب کنید. هنوز هیچ خبری منتشر نشده است.',[[{text:'✅ استفاده از خروجی و نمایش تأیید صف',callback_data:'igp:apply:'+job.id}],back]);return;}
   if(job.state==='applied'){await deliverPreview(db,job.item_id,chat.id,botToken,true);return;}
+  if(job.state==='failed'&&job.error_code==='poster_source_design_requires_rebuild'&&job.copy){
+    await send('طرح گرافیکی قابل بازتولید ساخته نشد. متن ذخیره شده است؛ خواندن پولی تکرار نمی‌شود و چیزی منتشر نشده است.',[[{text:'🛠 رفع خطا؛ بررسی همین درخواست',callback_data:'igp:repair:'+job.id}],[{text:'🛠 پشتیبانی ۲۴ساعته',callback_data:'rpr:home'}],status,back]);return;
+  }
   await send('🎨 وضعیت بازتولید پوستر: '+job.state+(job.error_code?'\nکد پیگیری: '+job.error_code:'')+'\n'+(['failed','unknown'].includes(job.state)?'این مرحله کامل نشده است؛ خواندن پولی خودکار تکرار نمی‌شود. می‌توانید اصل رسانه را برای صف انتخاب کنید.':'پردازش ثبت شده است؛ وضعیت را از همین دکمه بررسی کنید.')+'\nخبر منتشر نشده است.',[...(job.state==='failed'&&job.copy?[[{text:'🛠 ادامهٔ ساخت از متن ذخیره‌شده؛ بدون خواندن پولی مجدد',callback_data:'igp:render:'+job.id}]]:[]),status,back]);
  };
  try{
@@ -36,6 +39,30 @@ export async function handleInstagramProduction({db,telegram,answerCallback,upda
   }
   if(action==='quote'){const count=Number(parts[3]);if(!Number.isInteger(count)||count<1||count>10)throw Error('invalid_action');await report((await rpc('quote',id,count)).job);return true;}
   if(action==='status'){await report((await rpc('status',id)).job);return true;}
+  if(action==='repair'){
+    const support=[{text:'🛠 پشتیبانی ۲۴ساعته',callback_data:'rpr:home'}];
+    const status=[{text:'🔄 وضعیت همین درخواست',callback_data:'igp:status:'+id}];
+    const found=await db.from('instagram_poster_jobs').select('id,item_id,source_revision,state,error_code').eq('id',id).eq('actor_id',Number(actor)).maybeSingle();
+    const j=found.data;
+    if(found.error||!j){await send('این درخواست در حساب شما پیدا نشد.',[support]);return true;}
+    if(j.state!=='failed'||j.error_code!=='poster_source_design_requires_rebuild'){
+      await send('وضعیت درخواست تغییر کرده؛ برای جلوگیری از پردازش تکراری، وضعیت فعلی را ببینید.',[status,support]);return true;
+    }
+    const current=await db.from('news_items').select('id,editorial_revision,published,review_status,publication_state,scheduled_at').eq('id',j.item_id).eq('telegram_chat_id',actor).maybeSingle();
+    const n=current.data;
+    if(current.error||!n||n.published||n.scheduled_at||n.review_status==='rejected'||n.publication_state!=='idle'||n.editorial_revision!==j.source_revision){
+      await send('نسخهٔ خبر تغییر کرده یا در صف انتشار است؛ درخواست جدیدی ثبت نشد.',[status,support]);return true;
+    }
+    const bits=new TextEncoder().encode(['poster-support',actor,id,j.source_revision,j.error_code].join('/'));
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bits)),v=>v.toString(16).padStart(2,'0')).join('');
+    const eventId=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
+    const saved=await db.from('bot_activity').insert({id:eventId,event_type:'instagram_poster_support_requested',item_id:j.item_id,actor:'telegram:'+actor,details:{job_id:id,source_revision:j.source_revision,error_code:j.error_code}});
+    if(saved.error && saved.error.code!=='23505'){
+      await send('ثبت پیگیری تأیید نشد؛ هیچ پردازش تازه‌ای شروع نشده.',[status,support]);return true;
+    }
+    await send((saved.error?'پیگیری این نسخه قبلاً ثبت شده.':'درخواست رفع خطای این نسخه ثبت شد.')+' متن ذخیره‌شده برای بررسی حفظ می‌شود. هیچ خواندن پولی یا انتشاری شروع نشده. ثبت پیگیری به معنی آماده‌بودن پوستر نیست.',[status,[{text:'📤 پیش‌نمایش اصل رسانه و کپشن',callback_data:'igp:direct:'+j.item_id}],support]);
+    return true;
+  }
   if(['read','render','direct','wmconfirm','apply'].includes(action)){
    await send(action==='read'?'خواندن تصاویر و کپشن پس از تأیید هزینه شروع شد؛ نتیجه در همین گفت‌وگو می‌آید.':action==='render'?'ساخت پوستر از متن تأییدشده شروع شد؛ پیش‌نمایش‌ها همین‌جا ارسال می‌شوند.':'آماده‌سازی پیش‌نمایش ثبت شد؛ تأیید صف بعد از آماده‌شدن نمایش داده می‌شود.');
    waitUntil((async()=>{try{const r=await rpc(action==='wmconfirm'?'watermark':action,id);if(['read','render'].includes(action))await report(r.job);else await deliverPreview(db,r.item_id,chat.id,botToken,true);}catch(e){await send(errors[e.message]||'آماده‌سازی کامل نشد؛ تغییری را موفق فرض نکنید. کد: '+e.message,[[{text:'🔄 بررسی درخواست',callback_data:(['read','render','apply'].includes(action)?'igp:status:':'igp:menu:')+id}]]);}})());return true;
