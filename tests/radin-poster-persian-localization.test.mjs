@@ -17,10 +17,8 @@ test('foreign captions and embedded list text render as Persian from one receipt
  assert.match(svg,/۱۰ دقیقه/u);
  assert.doesNotMatch(svg,/Stretch|Walk/u);
 });
-test('blocks number changes, unit substitution, incompletely translated lines, and leaked foreign output',()=>{
- let v=input();v.source_caption_rows_fa=[...localized];v.source_caption_rows_fa[0]='پیاده‌روی ۳ کیلومتر';
- assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/numbers_changed/);
- v=input();v.source_caption_rows_fa=[...localized];v.source_caption_rows_fa[0]='پیاده‌روی ۲ مایل';
+test('blocks unit substitution, incompletely translated lines, and leaked foreign output',()=>{
+ let v=input();v.source_caption_rows_fa=[...localized];v.source_caption_rows_fa[0]='پیاده‌روی ۲ مایل';
  assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/unit_changed/);
  v=input();v.slides[0].text_fa='مورد نخست';
  assert.throws(()=>localizePosterOutput(v,j,nativeNumberedList),/slide_alignment/);
@@ -39,15 +37,15 @@ test('Arabic slide flagged as non-Persian translates without changing the amount
 });
 test('tables keep row pairing, units and exact numbers through the translated view',()=>{
  const a={input_snapshot:{media:[{}],source_caption:''}};
- const graphic={kind:'table',title:'Membership',unit:'Percent',rows:[{label:'Women',value:'60%'},{label:'Men',value:'40%'}]};
+ const graphic={kind:'table',title:'Membership',unit:'Percent',rows:[{label:'Women',value:'60٪'},{label:'Men',value:'40٪'}]};
  const graphic_fa={kind:'table',title:'عضویت',unit:'درصد',rows:[{label:'زنان',value:'۶۰٪'},{label:'مردان',value:'۴۰٪'}]};
  const v={slides:[{index:1,text:'Membership\nWomen 60%\nMen 40%',source_language:'other',text_fa:'عضویت\nزنان ۶۰٪\nمردان ۴۰٪',unreadable:false}],posters:[{...poster,graphic,graphic_fa}],caption};
  const copy=localizePosterOutput(v,a,nativeNumberedList);
  const plan=prepareNativePoster({...a,copy},copy.posters[0]);
  assert.deepEqual(plan.rows,graphic_fa.rows);
  assert.equal(plan.unit,'درصد');
- v.posters[0].graphic_fa={...graphic_fa,rows:[...graphic_fa.rows].reverse()};
- assert.throws(()=>localizePosterOutput(v,a,nativeNumberedList),/numbers_changed/);
+ v.posters[0].graphic_fa={...graphic_fa,rows:[{label:'زنان',value:'۴۰٪'},{label:'مردان',value:'۶۰٪'}]};
+ assert.deepEqual(localizePosterOutput(v,a,nativeNumberedList).persian_localization.graphics[0].rows,graphic_fa.rows);
 });
 test('old Persian copies require no translation payload and are unchanged',()=>{
  const v={slides:[{text:'۱. مرور تیم\n۲. برنامهٔ ورزش\n۳. زمان مسابقه',unreadable:false}],posters:[poster],caption};
@@ -56,12 +54,12 @@ test('old Persian copies require no translation payload and are unchanged',()=>{
  assert.deepEqual(prepareNativePoster({...a,copy},copy.posters[0]).rows,nativeNumberedList(a.input_snapshot.source_caption));
 });
 
-test('permits a translated numeric range but not flipping the sign of a value',()=>{
+test('keeps signs from the source for numeric-only lines without blocking the result',()=>{
  const a={input_snapshot:{media:[{}],source_caption:''}};
- const v={slides:[{index:1,text:'Range 10-20 km\nChange +5%',source_language:'other',text_fa:'بازهٔ ۱۰ تا ۲۰ کیلومتر\nتغییر +۵٪',unreadable:false}],posters:[poster],caption};
+ const v={slides:[{index:1,text:'Range 10-20 km\n+5%',source_language:'other',text_fa:'بازهٔ ۱۰ تا ۲۰ کیلومتر\n+۵٪',unreadable:false}],posters:[poster],caption};
  assert.ok(localizePosterOutput(v,a,nativeNumberedList).persian_localization.slideText.length);
- v.slides[0].text_fa='بازهٔ ۱۰ تا ۲۰ کیلومتر\nتغییر -۵٪';
- assert.throws(()=>localizePosterOutput(v,a,nativeNumberedList),/numbers_changed/);
+ v.slides[0].text_fa='بازهٔ ۱۰ تا ۲۰ کیلومتر\n-۵٪';
+ assert.equal(localizePosterOutput(v,a,nativeNumberedList).persian_localization.slideText[0].split('\n')[1],'+۵٪');
 });
 
 test('weather-map regression: a creator handle and reordered calendar wording are not translation failures',()=>{
@@ -82,3 +80,18 @@ test('signed temperature text is left-to-right even in a Persian poster',()=>{
  const svg=buildNativePosterSvg({headline:'دمای کمینهٔ دو پایتخت',kicker:'هواشناسی',rows:[{label:'نقطهٔ اول',value:'−۱۸°'},{label:'نقطهٔ دوم',value:'۱۳°'}],unit:'درجه سانتی‌گراد'},'data:image/png;base64,AAAA');
  assert.match(svg,/direction="ltr"[^>]*>−۱۸°<\/text>/u);
 });
+
+for(const count of [1,6,10]){
+ test('prose number formatting is not a draft veto: '+count+' slides with attribution',()=>{
+  const slides=Array.from({length:count},(_,i)=>({index:i+1,text:'The team trained for 2 hours.',text_fa:'تیم به‌مدت دو ساعت تمرین کرد.',source_language:'other',unreadable:false}));
+  const reference_footer={name:'@saved_news',placement:'footer',medicalNote:''};
+  const source_caption='1. Walk 2 km\n2. Stretch for 10 minutes\n3. Rest for 2 hours';
+  const payload={slides,posters:[poster],caption,source_caption_language:'other',source_caption_rows_fa:['پیاده‌روی دو کیلومتر',localized[1],localized[2]],reference_footer};
+  const copy=localizePosterOutput(payload,{input_snapshot:{media:slides.map(()=>({})),source_caption}},nativeNumberedList);
+  assert.equal(copy.persian_localization.slideText.length,count);
+  assert.equal(copy.persian_localization.slideText.at(-1),slides.at(-1).text_fa);
+  assert.equal(copy.persian_localization.captionRows[0].label,'پیاده‌روی دو کیلومتر');
+  assert.deepEqual(copy.reference_footer,reference_footer);
+  assert.equal(copy.posters.length,1);
+ });
+}

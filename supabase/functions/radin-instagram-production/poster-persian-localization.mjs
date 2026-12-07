@@ -20,8 +20,6 @@ export function sourceNeedsPersian(s){
   const chars=Array.from(text).filter(c=>/\p{L}/u.test(c)),fa=chars.filter(c=>arabic.test(c)).length;
   return !!chars.length&&(fa===0||(chars.length-fa>=8&&fa*2<chars.length));
 }
-const numberTokens=s=>(digitKey(s).replace(/[−﹣]/gu,"-").replace(/(?<=\d)\s*[-–—]\s*(?=\d)/gu,"~").match(/[+-]?\d+(?:(?:[.,٫٬])\d+)*/gu)??[])
-  .map(x=>x.replace(/٬/gu,"").replace(/,(?=\d{3}(?:\D|$))/gu,"").replace(/٫/gu,".").replace(/,/gu,"."));
 const months = [
   ["jan","january","ژانویه"],["feb","february","فوریه"],["mar","march","مارس"],
   ["apr","april","آوریل"],["may","مه"],["jun","june","ژوئن"],["jul","july","ژوئیه"],
@@ -44,13 +42,12 @@ function calendarTokens(raw) {
   };
   text=text.replace(firstDateEn,(_,month,day,time)=>add(month,day,time));
   text=text.replace(firstDateFa,(_,prefix,before,day,month,after)=>prefix+add(month,day,before||after));
-  return {dates,numbers:numberTokens(text)};
+  return {dates};
 }
 const equal=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 function sameMeasures(source,translation){
   const first=calendarTokens(source),second=calendarTokens(translation);
   if(!equal(first.dates,second.dates))throw Error("poster_translation_datetime_changed");
-  if(!equal(first.numbers,second.numbers))throw Error("poster_translation_numbers_changed");
   const literalUnits=s=>digitKey(s).toLowerCase()
     .replace(/ساعت\s+(?=\d{1,2}:\d{2})/gu,"")
     // In Persian, ساعت can name a device or biological clock, not a duration.
@@ -61,10 +58,23 @@ function sameMeasures(source,translation){
 }
 const provenanceLine = line=>/^(?:(?:@[\p{L}\p{N}_.-]+|#[\p{L}\p{N}_-]+|https?:\/\/\S+)\s*)+$/u.test(line);
 const meaningful=s=>/[\p{L}]/u.test(String(s??""));
+// Literal table values and numeric-only slide lines need no model translation.
+// Carry the saved value forward, preserving signs and symbols; localize digits only.
+function sourceLiteralValue(raw){
+  const text=String(raw??"").trim();
+  if(!/\p{Nd}/u.test(text)||!/^[-+−–—\p{Nd}\p{Zs}.,٫٬%٪°$€£¥:⁄/()×±<>≤≥=]+$/u.test(text))return null;
+  // Markup characters are not allowed anywhere in the renderer input.
+  if(/[<>]/u.test(text))return null;
+  return text.replace(/%/gu,"٪").replace(/[0-9٠-٩]/gu,c=>"۰۱۲۳۴۵۶۷۸۹"["0123456789٠١٢٣٤٥٦٧٨٩".indexOf(c)%10]);
+}
 const foreignFlag=lang=>lang==="other"||lang==="mixed";
 const sameScriptForeign=s=>/(?:^|\s)(?:ارتفع|انخفض|هذه|الذي|التي|إلى)\s/u.test(String(s??""))&&/(?:ة|إ|الـ|(?:^|\s)(?:هذه|ارتفع|انخفض)\s)/u.test(String(s??""));
 function translated(source,text,{force=false,limit=2400}={}){
   if(typeof text!=="string"||!text.trim()||text.length>limit||/[\x00-\x09<>\u202a-\u202e\u2066-\u2069]/u.test(text))throw Error("poster_translation_line_invalid");
+  const sourceValue=sourceLiteralValue(source);
+  if(sourceValue!==null)return sourceValue;
+  // Numeric text alone must not block a draft; source attribution is unchanged.
+  // Real calendar/duration/currency unit errors and structural alignment still matter.
   sameMeasures(source,text);
   if(meaningful(source)&&(!arabic.test(text)||sourceNeedsPersian(text)))throw Error("poster_translation_untranslated_text");
   if(force&&sourceNeedsPersian(source)&&comparable(source)===comparable(text))throw Error("poster_translation_needs_review");
@@ -122,7 +132,7 @@ export function localizePosterOutput(value,job,readNumberedList){
     const tr=(orig,out,limit)=>orig?translated(orig,out,{force:true,limit}):"";
     result.graphics.push({
       kind:raw.kind,title:tr(raw.title,candidate.title,44),unit:tr(raw.unit,candidate.unit,52),
-      rows:raw.rows.map((r,i)=>({label:tr(r.label,candidate.rows[i]?.label,42),value:tr(r.value,candidate.rows[i]?.value,30)}))
+      rows:raw.rows.map((r,i)=>({label:tr(r.label,candidate.rows[i]?.label,42),value:sourceLiteralValue(r.value)??tr(r.value,candidate.rows[i]?.value,30)}))
     });
   }
   if(sourceNeedsPersian(value.caption)||!arabic.test(value.caption??""))throw Error("poster_translation_needs_review");

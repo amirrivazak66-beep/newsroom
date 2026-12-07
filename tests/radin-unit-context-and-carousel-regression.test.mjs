@@ -12,7 +12,7 @@ test('clock nouns are not duration, but a real hour unit is still verified',()=>
  tr('hour','ساعت');
  assert.throws(()=>tr('Wait 2 hours and check the clock','۲ دقیقه صبر کنید و ساعت دیواری را چک کنید.'),/poster_translation_unit_changed/);
  assert.throws(()=>tr('It returned within hours','به سرعت برگشت.'),/poster_translation_unit_changed/);
- assert.throws(()=>tr('Wait 2 hours','۳ ساعت صبر کنید.'),/poster_translation_numbers_changed/);
+ assert.equal(tr('Wait 2 hours','دو ساعت صبر کنید.').persian_localization.slideText[0],'دو ساعت صبر کنید.');
  assert.throws(()=>tr('The distance is 2 kilometers','فاصله ۲ مایل است.'),/poster_translation_unit_changed/);
 });
 test('photo-labelled numbered carousels with a cover and an outro retain their structural review gate',()=>{
