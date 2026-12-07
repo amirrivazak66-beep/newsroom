@@ -33,9 +33,11 @@ const radinImagePilot = (() => {
      receipt?.phase==="raster_pending"&&receipt.quote?.digest===expectedDigest;
   }
   const j=await current(), before=j.provider_receipt??{}, previous=before.radin_image_pilot;
-  if(previous?.phase==="running"||previous?.phase==="unknown"||previous?.phase==="raster_pending")throw Error("image_no_retry_pending");
-  const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
+  const resumable=previous?.phase==="raster_pending"&&/^[a-f0-9]{64}$/u.test(previous?.model_asset_sha256??"")&&/^[a-f0-9]{64}$/u.test(previous?.quote?.digest??"");
+  if(previous?.phase==="running"||previous?.phase==="unknown"||(previous?.phase==="raster_pending"&&!resumable))throw Error("image_no_retry_pending");
+  if(resumable&&body.action==="ai_art_quote")return {resume:{token:previous.quote.digest.slice(0,12)},publication:false};
   if(body.action==="ai_art_quote"){
+   const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
    const f=await db.from("ai_cost_settings").select("fx_toman").eq("id",true).maybeSingle(), fx=Number(f.data?.fx_toman);
    if(f.error||!Number.isSafeInteger(fx)||fx<1)throw Error("image_exchange_unavailable");
    const quote=await makeOpenAiArtworkQuote({jobId:j.id,actor:j.actor_id,sourceRevision:j.source_revision,
@@ -46,14 +48,45 @@ const radinImagePilot = (() => {
    return {quote:{token:quote.digest.slice(0,12),estimatedToman:quote.estimatedToman,authorizedToman:quote.authorizedToman},publication:false};
   }
   const quote=previous?.quote;
-  if(previous?.phase!=="quote"||!quote||!(/^[a-f0-9]{12}$/u.test(body.token??""))||!quote.digest.startsWith(body.token))throw Error("image_consent_required");
-  let reservation=null, latestUpdated=j.updated_at, modelContacted=false, rendered=false;
+  if((previous?.phase!=="quote"&&!resumable)||!quote||!(/^[a-f0-9]{12}$/u.test(body.token??""))||!quote.digest.startsWith(body.token))throw Error("image_consent_required");
+  let reservation=null, latestUpdated=j.updated_at, modelContacted=false, rendered=false, savedAsset={};
   async function savePhase(phase,detail={}){
    const u=new Date(Math.max(Date.now(),Date.parse(latestUpdated)+1)).toISOString();
    const st=await db.from("instagram_poster_jobs").update({provider_receipt:{...before,radin_image_pilot:{phase,quote,...detail}},updated_at:u}).eq("id",j.id).eq("actor_id",j.actor_id).eq("state","review").eq("updated_at",latestUpdated).select("id").maybeSingle();
    if(st.error||!st.data)return false;
    latestUpdated=u;return true;
   }
+  const assetPath=digest=>"ig/"+j.actor_id+"/"+j.id+"/design-"+digest+".png";
+  async function finishSaved(png,digest,incurred){
+   const fonts0=await loadProductionStoryFonts(),image="data:image/png;base64,"+posterBase64(png);
+   const logo="data:image/png;base64,"+RADIN_INFOGRAPHIC_LOGO_BASE64;
+   const output=(story)=>new Resvg(frame(image,story,logo),{font:{fontBuffers:fonts0,defaultFontFamily:"Vazirmatn",loadSystemFonts:false}}).render().asPng();
+   const p=output(false);
+   if(p.length>3750000)throw Error("image_preview_too_large_no_retry");
+   const ph=await sha(p),caption=stripEditorialPromo(j.copy.caption).slice(0,880).trim();
+   let story=null;
+   try{
+    const s=output(true);
+    if(s.length<=3750000)story={approved:true,source_revision:j.source_revision,poster_sha256:ph,sha256:await sha(s),png_base64:posterBase64(s)};
+   }catch{/* The poster remains deliverable when only Story fails. */}
+   const nowJob=await current();
+   if(!sameImageCheckpoint(nowJob,latestUpdated,quote.digest,j.source_revision))throw Error("source_changed");
+   const receipt={...nowJob.provider_receipt,radin_image_pilot:{phase:"prepared",quoteDigest:quote.digest,cost_usd:incurred,model_asset_sha256:digest},
+    manual_artwork:{approved:true,delivery_origin:"prompt_image_pilot",sha256:ph,png_base64:posterBase64(p),telegram_caption:caption,...(story?{instagram_story:story}:{telegram_only:true})}};
+   const u=new Date(Math.max(Date.now(),Date.parse(latestUpdated)+1)).toISOString();const stage=await db.from("instagram_poster_jobs").update({copy:{...j.copy,caption},provider_receipt:receipt,updated_at:u,expires_at:new Date(Date.now()+15*60000).toISOString()}).eq("id",j.id).eq("state","review").eq("updated_at",latestUpdated).select("*").maybeSingle();
+   if(stage.error||!stage.data)throw Error("image_preview_stage_uncertain");
+   await deliverApprovedArtwork({db,job:stage.data,botToken});
+   return {delivered:true,story_ready:!!story,publication:false};
+  }
+  if(resumable){
+   const digest=previous.model_asset_sha256;
+   const asset=await db.storage.from("instagram-imports").download(assetPath(digest));
+   if(asset.error||!asset.data||asset.data.size>5250000)throw Error("saved_image_unavailable");
+   const png=new Uint8Array(await asset.data.arrayBuffer());
+   if(await sha(png)!==digest)throw Error("saved_image_invalid");
+   return await finishSaved(png,digest,previous.cost_usd??null);
+  }
+  const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
   try{
    const result=await runConfirmedOpenAiArtwork({quote,sourceBytes,confirmation:{actor:body.actor,approved:true,quoteDigest:quote.digest},apiKey,
     claim:async(q)=>{
@@ -79,25 +112,14 @@ const radinImagePilot = (() => {
     }
     reservation=null;
    }
-   if(!await savePhase("raster_pending",{model_asset_sha256:result.digest,cost_usd:incurred}))throw Error("image_render_receipt_uncertain");
-   const fonts0=await loadProductionStoryFonts(),image="data:image/png;base64,"+posterBase64(result.png);
-   const logo="data:image/png;base64,"+RADIN_INFOGRAPHIC_LOGO_BASE64;
-   const output=(story)=>new Resvg(frame(image,story,logo),{font:{fontBuffers:fonts0,defaultFontFamily:"Vazirmatn",loadSystemFonts:false}}).render().asPng();
-   const p=output(false),s=output(true);
-   if(p.length>3750000||s.length>3750000)throw Error("image_preview_too_large_no_retry");
-   const ph=await sha(p),sh=await sha(s),caption=stripEditorialPromo(j.copy.caption).slice(0,880).trim();
-   const nowJob=await current();
-   if(!sameImageCheckpoint(nowJob,latestUpdated,quote.digest,j.source_revision))throw Error("source_changed");
-   const receipt={...nowJob.provider_receipt,radin_image_pilot:{phase:"prepared",quoteDigest:quote.digest,cost_usd:incurred,model_asset_sha256:result.digest},
-    manual_artwork:{approved:true,delivery_origin:"prompt_image_pilot",sha256:ph,png_base64:posterBase64(p),telegram_caption:caption,instagram_story:{approved:true,source_revision:j.source_revision,poster_sha256:ph,sha256:sh,png_base64:posterBase64(s)}}};
-   const u=new Date(Math.max(Date.now(),Date.parse(latestUpdated)+1)).toISOString();const stage=await db.from("instagram_poster_jobs").update({copy:{...j.copy,caption},provider_receipt:receipt,updated_at:u,expires_at:new Date(Date.now()+15*60000).toISOString()}).eq("id",j.id).eq("state","review").eq("updated_at",latestUpdated).select("*").maybeSingle();
-   if(stage.error||!stage.data)throw Error("image_preview_stage_uncertain");
-   await deliverApprovedArtwork({db,job:stage.data,botToken});
-   return {delivered:true,publication:false};
+   const asset=await db.storage.from("instagram-imports").upload(assetPath(result.digest),result.png,{contentType:"image/png",upsert:false});
+   if(!asset.error||String(asset.error.statusCode)==="409")savedAsset={model_asset_sha256:result.digest,cost_usd:incurred};
+   if(!await savePhase("raster_pending",savedAsset))throw Error("image_render_receipt_uncertain");
+   return await finishSaved(result.png,result.digest,incurred);
   }catch(e){
    if(reservation)await db.rpc("finish_ai_budget",{p_id:reservation,p_state:modelContacted?"unknown":"failed"});
    if(modelContacted&&!rendered)await savePhase("unknown",{code:err(e)});
-   if(rendered)await savePhase("raster_pending",{code:err(e)});
+   if(rendered)await savePhase("raster_pending",{...savedAsset,code:err(e)});
    throw e;
   }
  };

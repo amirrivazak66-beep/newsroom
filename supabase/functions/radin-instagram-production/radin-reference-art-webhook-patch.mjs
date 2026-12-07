@@ -15,13 +15,14 @@ export function wirePrivateImagePilotWebhook(original){
    if(!imagePilotOwner){await send('این آزمون تصویری فقط در گفت‌وگوی خصوصی مدیر فعال است.');return true;}
    if(action==='ai_quote'){
     const r=await call({actor:Number(actor),action:'ai_art_quote',id});
+    if(r?.resume){await send('تصویر از قبل ساخته شده است. می‌توانید تحویل همین فایل را بدون هزینه ادامه دهید.',[[{text:'ادامهٔ تحویل بدون هزینه',callback_data:'igp:ai_go:'+id+':'+r.resume.token}]]);return true;}
     if(!r?.quote){await send('استعلام طراحی آماده نشد: '+(r?.error??'image_quote_unavailable')+'. هیچ ساخت پولی شروع نشده است.');return true;}
     const amount=n=>new Intl.NumberFormat('fa-IR').format(n);
     await send('برآورد یک طرح: '+amount(r.quote.estimatedToman)+' تومان. رزرو داخلی این درخواست: '+amount(r.quote.authorizedToman)+' تومان؛ هزینهٔ نهایی بر اساس مصرف سرویس است. قواعد ثابت روی تصویر مرجع اعمال می‌شوند. خروجی پیش‌نمایش خصوصی است و خبر منتشر نمی‌شود.',[[{text:'✅ تأیید هزینه و ساخت یک طرح',callback_data:'igp:ai_go:'+id+':'+r.quote.token}],[{text:'برگشت',callback_data:'igp:status:'+id}]]);return true;
    }
    if(!/^[a-f0-9]{12}$/u.test(parts[3]??'')){await send('استعلام معتبر نیست؛ دوباره هزینه را ببینید.');return true;}
    await send('درخواست طراحی تصویری ثبت شد. در صورت آماده‌شدن، فایل در همین گفت‌وگو می‌رسد؛ انتشار جداست.');
-   waitUntil(call({actor:Number(actor),action:'ai_art_run',id,token:parts[3]}).then(r=>r?.delivered?undefined:send('طراحی کامل نشد. تلاش پولی خودکار تکرار نمی‌شود. کد: '+(r?.error??'image_outcome_unknown_do_not_retry'))).catch(()=>send('وضعیت ساخت نامشخص است؛ دوباره هزینه را تأیید نکنید تا نتیجه بررسی شود.')));
+   waitUntil(call({actor:Number(actor),action:'ai_art_run',id,token:parts[3]}).then(r=>r?.delivered?(r.story_ready===false?send('پوستر تحویل شد. نسخهٔ استوری آماده نشد؛ برای خود پوستر دوباره هزینه نکنید.'):undefined):send('طراحی کامل نشد. تلاش پولی خودکار تکرار نمی‌شود. کد: '+(r?.error??'image_outcome_unknown_do_not_retry'))).catch(()=>send('وضعیت ساخت نامشخص است؛ دوباره هزینه را تأیید نکنید تا نتیجه بررسی شود.')));
    return true;
   }
 `+anchor);
