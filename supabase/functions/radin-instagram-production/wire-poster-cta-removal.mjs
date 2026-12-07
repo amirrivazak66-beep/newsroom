@@ -1,0 +1,7 @@
+export function wirePosterCtaRemoval(source){
+ let s=source;
+ const one=function one(s,a,b){if(s.split(a).length!==2)throw Error(a.slice(0,100));return s.replace(a,b);};
+ s=one(s," if(!s||s.length>160)return false;"," if(!s||s.length>160)return false;\n if(/^(?:برای (?:مطالب|آموزش[‌ ]های|محتوای) بیشتر[،,]?\\s*[\\p{L}@\\p{N}_. -]{0,80}(?:را|رو)\\s*(?:دنبال|فالو)\\s*(?:کن|کنید)|(?:پیج|صفحه|کانال)\\s+[\\p{L}@\\p{N}_. -]{1,60}\\s+(?:را|رو)\\s*(?:دنبال|فالو)\\s*(?:کن|کنید)|@[\\p{L}\\p{N}_.-]{1,32}\\s+(?:را|رو)\\s*(?:دنبال|فالو)\\s*(?:کن|کنید))$/u.test(s))return true;\n if(/^(?:اگر [^.!؟]{1,45}[،,]\\s*)?(?:برای (?:دریافت|گرفتن)\\s+[^.!؟]{1,80}[،,]\\s*)?(?:کلمه|عبارت)(?:ٔ| ی)?\\s*[«\"“][^»\"”]{1,30}[»\"”]\\s*(?:را|رو)\\s*(?:کامنت|نظر)\\s*(?:کن|کنید|بگذار|بگذارید)(?: تا [^.!؟]{1,50})?$/u.test(s))return true;\n if(/^(?:(?:لطفا[ً]?\\s*)?(?:(?:زیر (?:این|همین) پست|در کامنت[ ‌]ها) [^.!؟]{1,55} (?:بنویسید|بنویس)|(?:این|همین|آن)\\s+(?:پست|ویدیو|مطلب)\\s+(?:را|رو)\\s+(?:لایک|سیو|ذخیره|به اشتراک)\\s*(?:کن|کنید|بگذارید)|(?:پیج|صفحه|کانال) (?:ما|را|رو|خودمان)\\s*(?:(?:را|رو)\\s*)?(?:دنبال|فالو)\\s*(?:کن|کنید))|(?:این (?:راهکار|مطلب|نکات|توصیه) از (?:سوی )?@[\\p{L}\\p{N}_.-]{1,32} ارائه شده است))$/u.test(s))return true;\n");
+ s=one(s,"    }else result.slideText.push(slide.text);","    }else result.slideText.push(stripEditorialPromo(slide.text));");
+ return one(s,"  for(const slide of slides){\n    const before=","  for(const slide of slides){\n    if(slide.promotion_only===true){result.slideText.push(\"\");continue;}\n    const before=");
+}
