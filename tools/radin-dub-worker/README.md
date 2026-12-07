@@ -1,0 +1,58 @@
+# Radin: full-frame Persian dub worker (draft integration)
+
+The Telegram draft picker (PR #21) runs after the current private subtitle
+preview. It replays cached voice samples for free. Selection only quotes in
+toman. A distinct authorized click binds the chosen voice, source/style
+revisions, script fingerprint and price to the job. The existing consent
+module claims each paid generation once. A missing receipt is not a reason to
+synthesize again. Developer-only service names are not in bot copy.
+
+When speech is ready, run `finishStoredDub` with the service-role store, a
+trusted current subtitle-preview loader and a private renderer adapter. Pass
+only same-job assets. The consumer must resolve the already authenticated
+input storage paths and supply actual verified width, height, aspect, duration
+and video-track SHA-256. Store the generated file privately and exchange
+opaque asset IDs, not public URLs. Recheck owner and source before Telegram
+delivery. The delivery adapter loads only the registered private output and
+uses Telegram sendDocument, returning the Telegram receipt without logging
+tokens, paths, or actor identifiers. A timeout places delivery in send_unknown
+and cannot cause a retry. The private destination is reverified by the
+receipt.
+
+## Native renderer
+
+Run the private worker with Python 3.11+ and FFmpeg/ffprobe. A container is
+provided for mounting input and output storage in an authorized environment.
+The renderer does not access the network. Provide the existing subtitle
+master as an H.264 MP4, mono 24 kHz PCM WAV, and optional reviewed timing
+anchors. Then pass the returned hashes and geometry to the server coordinator.
+Inspect trusted Paths before invocation and run in a per-job scratch directory
+with CPU, memory, process and time limits. Do not mount all application files.
+
+```sh
+python render_dub.py --video private-subtitled.mp4 --voice narration.wav \
+  --output private-dub.mp4 --topic science --anchors approved-anchors.json
+python -m unittest -v test_radin_dub.py
+node --test test-radin-dub-finish.mjs test-radin-dub-store.mjs
+```
+
+Timing JSON is an array of contiguous input blocks:
+`[{"start":0,"end":2,"at":0},{"start":2,"end":5,"at":4.3}]`.
+Only quiet boundaries may be moved and all voice samples are carried through;
+large differences without a reviewed plan stop instead of compressing the
+image, accelerating the voice, or dropping speech. The original, already
+subtitled video stream is copied and its packet hash, duration and display
+geometry verified. The optional original synthesized instrumental bed varies
+by subject and is ducked under speech. Sensitive, crisis and obituary
+categories are silent; a user may turn music off. No external soundtrack,
+music service, or fee is involved.
+
+## Activation gate
+
+This change is not an enabled bot route. Before pilot activation, deploy the
+private renderer to a reachable, trusted ongoing host, connect the Telegram
+webhook to the authoritative preview/quote and the authenticated render worker,
+verify private sample retrieval for both choices, and run a no-cost end-to-end
+dry run with cached audio and MP4. Only then show a real quote for a new paid
+trial. Do not silently use hosted video transforms that re-encode footage.
+Keep the feature off unless all gates pass. No automatic channel publishing.
