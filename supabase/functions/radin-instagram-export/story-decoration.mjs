@@ -45,11 +45,10 @@ function isometricScene(topic,wide,dark,mode){
  const symbol=(topic==="brain"&&mode==="header"?palette.network:topic==="brain"&&mode==="footer"?palette.health:palette[topic])[1];
  const plinth=cube(0,27,73,30,17,ink,lite,mid);
  const props=wide?[
-   cube(-207,30,41,17,18,ink,lite,mid),cube(-207,9,24,10,19,ink,lite,mid),
-   cube(204,37,42,18,17,extra,lite,mid),cube(204,12,25,11,20,extra,lite,mid),
-   cube(-321,43,21,9,11,ink,lite,mid),cube(321,43,21,9,11,extra,lite,mid)
+   cube(-204,30,34,14,14,ink,lite,mid),
+   cube(204,36,34,14,14,extra,lite,mid)
  ].join(''):'';
- const trace=wide?`<path d="M-360 40l55-26h42l57-27 53 24 61-28m184 1 59 27 52-20 57 25h39l53 25" stroke="${point}" stroke-width="1.8" opacity=".6" fill="none" stroke-dasharray="4 7"/><g fill="${gold}"><circle cx="-305" cy="14" r="4"/><circle cx="-149" cy="11" r="5"/><circle cx="151" cy="11" r="5"/><circle cx="301" cy="16" r="4"/></g>`:'';
+ const trace=wide?`<path d="M-292 43l85-30 118 16m178 0 118-10 85 25" stroke="${point}" stroke-width="1.8" opacity=".32" fill="none" stroke-dasharray="4 7"/><g fill="${gold}"><circle cx="-207" cy="13" r="3"/><circle cx="207" cy="19" r="3"/></g>`:'';
  let extraMarks='';
  if(topic==='economy')extraMarks=`<path d="M-22 8v-16m15 19v-28m15 24v-34m15 23v-37" stroke="${gold}" stroke-width="7" stroke-linecap="round"/>`;
  else if(topic==='brain'||topic==='science')extraMarks=`<g fill="${gold}"><circle cx="-36" cy="-30" r="5"/><circle cx="33" cy="-23" r="4"/><circle cx="14" cy="-48" r="4"/></g><path d="M-39-29l12 10m53-6 13-4m-22-9 0-11" stroke="${gold}" stroke-width="2" fill="none"/>`;
@@ -59,14 +58,17 @@ function isometricScene(topic,wide,dark,mode){
 export function storyDecoration({subject='',family='',zones=defaults,protectedZones=[],dark=false}={}){
  const chosen=storyTopic(subject,family),[ink,mid,lite]=colors[chosen];
  if(!Array.isArray(zones)||zones.length>7||!Array.isArray(protectedZones)||protectedZones.length>32)return '';
- const boxes=zones.filter((z,i)=>valid(z)&&!protectedZones.some(o=>o&&overlap(z,o))&&!zones.slice(0,i).some(o=>valid(o)&&overlap(z,o)));
- return boxes.map((z,i)=>{
-   const {x,y,w,h}=z,cx=x+w/2,cy=y+h*.54,wide=w>=550;
-   const scale=Math.min((h-12)/134,(w-12)/(wide?790:175),1.45);
-   const mode=y<220?"header":y>1700?"footer":"bridge";
-   const decoration=isometricScene(chosen,wide,dark,mode),fill=dark?mid:lite;
-   return `<g data-radin-story-decoration="${chosen}:${i}" data-layout="isometric" aria-hidden="true"><rect x="${x+2}" y="${y+3}" width="${w-4}" height="${h-6}" rx="${Math.min(31,h/3)}" fill="${fill}" fill-opacity="${dark?.14:.43}"/><path d="M${x+24} ${y+h-12}H${x+w-24}" stroke="${ink}" stroke-opacity=".22" stroke-width="1.5"/><g transform="translate(${cx} ${cy}) scale(${scale})">${decoration}</g></g>`;
- }).join('');
+ const available=zones.filter(z=>valid(z)&&z.h>=82&&!protectedZones.some(o=>o&&overlap(z,o)));
+ // One editorial illustration at most; use the footer when available, never stack motifs.
+ const box=available.sort((a,b)=>Number(b.y>=1450)-Number(a.y>=1450)||b.w*b.h-a.w*a.h)[0];
+ if(!box)return '';
+ const {x,y,w,h}=box,cx=x+w/2,cy=y+h*.54,wide=w>=550;
+ const scale=Math.min((h-36)/142,(w-54)/(wide?615:184),1.03);
+ if(scale<.24)return '';
+ const decoration=isometricScene(chosen,wide,dark,'bridge'),fill=dark?mid:lite;
+ const stripW=Math.min(w-32,760),stripH=Math.min(h-34,124);
+ return `<g data-radin-story-decoration="${chosen}:0" data-layout="isometric" aria-hidden="true"><rect x="${cx-stripW/2}" y="${cy-stripH/2}" width="${stripW}" height="${stripH}" rx="${Math.min(31,stripH/3)}" fill="${fill}" fill-opacity="${dark?.07:.23}"/><g transform="translate(${cx} ${cy}) scale(${scale})">${decoration}</g></g>`;
+
 }
 export function decorateStorySvg(svg,options={}){
  try{

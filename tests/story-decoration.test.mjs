@@ -38,3 +38,10 @@ test('measures occupied header and lower footer in 9:16 SVG',async()=>{
  assert.ok(storyBandsFromSvg('<text x="400" y="1735">footer</text>').at(-1).y>1735);
  assert.equal(storyBandsFromSvg('<text x="400" y="1845">footer</text>').length,1);
 });
+test('chooses a single spaced vignette and prioritizes the footer',()=>{
+ const top={x:48,y:38,w:984,h:132}, bridge={x:48,y:1350,w:984,h:196}, lower={x:48,y:1723,w:984,h:157};
+ const out=decorateStorySvg(svg,{subject:'مغز',zones:[top,bridge,lower]});
+ assert.equal(out.match(/data-radin-story-decoration=/g).length,1);
+ assert.match(out,/translate\(540 1807\.78\)/);
+ assert.equal(decorateStorySvg(svg,{zones:[{x:48,y:1723,w:984,h:70}]}),svg);
+});
