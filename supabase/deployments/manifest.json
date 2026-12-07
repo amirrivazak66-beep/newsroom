@@ -26,22 +26,23 @@
       "slug": "radin-preview-queue",
       "name": "radin-preview-queue",
       "status": "ACTIVE",
-      "version": 17,
+      "version": 18,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "c33711ff2144db38f383b00091de1ab938edb45174e297ed3f7cc05e314f4879",
+      "ezbr_sha256": "ad8e9dbc52871c74e72b85c919616ce9fdca3b5c8b6375d6b13536b73a1a0f2e",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-preview-queue/index.ts",
-          "sha256": "65636b263f88cb7f87936c0bef6d669a139ffd14abfc352f7b14dc2526f91556"
+          "sha256": "f05b1a9b86bc3ba4a54a60b1bd7e936f137adedd06e0af6ce7b1a68bdb872fe0"
         },
         {
           "name": "deno.json",
           "path": "current/radin-preview-queue/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-infographic-export",
@@ -215,22 +216,23 @@
       "slug": "radin-publish-news",
       "name": "radin-publish-news",
       "status": "ACTIVE",
-      "version": 58,
+      "version": 59,
       "verify_jwt": false,
       "import_map": true,
-      "ezbr_sha256": "962609d7bf38063d54b469b1ad5a9ccfb006b4592d15b2ec9fb617cdcb06addd",
+      "ezbr_sha256": "e449af90d5b7a56400927aa225556f912b151c3388f0b72a0f8c5c6c01949c5c",
       "files": [
         {
           "name": "index.ts",
           "path": "current/radin-publish-news/index.ts",
-          "sha256": "429c0533c5bf0f1051f8e19f31c28f5fc98d48d1a13797c73862795684c046e8"
+          "sha256": "8238fc2c5f3622d93a7ce4686dcad39a9dae733ca98010f1455bebb53ff3cb25"
         },
         {
           "name": "deno.json",
           "path": "current/radin-publish-news/deno.json",
           "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
-      ]
+      ],
+      "verified_on": "2026-12-07"
     },
     {
       "slug": "radin-subtitle-pilot",
