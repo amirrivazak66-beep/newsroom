@@ -1,3 +1,4 @@
+import {requiresForeignSourceArtwork} from './foreign-source-artwork-gate.mjs';
 import {renderSavedForeign,confirmSavedForeignAssets,FOREIGN_PREVIEW_VERSION,captionForForeign} from './foreign-reference-bridge.mjs';
 import {attachPosterPreview,confirmPosterPreview,posterPreviewPacket} from './poster-preview-package.mjs';
 import {referenceReleaseDecision} from './reference-release-gate.mjs';
@@ -40,6 +41,7 @@ export async function executePosterRender({db,job,botToken}:{db:any,job:any,botT
    if(visualDecision.mode==='review')throw Error(visualDecision.reason);
    let svg=reference?.svg;
    if(visualDecision.mode==='plain'){
+    if(requiresForeignSourceArtwork(job))throw Error('reference_visual_rebuild_needs_review');
     const slides=job.copy.slides,guarded=!outputs.length&&job.output_count===1?preflightEditorialPoster(original,slides,job.input_snapshot?.caption):original,poster=guarded===original?original:repairGraphicRebuild(guarded,slides?.[original.source_index-1],slides),imageData=!legacy&&(poster.photo_usable===false||hasGraphicRebuild(poster))?'':await renderablePosterImage(await posterRenderImage(db,job,poster.source_index-1,{botToken})),rendered=renderCheckedOutput({poster,count:job.output_count,make:(checked:any)=>buildReproductionPoster({poster:checked,imageData:checked.photo_usable===false?'':imageData,index:i+1,count:job.output_count,context:job.input_snapshot,legacy,previousLayout,headerLayout})});
     svg=rendered;
    }
