@@ -986,9 +986,22 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const itemId = match[2];
     const expectedRevision=Number(match[3]);
     if(action==="approve"){
-      const approved=await db.rpc("approve_editorial_revision",{p_item_id:itemId,p_revision:expectedRevision,p_actor:"telegram:"+userId});
-      await answerCallback(String(callback.id),approved.data===true?"این نسخه برای صف تأیید شد.":"نسخه تغییر کرده یا آماده نیست؛ پیش‌نمایش تازه را بررسی کنید.");
-      if(approved.data===true)await fillBotQueue(userId);return json({ok:true});
+      const chat=callback.message?.chat,actor=Number(userId);
+      if(chat?.type!=="private"||String(chat.id)!==userId||!adminIds.includes(userId)||!Number.isSafeInteger(actor)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1){
+        await answerCallback(String(callback.id),"ثبت صف فقط در گفت‌وگوی خصوصی مدیر یا دستیار فعال است.");
+        return json({ok:true});
+      }
+      const result=await db.rpc("queue_confirmed_editorial_revision",{p_item_id:itemId,p_revision:expectedRevision,p_actor:actor,p_owner:ownerIds.includes(userId)});
+      const value=result.data;
+      if(result.error||value?.ok!==true||!value.scheduled_at||!Number.isFinite(Date.parse(value.scheduled_at))){
+        const messages={publication_queue_full:"ظرفیت صف فعلاً پر است؛ این خبر زمان‌بندی نشد.",stale_editorial_revision:"نسخهٔ خبر تغییر کرده؛ پیش‌نمایش تازه را باز کنید.",publication_locked:"خبر منتشر شده یا درگیر ارسال است؛ دوباره وارد صف نشد.",schedule_conflict:"برای خبر زمان دیگری ثبت شده؛ زمان موجود تغییر نکرد.",preview_required:"اول پیش‌نمایش همین خبر را باز کنید، بعد برای صف تأیید کنید.",story_expires_before_schedule:"این خبر پیش از نزدیک‌ترین نوبت منقضی می‌شود.",editorial_policy_blocked:"این نسخه شرایط انتشار را ندارد؛ وارد صف نشد."};
+        const note=messages[value?.error]??"ثبت زمان تأیید نشد؛ این خبر را وارد صف فرض نکنید.";
+        await answerCallback(String(callback.id),note);
+        return json({ok:true});
+      }
+      await answerCallback(String(callback.id),value.already?"همین نسخه قبلاً زمان‌بندی شده است.":"خبر وارد صف انتشار شد.");
+      await telegram("sendMessage",{chat_id:chat.id,text:(value.already?"زمان ثبت‌شدهٔ همین خبر:":"✅ خبر وارد صف شد.\nزمان انتشار:")+"\n"+newsScheduleLabel(value.scheduled_at)+(value.enabled===false?"\nانتشار زمان‌بندی فعلاً خاموش است؛ تا روشن نشود ارسال نمی‌شود.":"")});
+      return json({ok:true});
     }
     if (action === "reject") {
       const { data: changed, error } = await db.from("news_items")
