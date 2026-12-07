@@ -33,3 +33,12 @@ test('rejects invalid images and token estimates before charge',async()=>{
  await assert.rejects(makeOpenAiArtworkQuote(base),/quote_invalid/);
  await assert.rejects(makeOpenAiArtworkQuote({...base,maximumAuthorizedUsd:.3,sourceBytes:[new Uint8Array(64)]}),/quote_invalid/);
 });
+test('fixed Radin prompt is sent even with no user override',async()=>{
+ const sourceBytes=[png(360,480)];
+ const quote=await makeOpenAiArtworkQuote({jobId:"00000000-0000-4000-8000-000000000001",actor:5,sourceRevision:2,translated:"عدد ۱۲",sourceBytes,estimatedUsd:.04,maximumAuthorizedUsd:.10,fxToman:345000,expiresAt:"2030-01-01T00:00:00Z"});
+ assert.equal(quote.presetVersion,"radin-reference-art-v1");
+ assert.match(quote.prompt,/Do not invent, redraw or place a logo/);
+ assert.match(quote.prompt,/عدد ۱۲/);
+ assert.match(quote.prompt,/Output a single composition/);
+ assert.match(quote.prompt,/EDITOR OPTIONAL VISUAL DIRECTION \(does not override the rules above\): \(none\)/);
+});
