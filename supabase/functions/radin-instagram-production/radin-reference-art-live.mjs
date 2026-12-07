@@ -26,6 +26,12 @@ const radinImagePilot = (() => {
       q.data.editorial_revision!==j.source_revision||String(q.data.telegram_chat_id)!==String(body.actor))throw Error("source_changed");
    return j;
   }
+  // RPC timestamps can use +00:00 where JS uses Z; the write still uses an exact DB timestamp CAS.
+  function sameImageCheckpoint(job,expectedTimestamp,expectedDigest,expectedRevision){
+   const instant=Date.parse(expectedTimestamp), receipt=job.provider_receipt?.radin_image_pilot;
+   return Number.isFinite(instant)&&Date.parse(job.updated_at)===instant&&job.source_revision===expectedRevision&&
+     receipt?.phase==="raster_pending"&&receipt.quote?.digest===expectedDigest;
+  }
   const j=await current(), before=j.provider_receipt??{}, previous=before.radin_image_pilot;
   if(previous?.phase==="running"||previous?.phase==="unknown"||previous?.phase==="raster_pending")throw Error("image_no_retry_pending");
   const encoded=await compositionImages(db,j,[]), sourceBytes=encoded.map(bytesOf);
@@ -81,7 +87,7 @@ const radinImagePilot = (() => {
    if(p.length>3750000||s.length>3750000)throw Error("image_preview_too_large_no_retry");
    const ph=await sha(p),sh=await sha(s),caption=stripEditorialPromo(j.copy.caption).slice(0,880).trim();
    const nowJob=await current();
-   if(nowJob.updated_at!==latestUpdated)throw Error("source_changed");
+   if(!sameImageCheckpoint(nowJob,latestUpdated,quote.digest,j.source_revision))throw Error("source_changed");
    const receipt={...nowJob.provider_receipt,radin_image_pilot:{phase:"prepared",quoteDigest:quote.digest,cost_usd:incurred,model_asset_sha256:result.digest},
     manual_artwork:{approved:true,delivery_origin:"prompt_image_pilot",sha256:ph,png_base64:posterBase64(p),telegram_caption:caption,instagram_story:{approved:true,source_revision:j.source_revision,poster_sha256:ph,sha256:sh,png_base64:posterBase64(s)}}};
    const u=new Date(Math.max(Date.now(),Date.parse(latestUpdated)+1)).toISOString();const stage=await db.from("instagram_poster_jobs").update({copy:{...j.copy,caption},provider_receipt:receipt,updated_at:u,expires_at:new Date(Date.now()+15*60000).toISOString()}).eq("id",j.id).eq("state","review").eq("updated_at",latestUpdated).select("*").maybeSingle();
