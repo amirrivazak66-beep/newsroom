@@ -22,3 +22,13 @@ Before rollout run HTTPS health and unauthorized-request checks, render one priv
 saved test, measure performance, then test Telegram handoff with the verified owner.
 Cold starts and the 120 second render timeout are real limits on free compute.
 This pilot does not replace Cloudinary yet or modify the bot's live configuration.
+
+## Optional subtitle-only pilot
+
+POST /v1/subtitles with the same bearer token and application/octet-stream:
+four bytes unsigned big-endian UTF-8 SRT length, that many bytes of SRT, then the
+MP4. It accepts a maximum 20 MiB and 60 seconds, 48 cues, and the plain preview
+style. The worker burns subtitles into H.264, returns private MP4 with sound if
+present in the original, and does not change the existing narration endpoint.
+Only one render runs at a time; files are temporary. Test with
+`python -m unittest -v test_subtitle_pilot` from this directory.

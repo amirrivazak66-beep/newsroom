@@ -11,6 +11,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import subtitle_pilot
+
 MIB = 1024 * 1024
 LIMITS = {"video.mp4": 39*MIB, "voice.wav": 9*MIB, "anchors.json": 16384}
 PACKET_LIMIT = sum(LIMITS.values()) + 4096
@@ -52,14 +54,52 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b'{"error":"not_found"}')
 
+    def render_subtitles(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if not (0 < length <= subtitle_pilot.MAX_PACKET) or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type") != "application/octet-stream":
+            self.reply(400, b'{"error":"invalid_request"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503, b'{"error":"busy"}')
+            return
+        try:
+            with tempfile.TemporaryDirectory(prefix="radin-subtitle-") as path:
+                work = Path(path)
+                try:
+                    end = subtitle_pilot.receive(self.rfile, length, work)
+                    output = subtitle_pilot.render(work, end)
+                except subprocess.TimeoutExpired:
+                    self.reply(504, b'{"error":"render_timeout"}')
+                    return
+                except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
+                    self.reply(422, b'{"error":"render_rejected"}')
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(output.stat().st_size))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                with output.open("rb") as f:
+                    shutil.copyfileobj(f, self.wfile, 64*1024)
+        except (BrokenPipeError, ConnectionResetError, socket.timeout):
+            pass
+        finally:
+            SLOT.release()
+
     def do_POST(self):
-        if self.path != "/v1/render":
+        if self.path not in {"/v1/render", "/v1/subtitles"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
         provided = self.headers.get("Authorization", "")
         if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
             self.reply(401, b'{"error":"unauthorized"}')
+            return
+        if self.path == "/v1/subtitles":
+            self.render_subtitles()
             return
         topic = self.headers.get("X-Radin-Topic", "general")
         try:
