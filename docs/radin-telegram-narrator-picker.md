@@ -14,10 +14,10 @@ service and tariffs, pinned approved bot-scoped Telegram audio file IDs, the
 narration quote store, and the private sendMessage/sendAudio functions. Ack
 Telegram callbacks using the existing webhook path. Keep synthesis out of
 callback handlers and render/deliver privately via a separate bounded worker.
-Do not enable until a second Persian preview is approved, the worker and tariffs
+Do not enable until the two exact reviewed sample assets are both registered, the worker and tariffs
 are validated in a private pilot, and failures cannot trigger billable retries.
 
-Approved reference: Cedar private voice audition. Marin is a candidate, not an
-approved sample. Keep the approved Cedar replay free; only create a new paid
-voice audition with explicit cost consent. Full user content is not shared
-during a voice audition.
+Cedar and Marin: the previously played Persian clips are approved for the owner's private
+pilot only. This does not approve any new speech generation, a charge, activation for
+other bot users, or public publishing. Reuse the exact cached clips; if they are missing,
+request the existing assets instead of silently generating replacements.
