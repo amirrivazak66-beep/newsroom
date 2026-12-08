@@ -1,3 +1,4 @@
+import {instagramPublicationPlan} from './instagram-media.mjs';
 export type EditorialPayload = { title: string; body: string; category: string; source_name: string; source_type: string; pub_date: string | null; graphic_url: string; original_image_url: string; video_file_id: string | null; instagram_mode?: string; instagram_media?: any[] };
 export function editorialText(value: unknown): string { return String(value ?? '').normalize('NFKC').replace(/\u0000/g,'').trim(); }
 export function cleanEditorialBody(value: unknown, sourceType: string): string {
@@ -34,6 +35,13 @@ export function editorialPlainPreview(payload: EditorialPayload): string {
 }
 export function editorialPublishError(payload: EditorialPayload, channel: string): string | null {
   if(!payload.title||!payload.body)return 'editorial_text_missing';
+  // Original Instagram media publish by validated Telegram file IDs, not generated cover URLs.
+  if(payload.source_type==='instagram'&&payload.instagram_mode==='original'){
+    try{instagramPublicationPlan(payload,channel);return null;}
+    catch(e){const code=e instanceof Error?e.message:'';
+     return ['blocked_source_policy','instagram_manifest_invalid','instagram_cover_invalid','instagram_text_invalid'].includes(code)?code:'instagram_manifest_invalid';
+    }
+  }
   if(!/^https:\/\//i.test(payload.graphic_url)||!/^https?:\/\//i.test(payload.original_image_url))return 'editorial_graphic_missing';
   if(editorialCaption(payload,channel).replace(/<[^>]+>/g,'').replace(/&(?:amp|lt|gt|quot|#39);/g,'x').length>1024)return 'caption_too_long';
   return null;

@@ -6,7 +6,7 @@ import {assertWatermarkAudioPreserved} from '../_shared/media-watermark.mjs';
 import {cleanGeneratedTemplateUrl} from '../_shared/generated-image-policy.mjs';
 import { publicSourceFetch } from '../_shared/public-fetch.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
-import {WATERMARK_LOGO,WATERMARK_VERSION,watermarkTransform,instagramSafeFooterTransform,cloudSignature,wmBoundedBytes,watermarkMagic} from '../_shared/media-watermark.mjs';
+import {WATERMARK_LOGO,WATERMARK_VERSION,INSTAGRAM_SAFE_FOOTER_VERSION,INSTAGRAM_SAFE_FOOTER_LINKS,watermarkTransform,instagramSafeFooterTransform,cloudSignature,wmBoundedBytes,watermarkMagic} from '../_shared/media-watermark.mjs';
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 const uuid=(v:unknown)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(v));
 const sha=async(s:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -85,7 +85,7 @@ Deno.serve(async(req:Request)=>{
  const started=Date.now();
  async function transform(source:string,type:string,index:number){
   const subtitle=type==='video'?await cleanSubtitleVideo(db,item,source):null;
-  const version=instagramFooter?'radin-safe-footer-v1':subtitle?SUBTITLE_WATERMARK_VERSION:WATERMARK_VERSION;
+  const version=instagramFooter?INSTAGRAM_SAFE_FOOTER_VERSION:subtitle?SUBTITLE_WATERMARK_VERSION:WATERMARK_VERSION;
   const hash=await sha(version+'|'+item.id+'|'+type+'|'+(subtitle?.identity||source));
   const prior=await db.from('media_watermark_jobs').select('*').eq('source_hash',hash).maybeSingle();if(prior.error)throw Error('watermark_cache_unavailable');
   if(prior.data){if(prior.data.state==='ready')return prior.data.result;throw Error(prior.data.state==='processing'?'watermark_pending':'watermark_requires_review');}
@@ -112,7 +112,7 @@ Deno.serve(async(req:Request)=>{
     const path='watermark/'+item.id+'/'+hash+'.png';const saved=await db.storage.from('radin-graphics').upload(path,output,{contentType:'image/png',upsert:false});if(saved.error)throw Error('watermark_storage_failed');
     result={url:db.storage.from('radin-graphics').getPublicUrl(path).data.publicUrl,kind:type,bytes:output.length};
    }else{
-    const geometry=type==='video'?telegramVideoGeometry(output):null;const form=new FormData();if(geometry)for(const [k,v]of Object.entries(geometry))form.append(k,String(v));form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':'🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.');form.append('supports_streaming','true');form.append('disable_notification','true');
+    const geometry=type==='video'?telegramVideoGeometry(output):null;const form=new FormData();if(geometry)for(const [k,v]of Object.entries(geometry))form.append(k,String(v));form.append('chat_id',String(item.telegram_chat_id));form.append(type==='video'?'video':'photo',new Blob([output],{type:type==='video'?'video/mp4':'image/png'}),type==='video'?'watermarked.mp4':'watermarked.png');form.append('caption',subtitle?'🎞 پیش‌نمایش خصوصی با جانمایی اصلاح‌شده؛ این ارسال، انتشار در کانال نیست.':('🎞 نسخهٔ واترمارک‌شده — پیش‌نمایش خصوصی؛ هنوز منتشر نشده است.'+(instagramFooter?INSTAGRAM_SAFE_FOOTER_LINKS:'')));form.append('supports_streaming','true');form.append('disable_notification','true');
     const r=await fetch('https://api.telegram.org/bot'+bot+'/'+(type==='video'?'sendVideo':'sendPhoto'),{method:'POST',body:form,signal:AbortSignal.timeout(30000)});const sent=await r.json();const fileId=type==='video'?sent.result?.video?.file_id:sent.result?.photo?.at(-1)?.file_id;if(!r.ok||!sent.ok||!fileId)throw Error('watermark_private_preview_failed');
     if(geometry)assertTelegramVideoGeometry(sent.result.video,geometry);result={file_id:fileId,...(geometry||{}),kind:type,bytes:output.length,preview_id:sent.result.message_id,...(previewUrl?{url:previewUrl}:{})};
    }
@@ -128,7 +128,7 @@ Deno.serve(async(req:Request)=>{
   if(item.instagram_mode==='original'&&Array.isArray(item.instagram_media)){
    let cover=null;
    if(item.telegram_generate_graphic&&item.graphic_image_url&&item.instagram_media.some((m:any)=>m.type==='video')){cover=cleanGraphic||item.graphic_image_url;}
-   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=instagramFooter?'radin-safe-footer-v1':videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&m.watermark_version!==expected){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
+   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=instagramFooter?INSTAGRAM_SAFE_FOOTER_VERSION:videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&m.watermark_version!==expected&&!(instagramFooter&&m.watermark_version==='radin-safe-footer-v1')){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
   }else{
    if(body.op!=='clean_templates'&&item.graphic_image_url&&!cleanGraphic&&!item.graphic_image_url.includes('/watermark/')){const out=await transform(item.graphic_image_url,'image',0);update.graphic_image_url=out.url;count++;}
    if(body.op!=='clean_templates'&&item.video_file_id){const prior=await db.from('media_watermark_jobs').select('result').eq('item_id',item.id).eq('kind','video').eq('state','ready');if(prior.error)throw Error('watermark_cache_unavailable');if(!prior.data.some((r:any)=>r.result?.file_id===item.video_file_id)){const out=await transform(item.video_file_id,'video',1);update.video_file_id=out.file_id;count++;}}
