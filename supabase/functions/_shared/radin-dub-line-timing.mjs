@@ -8,6 +8,7 @@ export function planLiteralDub({ lines, videoDurationMs, minimumGapMs = 100 }) {
   }
   let previousSourceEnd = 0;
   let previousDubEnd = 0;
+  let previousAudioEnd = 0;
   const cues = lines.map((line, i) => {
     const { text, spokenText, startMs, endMs, narrationDurationMs } = line ?? {};
     if (typeof text !== "string" || !text.trim() || text.length > 500 ||
@@ -22,9 +23,10 @@ export function planLiteralDub({ lines, videoDurationMs, minimumGapMs = 100 }) {
       throw new Error("dub_line_text_mismatch");
     }
     previousSourceEnd = endMs;
-    const sharedStart = Math.max(startMs, i === 0 ? 0 : previousDubEnd + minimumGapMs);
+    const sharedStart = Math.max(startMs, previousDubEnd, i === 0 ? 0 : previousAudioEnd + minimumGapMs);
     const sharedEnd = Math.max(endMs, sharedStart + narrationDurationMs);
     previousDubEnd = sharedEnd;
+    previousAudioEnd = sharedStart + narrationDurationMs;
     return { text, startMs: sharedStart, endMs: sharedEnd, audioStartMs: sharedStart,
       audioEndMs: sharedStart + narrationDurationMs, sourceStartMs: startMs, sourceEndMs: endMs };
   });
