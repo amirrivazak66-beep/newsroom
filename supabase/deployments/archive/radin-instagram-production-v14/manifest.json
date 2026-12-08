@@ -1,0 +1,9 @@
+{
+  "name": "radin-instagram-production",
+  "version": 14,
+  "verify_jwt": false,
+  "previous_version": 13,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "6a3c57a3eb683c71bcdad4768b1240da46d00fe9f7ca56fd67e5141eb1692dfb",
+  "scope": "Owner-approved private Story PNG document delivery only; no public storage URL, no apply button, no publication. General Story packaging is not enabled."
+}

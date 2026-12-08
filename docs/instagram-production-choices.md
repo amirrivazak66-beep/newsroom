@@ -81,3 +81,51 @@ The user rejected stretching and generic summary text on a nine-item property ch
 Worker v7 adds an internal, owner-only `approved_artwork` action. It validates stored explicit approval, PNG signature and SHA-256 before acquiring an exclusive job lease. The normal status RPC rechecks actor/source revision and publication locks before delivery. No vision/image provider is called. Upload and private Telegram delivery use saved receipts; uncertain sends stop as unknown. Ready receipts are reused, and binary staging is removed after delivery. Existing paid-reading and publication action restrictions remain intact; verified maintenance cannot start a paid read.
 
 The previous applied output/job is preserved. New job `514a199a-2670-42e5-bd78-7e6a683324a1` uses the current source revision and unchanged caption, plus the approved non-absolute headline. Its private photo receipt is message 6285 and its state reached ready/complete with no error. The downloaded public storage bytes match approved PNG SHA-256 `45bce17a47f5d0a6632856b2abe0b01b564663b239a3903aba70e332f87a6585`. The news remained unpublished, idle and unscheduled. A separate apply/show-queue-confirmation button was sent; no channel publication or queue approval was performed by this delivery.
+
+## v8: natural type and standard editorial caption
+
+The existing private Instagram import remains the source of truth: one to ten
+cached images or video thumbnails (not full-video or speech transcription),
+one summary poster or a corresponding carousel, and one compact Persian
+caption from the slide copy plus the default and original captions. New
+provider captions are bounded to 780 characters; saved older receipts remain
+valid. A missing/unreadable slide blocks approval rather than inventing text.
+
+The reference-gold-v4 template preserves the existing design, renders the
+original transparent Radin mark and forbids horizontal glyph scaling. When
+source art is text-covered and no clean crop is available, the renderer uses
+the template backdrop, not the source lettering. This render does not incur
+image-generation costs. The existing private preview, separate apply action,
+revision-bound queue confirmation, and publication guards are unchanged.
+Worker v8 is active; its source was read back byte-for-byte, and an unauthenticated smoke check returned HTTP 401. All 376 local tests and both queue suites passed. No live paid read, private Telegram send, or queue approval was triggered for this rollout.
+An album with existing v3 slide receipts completes on v3 to avoid mixing layouts.
+
+## Approved native table and graphic rebuild (v11)
+
+The approved v6 layout puts the transparent Radin mark beside the art with no separate header. Tables/charts are rebuilt into up to ten ordered native vector label/value cards, and designed graphics into up to six short native key-point cards. Each pair must occur on the same line of the selected source slide transcription. A rebuilt graphic never fetches or pastes the original raster during rendering; true clean photos remain supported. Unreadable data is not guessed. Pending carousels keep their original render version. Private preview and explicit separate queue approval remain unchanged. Production v11 runs this version; approval of this sample does not authorize future graphic changes without a new visual preview.
+
+## Graphic receipt recovery (v12)
+
+Qualitative lists are not numeric tables. Receipt processing keeps matching original pairs, and for malformed nonnumeric groupings uses independently matched verbatim points from that same transcribed slide. Unmatched numeric pairs and ungrounded optional statistics are omitted rather than guessed. The regular checks still reject new numbers in editorial text and unreadable source slides. Existing failed graphic receipts can be recovered into the approval step without new paid reads; neither review nor recovery queues a post. The approved visual theme is unchanged.
+
+## Candidate: generalized editorial infographics (not deployed)
+
+New Telegram quotes and the service boundary request exactly one output, even for an old carousel quote button. Existing job receipts, render/approval/cost gates and separately confirmed queue/publication are unchanged. The reader chooses narrative and subject independently, produces one useful takeaway, and attaches a source-slide index and exact fragment to each visual point. The validator checks each pair on the indicated slide; factual rows with missing evidence or conflicting units are removed rather than synthesized. The application resolves a versioned family and topic icon from its own allowlist. Clean photos may still be used when applicable; reconstructed graphics are generated without pasting the source design. There is no separate AI image generation call.
+
+Treat approved visual changes as new catalogue/rule versions and add correction examples to the regression suite. This is a reviewable learning loop, not automatic model training or unsupervised production changes. Project/brand and delivery format stay separate from subject and narrative. The current brand and format remain Radin Telegram 4:5. Validate both the current production worker and webhook baselines before any rollout; this candidate does not change the live deployment manifest.
+
+### Topic palette and narrative composition are separate (candidate)
+
+Politics, society, sports, economy and the other allowlisted domains choose a Radin-safe full-page background, motif, and icon. The input's narrative independently selects the top-level composition: evidence-first for comparison/trend, headline-first for qualitative summaries, notices and guides, a scoreboard only for two grounded scores, otherwise a text brief. A sports notice remains a notice, not a match score. New topics fall back to a general palette, not content copied from any reference. Keep the integrated logo, right-to-left typography and the Telegram 4:5 output locked. Existing carousels and approved legacy renders keep their geometry. The overview samples are test inputs, not reusable content and are not deployed.
+
+### Publishing preflight for designed sources (candidate)
+
+Classify each source asset separately from its editorial topic. Only a positively identified clean photograph may enter the photo slot of a new output. Chart or table cues override a mistaken photo classification; rebuild validated relationships/data with native vectors and omit unverified ages or other values. Derive a specific topic label from content and reject a detached headline in favour of supported copy. Keep Radin as the visible publishing brand and remove input signatures, detached author lines and source handles, without stripping substantive names or necessary attribution. Fit typography to the reserved box and suppress non-numeric content posing as a metric. The relationship-chart regression is represented by synthetic fixture text, not the user's saved media. Not live until the review sample is approved.
+
+### Global delivery requirement (candidate)
+
+Before a new adaptive image is saved or sent, require the Telegram geometry, the topic and bounded headline, Radin identity, no glyph stretching, and native scene components for structured graphics. Prohibit extra raster images on a designed source; no new model call if the primary layout fails. Try a compliant text brief from the same supported content; if that does not pass, do not deliver this file. The same regression tests are included in the repository Validation workflow on each PR. This is a gate, not automatic publication and not a claim that every possible input is legible or editorially correct.
+
+### Preserve meaningful quantitative axes (candidate)
+
+Rebuilding a chart means preserving its evidence, not merely replacing it with a related qualitative diagram. The interval renderer keeps units, axes and relationship-to-bounds associations, and checks monotonic calibration and bounds. Explicit intervals require grounded pairs; visually traced intervals are approximate and must not be presented as precision predictions. If a meaningful interval axis was detected but interval evidence cannot be validated, block the incomplete design before delivery instead of falling back to relationship cards, dropping numbers, or guessing them. The 13-row age-chart review sample was measured from the user-provided reference and rasterized with the shared interval module; arbitrary image-to-axis extraction is not claimed. No live deployment.

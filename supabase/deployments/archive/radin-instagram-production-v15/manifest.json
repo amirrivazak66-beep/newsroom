@@ -1,0 +1,9 @@
+{
+  "name": "radin-instagram-production",
+  "version": 15,
+  "previous_version": 14,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "65a4afc22959d379e9ba14726f209423cec90c673d38471c0210972e2fb310eb",
+  "scope": "Single native raster output from source-grounded copy for one slide or album. No source-image layer under automatic reproduction. Existing manual approvals remain allowed. Story generation remains draft."
+}

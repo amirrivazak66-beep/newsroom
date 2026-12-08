@@ -1,0 +1,9 @@
+{
+  "name": "radin-instagram-production",
+  "version": 18,
+  "previous_version": 17,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "b61c2d7a47e82f4a93c4db1e34b088ef4437096ac9824928e8cf610373909187",
+  "scope": "Translate source captions and slide/graphic text in the existing paid read with original rows, number/unit checks and Persian-only visible data; preserve current Story click and publication gates."
+}

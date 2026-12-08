@@ -1,0 +1,9 @@
+{
+  "name": "radin-instagram-production",
+  "version": 17,
+  "previous_version": 16,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "1e01aa83b0a1aede27a8f85f5666573ad9ca5c96bfd660a42a5ac6fbec68c9f2",
+  "scope": "Approved illustrated, source-bound Story variant. Verified Vazirmatn 500/700/900. Click-only private delivery and numeric Story fallback preserved."
+}

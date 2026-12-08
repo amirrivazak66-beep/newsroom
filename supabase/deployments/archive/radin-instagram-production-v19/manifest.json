@@ -1,0 +1,8 @@
+{
+  "name": "radin-instagram-production",
+  "version": 19,
+  "verify_jwt": false,
+  "entrypoint": "index.ts",
+  "ezbr_sha256": "4a3425e7e0dc3d625d7d728d1db605bd1340002b259fcb06d063329affcf433e",
+  "scope": "Distinguish translation formatting, numeric/date/unit integrity, and unlabeled map values; preserve cached read, private review and publication gate."
+}

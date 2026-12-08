@@ -1,0 +1,7 @@
+{
+  "name": "radin-telegram-webhook",
+  "version": 154,
+  "previous_version": 153,
+  "verify_jwt": false,
+  "ezbr_sha256": "02c3116a766c7381af046222fad12ce936037ffe6370f5ccfe9c8792965e44ee"
+}

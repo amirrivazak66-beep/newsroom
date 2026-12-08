@@ -1,0 +1,7 @@
+{
+  "name": "radin-instagram-production",
+  "version": 25,
+  "previous_version": 24,
+  "ezbr_sha256": "f5c5d4b08fe306ae1b23d5ff58afad63afcf1a5341e8a177a0c5c7859c4cc67d",
+  "verify_jwt": false
+}

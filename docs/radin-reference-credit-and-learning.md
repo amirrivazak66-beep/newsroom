@@ -1,0 +1,9 @@
+# Approved reference rule: heading, footer, and example reuse
+
+The artwork and caption reflect the source's content, in its original ordering and with original quantities, units, timing and qualifications. Do not silently change a translation into a fact-check or declare the source's claims to be independently verified. Keep the headline and kicker about the topic only. Process labels (such as translation of this post), source handles, and medical disclaimers are not headlines.
+
+For the approved illustrated-list style, use two columns when appropriate, use matching topic visuals, and put the verified current account name only in a dedicated bottom credit. For medical content the footer can say «این مطلب توصیهٔ پزشکی تحریریه نیست». Do not stamp a guessed or echoed handle; the preserved snapshot handle must match the uploader from the same completed import, actor and item. Existing creator logos/art are not copied as branding.
+
+The approved example registers metadata for a numbered illustrated list, profile Telegram, encoding grouped-list, layout matrix. Retrieval matches the visual family and output profile and scores structural/density features. Do not store or reuse the sample author's name, facts, amounts, captions, or illustration contents as a style recipe. This is reviewed-example retrieval, not model retraining. A complex, unsupported graphic still stays in review rather than being replaced by a generic poster.
+
+Live producer v27 enforces heading hygiene, stamps selection metadata, resolves current source credit and emits a footer in the relevant native output; the webhook v156 explains the heading-review gate. Exact approved artworks remain a separate release route. A different Story design needs its own approved profile; this Telegram example cannot release a Story.
