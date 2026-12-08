@@ -8,9 +8,12 @@ export function watermarkTransform(type,subtitled=false){
  if(type==='video')return subtitleLogoTransform();
  return 'l_newsroom:radin-watermark-v1,fl_relative,w_0.14,o_75/fl_layer_apply,g_south_east,x_0.10,y_0.22/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
+export const INSTAGRAM_SAFE_FOOTER_VERSION='radin-safe-footer-v2';
+export const INSTAGRAM_SAFE_FOOTER_ASSET='newsroom/radin-safe-footer-v2';
+export const INSTAGRAM_SAFE_FOOTER_LINKS='\n🌐 https://khabarradin.ir\n➤ https://t.me/RadinNews';
 export function instagramSafeFooterTransform(type){
  if(!['image','video'].includes(type))throw Error('watermark_type_invalid');
- return 'c_pad,w_1.0,h_1.16,fl_relative,g_north,b_rgb:071426/l_newsroom:radin-watermark-v1,c_fit,fl_relative,w_0.12,h_0.08,o_90/fl_layer_apply,g_south_east,x_0.03,y_0.02/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
+ return 'c_pad,w_1.0,h_1.16,fl_relative,g_north,b_rgb:0b1626/l_newsroom:radin-safe-footer-v2,c_fit,fl_relative,w_1.0,h_0.132/fl_layer_apply,g_south/'+(type==='video'?'f_mp4,vc_h264,ac_aac':'f_png');
 }
 export async function cloudSignature(params,secret){
  const input=Object.keys(params).sort().map(k=>k+'='+params[k]).join('&')+secret;
