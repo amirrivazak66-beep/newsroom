@@ -100,13 +100,18 @@ async function publishInstagramAlbum(db,claim,token,{fetcher=fetch}={}){
  const plan=instagramPublicationPlan(claim.payload,claim.destination);let root=null;const all=[];
  for(let i=0;i<plan.length;i++){
   const {error:claimError}=await db.from('instagram_publication_parts').insert({attempt_id:claim.attempt_id,part_index:i,state:'sending'});if(claimError)return {state:'unknown',error:'instagram_part_claim_uncertain',message_id:root};
+  const storeUncertain=async error=>{
+   try { await db.from('instagram_publication_parts').update({state:'unknown',telegram_message_ids:[]}).eq('attempt_id',claim.attempt_id).eq('part_index',i); } catch { /* the attempt itself remains locked as unknown */ }
+   return {state:'unknown',error,message_id:root,retryable:false};
+  };
   let response,result;
-  try{response=await fetcher('https://api.telegram.org/bot'+token+'/'+plan[i].method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:claim.destination,...plan[i].body,...(root?{reply_parameters:{message_id:root,allow_sending_without_reply:false}}:{})}),signal:AbortSignal.timeout(45000)});result=await response.json();}catch{return {state:'unknown',error:'instagram_send_uncertain',message_id:root};}
+  try{response=await fetcher('https://api.telegram.org/bot'+token+'/'+plan[i].method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:claim.destination,...plan[i].body,...(root?{reply_parameters:{message_id:root,allow_sending_without_reply:false}}:{})}),signal:AbortSignal.timeout(45000)});}catch{return storeUncertain('instagram_send_transport_uncertain');}
+  try{result=await response.json();}catch{return storeUncertain('instagram_send_response_unreadable');}
   const messages=Array.isArray(result?.result)?result.result:[result?.result];const expected=plan[i].method==='sendMediaGroup'?plan[i].body.media.length:1;
   if(!response.ok||result?.ok!==true||messages.length!==expected||messages.some(m=>!Number.isSafeInteger(m?.message_id)||m.message_id<=0)){
    const rejected=response.status>=400&&response.status<500&&result?.ok===false;
    const retryable=!root&&rejected&&response.status===429;const state=retryable?'failed':!root&&rejected?'blocked':'unknown';await db.from('instagram_publication_parts').update({state:state==='failed'?'blocked':state,telegram_message_ids:[]}).eq('attempt_id',claim.attempt_id).eq('part_index',i);
-   return {state,error:root?'instagram_partial_send':rejected?'instagram_rejected':'instagram_send_uncertain',message_id:root,retryable,retry_seconds:retryable?Math.max(1,Number(result.parameters?.retry_after)||60):60};
+   return {state,error:rejected?(root?'instagram_partial_send':'instagram_rejected'):response.status>=500?'instagram_send_upstream_uncertain':'instagram_send_receipt_invalid',message_id:root,retryable,retry_seconds:retryable?Math.max(1,Number(result.parameters?.retry_after)||60):60};
   }
   const ids=messages.map(m=>m.message_id);root??=ids[0];all.push(...ids);
   const saved=await db.from('instagram_publication_parts').update({state:'sent',telegram_message_ids:ids}).eq('attempt_id',claim.attempt_id).eq('part_index',i);if(saved.error)return {state:'unknown',error:'instagram_receipt_commit_uncertain',message_id:root};

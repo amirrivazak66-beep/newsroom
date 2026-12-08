@@ -31,10 +31,11 @@ function providerErrorCode(status,message,fallback){
 function previewFailureMessage(reason){
  const saved='خبر ذخیره شده و منتشر نشده است.';
  if(/watermark_|واترمارک/.test(reason))return 'واترمارک کامل نشد؛ نسخهٔ بدون واترمارک منتشر نشد. برای جلوگیری از هزینهٔ تکراری، مدیر وضعیت پردازش را بررسی کند. '+saved;
- if(/economic_source_image_required/.test(reason))return 'برای پوستر اقتصادی، عکس خبر لازم است؛ خبر را همراه عکس بفرستید. هیچ تصویر پولی جایگزین ساخته نشد. '+saved;
- if(/economic_gemini_busy/.test(reason))return 'سرویس Gemini موقتاً شلوغ است و تیتر اقتصادی آماده نشد؛ این خطا از دسترسی دستیار یا مبلغ بودجه نیست. کمی بعد «تلاش دوباره» را بزنید و روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
- if(/economic_gemini_timeout/.test(reason))return 'پاسخ Gemini در زمان مجاز نرسید؛ کمی بعد دوباره روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
- if(/economic_gemini_unavailable/.test(reason))return 'تیتر Gemini آماده نشد؛ سهمیه یا اتصال Gemini را بررسی کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(reason==='poster_choice_required')return 'روش طراحی هنوز انتخاب نشده است؛ «تلاش دوباره» را بزنید و روش را انتخاب کنید. '+saved;
+ if(/economic_source_image_required/.test(reason))return 'برای پوستر اقتصادی، عکس خبر لازم است. عکس را همراه خبر بفرستید یا «انتخاب روش دیگر» را بزنید. هزینه‌ای برای ساخت پوستر کسر نشد. '+saved;
+ if(/economic_gemini_busy/.test(reason))return 'سرویس آماده‌سازی تیتر موقتاً شلوغ است و تیتر اقتصادی آماده نشد؛ این خطا از دسترسی دستیار یا مبلغ بودجه نیست. کمی بعد «تلاش دوباره» را بزنید و روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(/economic_gemini_timeout/.test(reason))return 'پاسخ سرویس آماده‌سازی تیتر در زمان مجاز نرسید؛ کمی بعد دوباره روش اقتصادی را انتخاب کنید. سرویس پولی جایگزین اجرا نشد. '+saved;
+ if(/economic_gemini_unavailable/.test(reason))return 'تیتر آماده نشد؛ مدیر سهمیه یا اتصال سرویس را بررسی کند. سرویس پولی جایگزین اجرا نشد. '+saved;
  if(/economic_graphic_edit_requires_creative/.test(reason))return 'برای ویرایش تصویری، ابتدا پوستر خلاقانه AI (پولی) را انتخاب کنید. '+saved;
  if(/ai_budget_assistant_poster_limit/.test(reason))return 'سقف تعداد پوستر خلاقانهٔ روزانهٔ این دستیار رسیده است؛ شمارش بر اساس روز ایران است. پوستر اقتصادی از این سهمیه کم نمی‌شود. '+saved;
  if(/ai_budget_retry_limit/.test(reason))return 'تعداد تلاش مجاز این درخواست تمام شد؛ این خطا مربوط به مبلغ بودجه نیست. برای درخواست دستی جدید «تلاش دوباره» را بزنید و روش طراحی را انتخاب کنید. '+saved;
@@ -44,7 +45,7 @@ function previewFailureMessage(reason){
  if(/ai_budget_minimum_balance/.test(reason))return 'ماندهٔ محاسباتی پس از رزرو به حداقل تعیین‌شده می‌رسد؛ افزایش سقف روزانه این محدودیت را تغییر نمی‌دهد. مدیر اصلی مانده و حداقل را در /budget بررسی کند. '+saved;
  if(/ai_budget_request_limit/.test(reason))return 'سقف تعداد درخواست‌های روزانه رسیده است؛ این محدودیت با سقف مبلغ متفاوت است. '+saved;
  if(/ai_budget_/.test(reason))return 'بررسی بودجه کامل نشد؛ تولید برای حفظ اعتبار متوقف شد. مدیر اصلی /budget را بررسی کند. '+saved;
- if(/ai_api_key_expired/.test(reason))return 'آماده‌سازی متوقف شد: کلید API هوش مصنوعی منقضی شده است. مدیر باید OPENAI_API_KEY را در تنظیمات امن سرور جایگزین کند. '+saved;
+ if(/ai_api_key_expired/.test(reason))return 'آماده‌سازی متوقف شد: کلید API هوش مصنوعی منقضی شده است. مدیر باید کلید سرویس را در تنظیمات امن سرور جایگزین کند. '+saved;
  if(/ai_authentication_failed/.test(reason))return 'آماده‌سازی متوقف شد: سرویس هوش مصنوعی کلید API را معتبر نمی‌داند. مدیر باید تنظیمات اتصال را بررسی کند. '+saved;
  if(/ai_access_denied/.test(reason))return 'آماده‌سازی متوقف شد: دسترسی سرویس هوش مصنوعی به مدل مجاز نیست. '+saved;
  if(/ai_credits_unavailable/.test(reason))return 'آماده‌سازی متوقف شد: اعتبار یا سهمیه سرویس هوش مصنوعی کافی نیست. '+saved;
@@ -139,8 +140,6 @@ Deno.serve(async (req: Request) => {
   const adminIds = [...new Set([...(Deno.env.get("ADMIN_USER_IDS") || "").split(",").map(x => x.trim()).filter(x => /^\d+$/.test(x)), "9129058355", "269401462"])];
   const budgetOwners=[...adminIds];
   EdgeRuntime.waitUntil(deliverBudgetAlerts(db,async(method,body)=>{const response=await fetch('https://api.telegram.org/bot'+(Deno.env.get('BOT_TOKEN')||'')+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});return {response,result:await response.json().catch(()=>({}))};},budgetOwners));
-  const {data:budgetPolicy,error:budgetPolicyError}=await db.from('ai_budget_policy').select('max_retries').eq('id',true).single();
-  if(budgetPolicyError||!budgetPolicy)return json({error:'Budget policy unavailable'},503);
   adminIds.push(...await activeAssistantIds(db));
   const { error: fillError } = await db.rpc("fill_radin_publish_queue", { p_admin_chat_ids: adminIds });
   if (fillError) console.error("Publish queue refill failed", fillError.code || "database_error");
@@ -167,7 +166,7 @@ Deno.serve(async (req: Request) => {
         if (!response.ok || !row?.ok) throw new Error(String(row?.error || result.error || "Preview preparation failed").slice(0, 300));
       }
     } catch (error) { failure = error instanceof Error ? error.message.slice(0, 300) : "Preview preparation failed"; }
-    const { data: finished, error: finishError } = await db.rpc("finish_radin_preview", {
+    const { data: finished, error: finishError } = await db.rpc("finish_radin_preview_v2", {
       p_item_id: job.item_id, p_lease: job.lease_token, p_error: failure,
     });
     if (finishError || !finished) {
@@ -179,12 +178,15 @@ Deno.serve(async (req: Request) => {
     } else {
       await db.from("bot_activity").insert({ event_type: "graphic_failed", item_id: job.item_id,
         actor: "preview_queue", details: { reason: failure, attempt: job.attempts } });
-      if (job.attempts >= budgetPolicy.max_retries+1 || /^ai_budget_/.test(failure)) {
+      if (finished === "failed") {
         const token = Deno.env.get("BOT_TOKEN") || "";
         if (token) await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
           method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15000),
           body: JSON.stringify({ chat_id: job.chat_id, text: previewFailureMessage(failure),
-            reply_markup: { inline_keyboard: [[{ text: "🔄 تلاش دوباره", callback_data: "designposter:" + job.item_id }, { text: "لغو خبر", callback_data: "botqueue:discard:" + job.item_id }]] } }),
+            reply_markup: { inline_keyboard: [[{ text: failure === "economic_source_image_required" ? "انتخاب روش دیگر" : "🔄 تلاش دوباره", callback_data: "designposter:" + job.item_id }, { text: "لغو خبر", callback_data: "botqueue:discard:" + job.item_id }]] } }),
+        }).then(async response => {
+          const receipt = await response.json().catch(() => ({}));
+          if (!response.ok || receipt?.ok !== true) console.error("Preview failure notice was not delivered");
         }).catch(() => console.error("Preview failure notice was not delivered"));
       }
     }
