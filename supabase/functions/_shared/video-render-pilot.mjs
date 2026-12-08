@@ -5,14 +5,14 @@ const MAX_INPUT = 20 * 1024 * 1024;
 const MAX_OUTPUT = 40 * 1024 * 1024;
 
 export async function tryRenderSubtitlePilot({job,bytes,srt,style,fetcher,env,duration}){
- const token=env('RADIN_RENDER_TOKEN')||'';
- const allow=env('RADIN_RENDER_SUBTITLE_PILOT_JOB')||'';
- if(!/^[a-f0-9-]{36}$/i.test(allow)||job.id!==allow||job.state!=='rendering'||Number(job.style_revision||0)!==0||
+ if(job.state!=='rendering'||Number(job.style_revision||0)!==0||
     job.subtitle_edits || (job.render_progress?.next||0)>0 || job.render_progress?.asset ||
-    !/^[!-~]{32,512}$/.test(token)||bytes.length>MAX_INPUT||
-    !(duration>0&&duration<=60)||style.position!=='bottom'||(style.theme&&style.theme!=='plain')||
-    style.font!=='bold'||style.size!==32||style.opacity!==100||
+    bytes.length>MAX_INPUT||!(duration>0&&duration<=60)||style.position!=='bottom'||
+    (style.theme&&style.theme!=='plain')||style.font!=='bold'||style.size!==32||style.opacity!==100||
     style.color.toUpperCase()!=='#FFFFFF'||style.background.toUpperCase()!=='#000000')return null;
+ let token,allow;
+ try{allow=env('RADIN_RENDER_SUBTITLE_PILOT_JOB')||'';token=env('RADIN_RENDER_TOKEN')||'';}catch{return null;}
+ if(!/^[a-f0-9-]{36}$/i.test(allow)||job.id!==allow||!/^[!-~]{32,512}$/.test(token))return null;
  const encoded=new TextEncoder().encode(srt);
  if(!encoded.length||encoded.length>32768||srt.trim().split(/\n\s*\n/).length>48)return null;
  try{
