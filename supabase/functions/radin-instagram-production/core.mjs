@@ -16,10 +16,12 @@ export function posterReadContract(sourceCount,outputCount){
  slides.minItems=slides.maxItems=sourceCount;
  slides.items.properties.index.minimum=1;
  slides.items.properties.index.maximum=sourceCount;
+ slides.items.properties.visual_description={type:'string',maxLength:300};
+ slides.items.required.push('visual_description');
  posters.minItems=posters.maxItems=outputCount;
  posters.items.properties.source_index.minimum=1;
  posters.items.properties.source_index.maximum=sourceCount;
- const instructions=`Return exactly ${sourceCount} slides, one entry per numbered input image in ascending order, with no gaps or duplicate indices. Record a slide with important unreadable text as unreadable=true in its own slot; never omit the slide or guess. Separately return exactly ${outputCount} finished poster object(s).${outputCount===1?' For a single poster, synthesize all distinct, relevant findings from the whole album into one design using the existing editorial template. The selected source_index is a visual reference only; it must not limit the source coverage. Preserve distinct qualifiers and figures without reproducing separate cards.':''} `;
+ const instructions=`Return exactly ${sourceCount} slides, one entry per numbered input image in ascending order, with no gaps or duplicate indices. Record a slide with important unreadable text as unreadable=true in its own slot; never omit the slide or guess. If the image contains no significant text, leave text empty and supply a short visual_description of what is visible in that specific image. Otherwise visual_description may be empty. Separately return exactly ${outputCount} finished poster object(s).${outputCount===1?' For a single poster, synthesize the main finding from the whole album into one design using the existing editorial template. The selected source_index is a visual reference only; it must not limit the source coverage. Preserve distinct supporting findings, qualifiers and figures in the full caption without reproducing separate cards.':''} `;
  return {format,instructions};
 }
 export function posterBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
@@ -28,7 +30,12 @@ export function validatePosterCopy(value,job){
  const count=job.input_snapshot.media.length;
  if(Array.isArray(value?.slides)&&value.slides.length!==count)throw Error('poster_slide_coverage_incomplete');
  if(!value||!Array.isArray(value.slides)||value.slides.length!==count||!Array.isArray(value.posters)||value.posters.length!==job.output_count||typeof value.caption!=='string'||value.caption.length<12||value.caption.length>3500)throw Error('poster_copy_invalid');
- for(let i=0;i<count;i++){const s=value.slides[i];if(s.index!==i+1||typeof s.text!=='string'||s.text.length>1800||s.unreadable!==false)throw Error('poster_slide_unreadable');}
+ for(let i=0;i<count;i++){
+  const slide=value.slides[i];
+  if(slide?.index!==i+1||typeof slide.text!=='string'||slide.text.length>1800||slide.unreadable!==false)throw Error('poster_slide_unreadable');
+  if(slide.visual_description!==undefined&&(typeof slide.visual_description!=='string'||slide.visual_description.length>300))throw Error('poster_copy_invalid');
+  if(!slide.text.trim()&&!slide.visual_description?.trim())throw Error('poster_slide_coverage_incomplete');
+ }
  const source=[job.input_snapshot.caption,job.input_snapshot.source_caption,...value.slides.map(s=>s.text)].join('\n');
  const numbers=new Set(normalizedDigits(source).match(/\d+(?:[.,٫٬]\d+)*/g)||[]);
  for(const p of value.posters){
