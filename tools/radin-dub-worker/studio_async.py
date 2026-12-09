@@ -4,6 +4,8 @@ import http.client
 import json
 import re
 import tempfile
+import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
@@ -12,6 +14,20 @@ import studio_words
 HOST="gtbrkufbsllbosdyogfx.supabase.co"
 ROOT="/storage/v1/object"
 MAX_JSON=65536
+ASYNC_ENCODE_TIMEOUT=250
+
+class RenderStageError(RuntimeError):
+    pass
+
+@contextmanager
+def stage(name):
+    """Preserve actionable failure codes without leaking signed URLs or subprocess args."""
+    try:
+        yield
+    except (TimeoutError, subprocess.TimeoutExpired):
+        raise RenderStageError(name + "_timeout") from None
+    except Exception:
+        raise RenderStageError(name + "_failed") from None
 KEY=re.compile(r"private-studio/([0-9]{5,15})/[a-f0-9-]{36}/[a-f0-9]{24}")
 
 def signed_target(url, path_pattern):
@@ -70,19 +86,23 @@ def run(validated):
     video,dest,parts,meta=validated
     with tempfile.TemporaryDirectory(prefix="radin-studio-async-") as path:
         root=Path(path)
-        with (root/"video.mp4").open("wb") as target:
-            read_into(video,target,studio_words.MAX_VIDEO)
-        with (root/"video.mp4").open("rb") as f:
-            if f.read(12)[4:8]!=b"ftyp": raise ValueError("container")
-        encoded=[]
-        for part in parts:
-            buffer=io.BytesIO()
-            read_into(part,buffer,610000)
-            d=json.loads(buffer.getvalue())
-            if not isinstance(d,dict) or set(d)!={"data"} or not isinstance(d["data"],str): raise ValueError("voice chunk")
-            encoded.append(d["data"])
-        voice=base64.b64decode("".join(encoded),validate=True)
-        if not 1000<=len(voice)<=studio_words.MAX_VOICE: raise ValueError("voice bytes")
-        (root/"voice.mp3").write_bytes(voice)
-        output=studio_words.render(root,meta)
-        upload(dest,output)
+        with stage("source_read"):
+            with (root/"video.mp4").open("wb") as target:
+                read_into(video,target,studio_words.MAX_VIDEO)
+            with (root/"video.mp4").open("rb") as f:
+                if f.read(12)[4:8]!=b"ftyp": raise ValueError("container")
+        with stage("voice_read"):
+            encoded=[]
+            for part in parts:
+                buffer=io.BytesIO()
+                read_into(part,buffer,610000)
+                d=json.loads(buffer.getvalue())
+                if not isinstance(d,dict) or set(d)!={"data"} or not isinstance(d["data"],str): raise ValueError("voice chunk")
+                encoded.append(d["data"])
+            voice=base64.b64decode("".join(encoded),validate=True)
+            if not 1000<=len(voice)<=studio_words.MAX_VOICE: raise ValueError("voice bytes")
+            (root/"voice.mp3").write_bytes(voice)
+        with stage("media_render"):
+            output=studio_words.render(root,meta,encode_timeout=ASYNC_ENCODE_TIMEOUT)
+        with stage("output_write"):
+            upload(dest,output)

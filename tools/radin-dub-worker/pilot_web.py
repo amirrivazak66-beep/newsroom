@@ -212,8 +212,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 studio_async.run(data)
                 print("studio async render committed",flush=True)
+            except studio_async.RenderStageError as exc:
+                print(f"studio async render {exc}",flush=True)
             except Exception:
-                print("studio async render failed",flush=True)
+                print("studio async render unexpected_failed",flush=True)
             finally: SLOT.release()
         try:
             threading.Thread(target=perform,daemon=True).start()

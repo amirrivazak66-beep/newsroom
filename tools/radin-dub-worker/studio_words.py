@@ -96,7 +96,7 @@ def probe(d,name,fmt):
                           cwd=d,check=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10)
     return json.loads(result.stdout)
 
-def render(d,meta):
+def render(d,meta,*,encode_timeout=100):
     end=validate(meta)
     v=probe(d,"video.mp4","mov"); a=probe(d,"voice.mp3","mp3")
     ds=float(v["format"]["duration"]); da=float(a["format"]["duration"])
@@ -118,7 +118,7 @@ def render(d,meta):
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
                     "-filter_complex_threads","1","-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","1",
                     "-preset","ultrafast","-crf","19","-maxrate","2600k","-bufsize","5200k","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
-                    "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=100,
+                    "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=encode_timeout,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     out=d/"output.mp4"
     report=probe(d,"output.mp4","mov")

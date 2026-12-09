@@ -1,5 +1,6 @@
 export const ASYNC_STATES=["studio_async_queued","studio_async_waiting","studio_async_dispatching"];
-const ATTEMPTS=5, DELAY=145000, BUSY=55000;
+export const STUDIO_ASYNC_LEASE_MS=360000;
+const ATTEMPTS=5, DELAY=STUDIO_ASYNC_LEASE_MS, BUSY=55000;
 
 // Storage output is the worker's durable commit. Delivery has a separate durable receipt/lock.
 export async function driveStudioAsync({row,now=Date.now(),ready,readManifest,cas,hasSynthesis,sendOnce,dispatch}){

@@ -19,6 +19,13 @@ class AsyncRender(unittest.TestCase):
    j=job()
    j[key]=replace(j[key])
    with self.assertRaises(ValueError):studio_async.validate(j)
+ def test_stage_errors_are_safe_and_precise(self):
+  with self.assertRaisesRegex(studio_async.RenderStageError, "^media_render_timeout$"):
+   with studio_async.stage("media_render"):
+    raise subprocess.TimeoutExpired(["no logging of arguments"], 250)
+  with patch.object(studio_async,"read_into",side_effect=OSError("private capability")):
+   with self.assertRaisesRegex(studio_async.RenderStageError, "^source_read_failed$"):
+    studio_async.run(studio_async.validate(job()))
  def test_uses_cached_audio_and_uploads_real_mp4(self):
   with tempfile.TemporaryDirectory() as work:
    d=Path(work)
