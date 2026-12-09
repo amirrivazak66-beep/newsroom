@@ -33,6 +33,7 @@ test("submits exact approved Persian lines only to fixed Mard endpoint, saves ti
   assert.deepEqual(receipts[0].cues.map(c=>c.text),lines);
   assert.ok(receipts[0].cues[0].endMs < receipts[0].cues[1].startMs);
   assert.equal(receipts[0].providerRequestId,"request-1");
+  assert.deepEqual(receipts[0].cues[0].words.map(w=>w.text),lines[0].split(" "));
 });
 test("rejects disabled pilot, missing secret, stale text, excess price and wrong voice before request",async()=>{
   const {args,calls}=fixture();

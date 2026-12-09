@@ -36,10 +36,18 @@ export function readMardAlignment(lines, alignment) {
   return lines.map(line => {
     const length = Array.from(line).length;
     const startMs = Math.round(s[index] * 1000), endMs = Math.round(e[index + length - 1] * 1000);
+    const lineStart = index;
+    const words = Array.from(line.matchAll(/\S+/gu), token => {
+      const first = lineStart + Array.from(line.slice(0, token.index)).length;
+      const last = first + Array.from(token[0]).length - 1;
+      const startMs = Math.round(s[first] * 1000), endMs = Math.round(e[last] * 1000);
+      if (endMs < startMs + 10) fail("mard_alignment_invalid");
+      return {text:token[0],startMs,endMs};
+    });
     index += length + 1;
     if (startMs < previousLineEnd || endMs <= startMs) fail("mard_alignment_invalid");
     previousLineEnd = endMs;
-    return { text: line, startMs, endMs };
+    return { text: line, startMs, endMs, words };
   });
 }
 

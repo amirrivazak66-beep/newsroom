@@ -67,3 +67,29 @@ Keep the feature off unless all gates pass. No automatic channel publishing.
 4. First verify the full pipeline offline with cached fixtures. With separate approval for one three-line sample, verify live entitlement and timing, then audition the result privately. Do not enable the bot, produce a full paid job, or publish from this draft. Availability on the user's actual account is not verified by mocks.
 
 Offline provider tests: `node --test test-radin-mard-provider.mjs`.
+
+## Radin studio subtitle preset (approved example, draft integration)
+
+Use `STUDIO_EDITORIAL_PROMPT` when generating a Persian first draft from the
+transcript and observed opening scene. Bind the approved text and narration
+quote to the same source/style revision. The hook cannot precede/contradict
+what the picture shows. Keep facts and the user's approved language; remove
+only sentence-ending full stops from the display, not questions or decimals.
+
+The Mard adapter now includes word timestamps derived from the exact returned
+alignment. Feed those into `renderStudioAss` only after verifying the actual
+pronunciation/content and timeline. Preview on the target aspect; the preset's
+720×1280 canvas is the approved vertical design, not permission to crop all
+source videos. Reflow/letterbox when appropriate and verify clean picture,
+source geometry, contrast, safe positioning and scrolling rhythm. Do not layer
+over the old burned Persian captions. Large type, black stroke, drop shadow,
+spoken-word gold highlight, soft transitions and centered gold rule are fixed.
+
+The required deployment path is: Telegram link/file → existing private
+download/translation preview → approved hook and narration text → separate
+toman cost confirmation → one private voice request → word-timed rendering with
+the licensed or local original music bed ducked under speech → private MP4
+receipt. The current patch does not expose a live callback. It does not purchase
+an API plan or create keys; verify account authorization, queue changes, secure
+server secret, dry-run, and one explicitly authorized end-to-end live test
+before turning on any user-visible path.
