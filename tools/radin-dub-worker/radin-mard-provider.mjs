@@ -94,3 +94,50 @@ export async function synthesizeApprovedMard({
   if (await save(approval, receipt) !== true) fail("mard_storage_unconfirmed_no_retry");
   return {state, cueCount:cues?.length ?? 0};
 }
+
+// Server-only preview for a Voice Design voice owned by the test workspace.
+// Never accept config or quota evidence from message text or callback data.
+export async function synthesizeApprovedFreeVoice({
+  config, apiKey, approval, lines, claim, save, fetchImpl=globalThis.fetch
+}) {
+  if(config?.enabled!==true)fail("free_voice_disabled");
+  const voice=config.voiceId;
+  if(config.mode!=="private_free_pilot"||typeof voice!=="string"||
+     !/^[A-Za-z0-9]{12,32}$/u.test(voice)||voice===MARD_VOICE_ID||
+     !Number.isSafeInteger(config.maxCharacters)||config.maxCharacters<1||config.maxCharacters>1000)
+    fail("free_voice_config_invalid");
+  if(typeof apiKey!=="string"||!apiKey.trim())fail("free_voice_secret_missing");
+  const own=[...getLines(lines)], text=own.join("\n"), characters=Array.from(text).length;
+  if(approval?.state!=="queued"||approval.private!==true||approval.voice!==voice||
+     approval.model!==MARD_MODEL||approval.approvedText!==text||
+     approval.kind!=="free_preview"||approval.maxToman!==0||
+     !Number.isSafeInteger(approval.approvedCharacters)||approval.approvedCharacters<characters||
+     characters>config.maxCharacters)
+    fail("free_voice_approval_invalid");
+  if(typeof claim!=="function"||typeof save!=="function"||typeof fetchImpl!=="function")
+    fail("free_voice_worker_not_ready");
+  // claim must atomically recheck asset revision and reserve verified available free credits.
+  if(await claim(approval,{characters})!==true)fail("free_voice_claim_denied");
+  let reply, body;
+  try{
+    reply=await fetchImpl("https://api.elevenlabs.io/v1/text-to-speech/"+voice+"/with-timestamps?output_format=mp3_44100_128",{
+      method:"POST",redirect:"error",signal:AbortSignal.timeout(60000),
+      headers:{"xi-api-key":apiKey,"Content-Type":"application/json",Accept:"application/json"},
+      body:JSON.stringify({text,model_id:MARD_MODEL,language_code:"fa"})
+    });
+  }catch{fail("free_voice_provider_unconfirmed_no_retry");}
+  if(reply?.status===402)fail("free_voice_plan_or_quota_blocked");
+  if(!reply?.ok)fail("free_voice_provider_rejected_no_retry");
+  try{body=await reply.json();}catch{fail("free_voice_reply_invalid_no_retry");}
+  const audio=body?.audio_base64;
+  if(typeof audio!=="string"||audio.length<64||audio.length>maxEncodedAudio||
+     audio.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(audio))
+    fail("free_voice_audio_invalid_no_retry");
+  let cues=null;
+  try{cues=readMardAlignment(own,body.alignment);}catch{/* keep generated audio for manual timing review */}
+  const state=cues?"timing_ready":"timing_review";
+  if(await save(approval,{state,format:"mp3",audioBase64:audio,cues,voice,characters,
+    providerRequestId:reply.headers?.get?.("request-id")?.slice(0,128)||null})!==true)
+    fail("free_voice_storage_unconfirmed_no_retry");
+  return {state,cueCount:cues?.length??0};
+}
