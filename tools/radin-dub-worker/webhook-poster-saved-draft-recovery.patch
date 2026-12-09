@@ -1,0 +1,14 @@
+--- a/index.ts
++++ b/index.ts
+@@ -3223,1 +3223,2 @@
+-  const omissionNote=omissionCount?'\n\nیادداشت تحریریه: '+String(omissionCount).replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n])+' بخش فرعی به‌دلیل تطبیق‌نیافتن با شواهدِ منبع از پیش‌نویس حذف شد. اصل محتوا و بخش‌های قابل‌تطبیق باقی مانده‌اند.':'';
++  const decorativeCount=Array.isArray(job.copy?.editorial_omissions)&&job.copy.editorial_omissions.some(m=>m?.reason==='decorative_count_not_supported');
++  const omissionNote=(omissionCount?'\n\nیادداشت تحریریه: '+String(omissionCount).replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n])+' بخش فرعی به‌دلیل تطبیق‌نیافتن با شواهدِ منبع از پیش‌نویس حذف شد. اصل محتوا و بخش‌های قابل‌تطبیق باقی مانده‌اند.':'')+(decorativeCount?'\n\nیادداشت تحریریه: یک شمارش فرعی که در منبع نبود از خلاصه حذف شد؛ متن اصلی تغییر نکرد.':'');
+@@ -3262,2 +3263,5 @@
+-    const repair=job.state==='failed'&&job.error_code==='poster_source_design_requires_rebuild'&&job.copy?[[{text:'🛠 رفع خطا؛ بررسی همین درخواست',callback_data:'igp:repair:'+job.id}]]:[];
+-    await send(failureText+'\nکد پیگیری: '+job.error_code+'\nخواندن پولی خودکار تکرار نمی‌شود. خبر منتشر نشده است.',[...repair,...(repair.length?[support]:[]),status,back]);
++    const repair=job.state==='failed'&&job.error_code==='poster_source_design_requires_rebuild'&&job.copy?[[{text:'🛠 رفع خطا؛ بررسی همین درخواست',callback_data:'igp:repair:'+job.id}]]:[];
++    if(job.state==='failed'&&job.saved_receipt_available===true&&['poster_number_not_in_source','poster_translation_numbers_changed','poster_translation_unit_changed','poster_translation_slide_alignment','poster_translation_needs_review','poster_primary_claim_needs_review'].includes(job.error_code)){
++      await send(failureText+'\n\nمتن خوانده‌شده ذخیره شده است. می‌توانی همان متن را بدون خواندن یا هزینهٔ دوباره بررسی کنی. اگر بخش لازم پیدا نشود، ربات آن را بی‌خبر حذف نمی‌کند و علت را نشان می‌دهد.\nکد پیگیری: '+job.error_code+'\nخبر منتشر نشده است.',[[{text:'📝 بررسی متن ذخیره‌شده، بدون خواندن دوباره',callback_data:'igp:status:'+statusId}],support,back]);return;
++    }
++    await send(failureText+'\nکد پیگیری: '+job.error_code+'\nخواندن پولی خودکار تکرار نمی‌شود. خبر منتشر نشده است.',[...repair,...(repair.length?[support]:[]),status,back]);
