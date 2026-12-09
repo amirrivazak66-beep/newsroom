@@ -117,7 +117,7 @@ def render(d,meta):
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
                     "-filter_complex_threads","1","-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","1",
-                    "-preset","ultrafast","-crf","18","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
+                    "-preset","ultrafast","-crf","19","-maxrate","2600k","-bufsize","5200k","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
                     "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=100,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     out=d/"output.mp4"

@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {driveStudioAsync} from "./studio_async_state.mjs";
+const initial={state:"studio_async_queued",attempts:0};
+function fixture(v={}){
+ let state=structuredClone(initial),posts=0,sends=0,now=1e6;
+ const options={get row(){return {details:structuredClone(state)}},get now(){return now},
+  ready:async()=>false,readManifest:async()=>({private:true}),hasSynthesis:async()=>true,
+  sendOnce:async()=>{sends++;return "delivered";},
+  cas:async(old,patch)=>{if(JSON.stringify(old)!==JSON.stringify(state))return null;
+    state={...state,...patch};return structuredClone(state);},
+  dispatch:async()=>{posts++;return 202;},...v};
+ return {step:()=>driveStudioAsync({...options,row:{details:structuredClone(state)},now}),
+  stats:()=>({posts,sends,state}),tick:x=>{now+=x;}};
+}
+test("a dispatch is released from a long-lived HTTP call and persisted before posting",async()=>{
+ const x=fixture();assert.equal(await x.step(),"dispatched");
+ assert.equal(x.stats().state.state,"studio_async_waiting");
+ assert.equal(await x.step(),"waiting");assert.equal(x.stats().posts,1);
+});
+test("concurrent cron ticks claim only one render dispatch",async()=>{
+ const x=fixture();await Promise.all([x.step(),x.step(),x.step()]);assert.equal(x.stats().posts,1);
+});
+test("stored completed MP4 is delivered without calling renderer or speech provider",async()=>{
+ const x=fixture({ready:async()=>true,readManifest:async()=>assert.fail("no manifest required")});
+ assert.equal(await x.step(),"delivered");assert.equal(x.stats().posts,0);assert.equal(x.stats().sends,1);
+});
+test("expired leases are bounded, reusing cached voice only",async()=>{
+ const x=fixture();for(let i=0;i<5;i++){assert.equal(await x.step(),"dispatched");x.tick(146000);}
+ assert.equal(await x.step(),"exhausted");assert.equal(x.stats().posts,5);
+});
+test("no synthesis receipt means no rendering, never regenerate",async()=>{
+ const x=fixture({hasSynthesis:async()=>false});assert.equal(await x.step(),"no_synthesis");assert.equal(x.stats().posts,0);
+});

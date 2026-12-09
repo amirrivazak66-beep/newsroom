@@ -14,6 +14,7 @@ from pathlib import Path
 
 import subtitle_pilot
 import studio_words
+import studio_async
 import studio_subtitle_preview
 
 MIB = 1024 * 1024
@@ -194,14 +195,45 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             SLOT.release()
 
+    def render_studio_async(self):
+        import json
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=studio_async.MAX_JSON or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":
+                raise ValueError("length")
+            data=studio_async.validate(json.loads(studio_words.read_exact(self.rfile,n)))
+        except (ValueError,TypeError,KeyError,UnicodeError):
+            self.reply(400,b'{"error":"invalid_request"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503,b'{"error":"busy"}')
+            return
+        def perform():
+            try:
+                studio_async.run(data)
+                print("studio async render committed",flush=True)
+            except Exception:
+                print("studio async render failed",flush=True)
+            finally: SLOT.release()
+        try:
+            threading.Thread(target=perform,daemon=True).start()
+        except RuntimeError:
+            SLOT.release()
+            self.reply(503,b'{"error":"worker_unavailable"}')
+            return
+        self.reply(202,b'{"queued":true}')
+
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
         provided = self.headers.get("Authorization", "")
         if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
             self.reply(401, b'{"error":"unauthorized"}')
+            return
+        if self.path == "/v1/studio-async":
+            self.render_studio_async()
             return
         engines = {"/v1/subtitles":subtitle_pilot,"/v1/studio-words":studio_words,"/v1/studio-subtitles":studio_subtitle_preview}
         if self.path in engines:

@@ -1,6 +1,8 @@
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {getStudioDraft} from "./studio_bot_contract.mjs";
 import {makeStudioPreview} from "./studio_bot_orchestrator.mjs";
+import {toStudioWordGroups} from "./studio_bot_contract.mjs";
+import {ASYNC_STATES,driveStudioAsync} from "./studio_async_state.mjs";
 import {MARD_MODEL,synthesizeApprovedFreeVoice} from "./radin-mard-provider.mjs";
 const J=(b,n=200)=>Response.json(b,{status:n,headers:{"cache-control":"no-store"}});
 const env=(k)=>Deno.env.get(k)||"";
@@ -8,7 +10,17 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const lockable=(x)=>x.match(/^[a-z0-9_]{1,90}$/)?.[0]||"studio_processing_failed";
 const sha=async(s)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const toID=(s)=>[s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20,32)].join("-");
-import {studioReadObject,studioOfferState} from './studio_preflight.mjs';
+async function studioReadObject(bucket,path){
+ const sep=path.lastIndexOf("/");
+ const prefix=path.slice(0,sep),leaf=path.slice(sep+1);
+ if(sep<1||!leaf)throw Error("studio_storage_read_unavailable");
+ const found=await bucket.list(prefix,{search:leaf,limit:10});
+ if(found.error||!Array.isArray(found.data))throw Error("studio_storage_read_unavailable");
+ if(!found.data.some(entry=>entry.name===leaf&&entry.id))return null;
+ const r=await bucket.download(path);
+ if(!r.data||r.error)throw Error("studio_storage_read_unavailable");
+ return r.data;
+}
 const decoder=(s)=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const audioBucket="radin-private-voice-pilots", videoBucket="instagram-imports";
 
@@ -20,6 +32,7 @@ Deno.serve(async req=>{
  const renderToken=env("RADIN_RENDER_TOKEN")||env("RADIN_RENDER_PILOT_TOKEN")||env("RENDER_PILOT_TOKEN")||env("RADIN_SUBTITLE_RENDER_TOKEN");
  const voiceId=env("RADIN_PRIVATE_DESIGNED_VOICE_ID")||"__PILOT_VOICE__";
  const renderUrl="https://newsroom-c9x7.onrender.com/v1/studio-words";
+ const asyncUrl="https://newsroom-c9x7.onrender.com/v1/studio-async";
  const text=await req.text();if(text.length>200)return J({error:"invalid_request"},400);
  let x;try{x=JSON.parse(text);}catch{return J({error:"invalid_request"},400);}
  const db=createClient(url,service,{auth:{persistSession:false}});
@@ -30,8 +43,17 @@ Deno.serve(async req=>{
    return r.status===400?J({ready:true}):J({error:"studio_renderer_not_ready"},503);
   }catch{return J({error:"studio_renderer_not_ready"},503);}
  }
+ if(x.action==="tick"){
+  const pending=await db.from("bot_activity").select("details,actor").eq("event_type","radin_studio_private_result").in("details->>state",ASYNC_STATES).order("created_at",{ascending:true}).limit(12);
+  if(pending.error)return J({error:"studio_queue_unavailable"},503);
+  const due=(pending.data||[]).filter(v=>uuid.test(String(v.details?.job_id))&&/^[0-9]{5,15}$/.test(String(v.actor))).slice(0,3);
+  const run=Promise.allSettled(due.map(v=>fetch(url+"/functions/v1/radin-video-studio-private",{method:"POST",
+   headers:{authorization:"Bearer "+service,"x-radin-telegram-secret":secret,"content-type":"application/json"},
+   body:JSON.stringify({action:"resume",actor:String(v.actor),id:v.details.job_id}),redirect:"error",signal:AbortSignal.timeout(55000)})));
+  EdgeRuntime.waitUntil(run);return J({ok:true,checked:due.length},202);
+ }
  const actor=String(x.actor||""),id=String(x.id||"");
- if(!uuid.test(id)||!/^[0-9]{5,15}$/.test(actor)||!["offer","run"].includes(x.action))return J({error:"invalid_request"},400);
+ if(!uuid.test(id)||!/^[0-9]{5,15}$/.test(actor)||!["offer","run","resume"].includes(x.action))return J({error:"invalid_request"},400);
  const verifiedActor=await db.from("video_persian_jobs").select("actor_id").eq("id",env("RADIN_STUDIO_OWNER_REFERENCE_JOB")||"__PILOT_REFERENCE_JOB__").maybeSingle();
  if(verifiedActor.error||String(verifiedActor.data?.actor_id||"")!==actor)return J({error:"studio_private_owner_only"},403);
  const load=async()=>{
@@ -65,14 +87,87 @@ Deno.serve(async req=>{
  if(x.action==="offer"){
   const res=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
   if(res.error)return J({error:"studio_status_unavailable"},503);
-  let state;
-  try{state=await studioOfferState(res.data?.details?.state||"ready",getLock);}
-  catch{return J({error:"studio_status_unavailable"},503);}
+  let state=res.data?.details?.state||"ready";
+  if(["studio_storage_read_unavailable","studio_renderer_not_ready","studio_source_unavailable"].includes(state)){
+   try{const locked=await Promise.all(["synthesis","render","delivery"].map(getLock));if(!locked.some(Boolean))state="ready";}
+   catch{return J({error:"studio_status_unavailable"},503);}
+  }
   return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state});
  }
- if(x.token!==quote)return J({error:"studio_approval_changed"},409);
  const {job,item,d}=live;
  const aud=db.storage.from(audioBucket), vid=db.storage.from(videoBucket);
+ if(x.action==="resume"){
+  const result=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
+  if(result.error||!result.data||!ASYNC_STATES.includes(result.data.details?.state)||result.data.details?.job_id!==id)
+   return J({ok:true,ignored:true});
+  // Verify immutable binding using the same state id computed from current approved text, voice, and source.
+  const cas=async(old,patch)=>{
+   const details={...old,...patch,checked_at:new Date().toISOString()};
+   const op=await db.from("bot_activity").update({details}).eq("id",stateId).eq("details",JSON.stringify(old)).select("id").maybeSingle();
+   if(op.error)throw Error("studio_queue_write_failed");
+   return op.data?details:null;
+  };
+  const existing=async()=>{
+   const q=await vid.list(base,{search:"final.mp4",limit:5});
+   if(q.error)throw Error("studio_storage_read_unavailable");
+   const value=q.data?.find(i=>i.name==="final.mp4"&&i.id);
+   if(value&&!(Number(value.metadata?.size)>=32&&Number(value.metadata?.size)<=39*1024*1024))throw Error("studio_render_invalid");
+   return value||null;
+  };
+  let output;
+  const delivery=async()=>{
+   if(await getLock("delivery"))return "delivery_locked";
+   const signed=await vid.createSignedUrl(base+"/final.mp4",600);
+   if(signed.error||!signed.data?.signedUrl)throw Error("studio_video_link_unavailable");
+   let payload,headers;
+   const caption="پیش‌نمایش خصوصی دوبلهٔ رادین؛ فقط برای بازبینی. منتشر نشده است.";
+   if(Number(output.metadata?.size)<=19*1024*1024){
+    payload=JSON.stringify({chat_id:actor,video:signed.data.signedUrl,supports_streaming:true,caption});
+    headers={"content-type":"application/json"};
+   }else{
+    const f=await studioReadObject(vid,base+"/final.mp4");
+    if(!f)throw Error("studio_video_link_unavailable");
+    const form=new FormData();form.set("chat_id",actor);form.set("video",f,"Radin-Studio-Preview.mp4");form.set("supports_streaming","true");form.set("caption",caption);
+    payload=form;
+   }
+   const current=await load();
+   if(current.d.text!==d.text||current.d.revision!==d.revision||current.d.style!==d.style||current.job.source_path!==job.source_path)return 'changed';
+   if(!await getLockNow("delivery"))return "delivery_locked";
+   try{
+    const res=await fetch("https://api.telegram.org/bot"+bot+"/sendVideo",{method:"POST",headers,body:payload,redirect:"error",signal:AbortSignal.timeout(38000)});
+    const receipt=await res.json();
+    if(!res.ok||!receipt.ok||receipt.result?.chat?.type!=="private"||String(receipt.result?.chat?.id)!==actor||
+       !Number.isInteger(receipt.result?.message_id)||!receipt.result?.video?.file_id)throw Error("studio_delivery_unconfirmed");
+    await audit("delivered",{telegram_message_id:receipt.result.message_id});
+    return "delivered";
+   }catch{await audit("studio_delivery_unconfirmed");return "delivery_unconfirmed";}
+  };
+  const dispatch=async(manifest)=>{
+   const [video,output,parts]=await Promise.all([
+    vid.createSignedUrl(job.source_path,900),
+    vid.createSignedUploadUrl(base+"/final.mp4",{upsert:false}),
+    Promise.all(Array.from({length:manifest.parts},(_,i)=>aud.createSignedUrl(base+"/voice-"+i+".json",900)))
+   ]);
+   if(video.error||output.error||parts.some(v=>v.error))throw Error("studio_signed_assets_unavailable");
+   const meta={topic:String(result.data.details?.topic||"general"),groups:toStudioWordGroups(manifest.cues)};
+   const payload={video:video.data.signedUrl,destination:output.data.signedUrl,voice_parts:parts.map(z=>z.data.signedUrl),key:base,meta};
+   const r=await fetch(asyncUrl,{method:"POST",headers:{authorization:"Bearer "+renderToken,"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(18000)});
+   return r.status;
+  };
+  const work=async()=>{
+   try{const outcome=await driveStudioAsync({row:result.data,ready:async()=>!!(output=await existing()),readManifest:async()=>{
+     const f=await studioReadObject(aud,base+"/voice.json");if(!f)return null;
+     const m=await f.json();if(!Number.isInteger(m.parts)||m.parts<1||m.parts>6||!Array.isArray(m.cues))throw Error("studio_audio_manifest");
+     return m;},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
+    if(['exhausted','rejected','missing_audio','no_synthesis','delivery_unconfirmed'].includes(outcome)){
+     const text=outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
+     await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
+    }}
+   catch(e){console.error("studio queue: "+lockable(String(e?.message||"")));}
+  };
+  EdgeRuntime.waitUntil(work());return J({accepted:true},202);
+ }
+ if(x.token!==quote)return J({error:"studio_approval_changed"},409);
  const get=studioReadObject;
  const put=async(bucket,path,data,type)=>
     !(await bucket.upload(path,data,{upsert:false,contentType:type})).error;
@@ -87,11 +182,11 @@ Deno.serve(async req=>{
  const pilot=async()=>{
   try{
    if(await getLock("delivery"))return;
+   const queued=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
+   if(queued.error||ASYNC_STATES.includes(queued.data?.details?.state))return;
    const result=await makeStudioPreview({
     job,item,approved,voiceId,
     readSource:async()=>{
-     const pre=await fetch(renderUrl,{method:"POST",headers:{authorization:"Bearer "+renderToken,"content-type":"application/octet-stream"},body:"",signal:AbortSignal.timeout(15000),redirect:"error"});
-     if(pre.status!==400)throw Error("studio_renderer_not_ready");
      const f=await get(vid,job.source_path);if(!f||f.size>20*1024*1024)throw Error("studio_source_unavailable");return new Uint8Array(await f.arrayBuffer());
     },
     receipts:{
@@ -125,11 +220,10 @@ Deno.serve(async req=>{
       lines:q.lines,claim:async()=>true,save:async(_,result)=>{saved=result;return true;}});
      return {audio:decoder(saved.audioBase64),audioBase64:saved.audioBase64,cues:saved.cues};
     },
-    render:async packet=>{
-     const r=await fetch(renderUrl,{method:"POST",headers:{authorization:"Bearer "+renderToken,"content-type":"application/octet-stream","content-length":String(packet.size)},body:packet,redirect:"error",signal:AbortSignal.timeout(115000)});
-     if(!r.ok||!r.headers.get("content-type")?.startsWith("video/mp4"))throw Error("studio_render_waiting");
-     const n=Number(r.headers.get("content-length"));if(!Number.isSafeInteger(n)||n<32||n>39*1024*1024)throw Error("studio_render_invalid");
-     const b=new Uint8Array(await r.arrayBuffer());if(b.length!==n)throw Error("studio_render_invalid");return b;
+    render:async()=>{
+     const a=await audit("studio_async_queued",{topic,attempts:0,expires_at:Date.now()+600000});
+     if(a.error)throw Error("studio_queue_write_failed");
+     throw Error("studio_async_enqueued");
     },
     send:async b=>{
      const f=new FormData();f.set("chat_id",actor);f.set("document",new Blob([b],{type:"video/mp4"}),"Radin-Studio-Preview.mp4");
@@ -140,7 +234,7 @@ Deno.serve(async req=>{
    return result;
   }catch(e){
    const code=lockable(String(e?.message||""));
-   if(["studio_synthesis_unconfirmed","studio_render_already_pending","studio_delivery_unconfirmed"].includes(code))return;
+   if(["studio_synthesis_unconfirmed","studio_render_already_pending","studio_delivery_unconfirmed","studio_async_enqueued"].includes(code))return;
    await audit(code);
    const resumable=code==="studio_render_waiting"||code==="studio_renderer_not_ready";
    const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
