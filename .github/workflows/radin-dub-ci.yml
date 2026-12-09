@@ -1,0 +1,26 @@
+name: Radin Dubbing Validation
+on:
+  pull_request:
+    paths:
+      - "tools/radin-dub-worker/**"
+      - "supabase/functions/_shared/radin-telegram-voice-picker.mjs"
+      - "tests/radin-telegram-voice-picker.test.mjs"
+      - ".github/workflows/radin-dub-ci.yml"
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install local media tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+      - name: Test choice, stored audio and delivery
+        run: node --test tests/radin-telegram-voice-picker.test.mjs tools/radin-dub-worker/test-radin-dub-finish.mjs tools/radin-dub-worker/test-radin-dub-store.mjs tools/radin-dub-worker/test-radin-mard-provider.mjs tools/radin-dub-worker/test-radin-studio-subtitles.mjs
+      - name: Test picture integrity and music mix
+        working-directory: tools/radin-dub-worker
+        run: python3 -m unittest -v test_radin_dub.py
