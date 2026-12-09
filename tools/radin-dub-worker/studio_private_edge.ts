@@ -2,7 +2,7 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {getStudioDraft} from "./studio_bot_contract.mjs";
 import {makeStudioPreview} from "./studio_bot_orchestrator.mjs";
 import {toStudioWordGroups} from "./studio_bot_contract.mjs";
-import {ASYNC_STATES,driveStudioAsync} from "./studio_async_state.mjs";
+import {ASYNC_STATES,driveStudioAsync,parseCachedStudioManifest} from "./studio_async_state.mjs";
 import {MARD_MODEL,synthesizeApprovedFreeVoice} from "./radin-mard-provider.mjs";
 const J=(b,n=200)=>Response.json(b,{status:n,headers:{"cache-control":"no-store"}});
 const env=(k)=>Deno.env.get(k)||"";
@@ -92,6 +92,10 @@ Deno.serve(async req=>{
    try{const locked=await Promise.all(["synthesis","render","delivery"].map(getLock));if(!locked.some(Boolean))state="ready";}
    catch{return J({error:"studio_status_unavailable"},503);}
   }
+  if(state==="studio_async_render_exhausted"){
+   try{if(await getLock("synthesis")&&!await getLock("delivery"))state="studio_render_waiting";}
+   catch{return J({error:"studio_status_unavailable"},503);}
+  }
   return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state});
  }
  const {job,item,d}=live;
@@ -157,17 +161,25 @@ Deno.serve(async req=>{
   const work=async()=>{
    try{const outcome=await driveStudioAsync({row:result.data,ready:async()=>!!(output=await existing()),readManifest:async()=>{
      const f=await studioReadObject(aud,base+"/voice.json");if(!f)return null;
-     const m=await f.json();if(!Number.isInteger(m.parts)||m.parts<1||m.parts>6||!Array.isArray(m.cues))throw Error("studio_audio_manifest");
-     return m;},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
+     return parseCachedStudioManifest(f);},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
     if(['exhausted','rejected','missing_audio','no_synthesis','delivery_unconfirmed'].includes(outcome)){
      const text=outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
-     await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
+     await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text,reply_markup:{inline_keyboard:[[{text:'وضعیت دوبله',callback_data:'ig:fa:dub:'+id}]]}}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
     }}
    catch(e){console.error("studio queue: "+lockable(String(e?.message||"")));}
   };
   EdgeRuntime.waitUntil(work());return J({accepted:true},202);
  }
  if(x.token!==quote)return J({error:"studio_approval_changed"},409);
+ const lastResult=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
+ if(lastResult.error)return J({error:"studio_status_unavailable"},503);
+ if(lastResult.data?.details?.state==="studio_async_render_exhausted"){
+   if(!await getLock("synthesis")||await getLock("delivery")||!await studioReadObject(aud,base+"/voice.json"))return J({error:"studio_audio_incomplete"},409);
+   const detail={...lastResult.data.details,state:"studio_async_queued",checked_at:new Date().toISOString(),attempts:0,not_before:0,expires_at:Date.now()+600000};
+   const restarted=await db.from("bot_activity").update({details:detail}).eq("id",stateId).eq("details",JSON.stringify(lastResult.data.details)).select("id").maybeSingle();
+   if(restarted.error||!restarted.data)return J({error:"studio_status_unavailable"},503);
+   return J({accepted:true},202);
+ }
  const get=studioReadObject;
  const put=async(bucket,path,data,type)=>
     !(await bucket.upload(path,data,{upsert:false,contentType:type})).error;

@@ -29,3 +29,10 @@ export async function driveStudioAsync({row,now=Date.now(),ready,readManifest,ca
  else await cas(locked,{state:"studio_async_waiting"});
  return "dispatched";
 }
+
+export async function parseCachedStudioManifest(file){
+ let m;
+ try{m=JSON.parse(await file.text());}catch{throw Error("studio_audio_manifest");}
+ if(!Number.isInteger(m?.parts)||m.parts<1||m.parts>6||!Array.isArray(m.cues))throw Error("studio_audio_manifest");
+ return m;
+}

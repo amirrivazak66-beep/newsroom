@@ -32,7 +32,7 @@ def validate(data):
     if not actor: raise ValueError("job key")
     origin=re.escape(ROOT+"/sign/instagram-imports/")
     # Known bot-owned object paths; no traversal or redirects.
-    video=signed_target(data["video"],origin+r"(?:ig|tg)/"+actor[1]+r"/(?:[A-Za-z0-9_-]+/){0,3}[A-Za-z0-9_-][A-Za-z0-9_.-]+\.mp4")
+    video=signed_target(data["video"],origin+r"(?:ig|tg)/"+actor[1]+r"/(?:[A-Za-z0-9_-]+/){0,3}[A-Za-z0-9_-][A-Za-z0-9_.-]*\.mp4")
     dest=signed_target(data["destination"],re.escape(ROOT+"/upload/sign/instagram-imports/"+key+"/final.mp4"))
     if not isinstance(data["voice_parts"],list) or not 1<=len(data["voice_parts"])<=6: raise ValueError("voice parts")
     voice=[signed_target(url,re.escape(ROOT+"/sign/radin-private-voice-pilots/"+key+f"/voice-{index}.json"))

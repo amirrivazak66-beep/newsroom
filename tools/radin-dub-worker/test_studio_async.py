@@ -7,14 +7,14 @@ TOK="abc."+("m"*120)+".proof"
 ROOT="https://"+studio_async.HOST+studio_async.ROOT
 KEY="private-studio/123456789/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/"+("a"*24)
 def job():
- return {"key":KEY,"video":ROOT+"/sign/instagram-imports/ig/123456789/some-media/source.mp4?token="+TOK,
+ return {"key":KEY,"video":ROOT+"/sign/instagram-imports/ig/123456789/some-media/0.mp4?token="+TOK,
    "destination":ROOT+"/upload/sign/instagram-imports/"+KEY+"/final.mp4?token="+TOK,
    "voice_parts":[ROOT+"/sign/radin-private-voice-pilots/"+KEY+"/voice-0.json?token="+TOK],
    "meta":{"topic":"general","groups":[[["صدای",80,500],["آزمایش",510,900]]]}}
 class AsyncRender(unittest.TestCase):
  def test_boundaries(self):
   self.assertEqual(len(studio_async.validate(job())[2]),1)
-  for key,replace in (("video",lambda u:u.replace(studio_async.HOST,"127.0.0.1")),("video",lambda u:u.replace("/source.mp4","/%2e%2e/source.mp4")),
+  for key,replace in (("video",lambda u:u.replace(studio_async.HOST,"127.0.0.1")),("video",lambda u:u.replace("/0.mp4","/%2e%2e/0.mp4")),
                       ("destination",lambda u:u.replace("final.mp4","other.mp4")),("video",lambda u:u.replace("123456789","123456700"))):
    j=job()
    j[key]=replace(j[key])
