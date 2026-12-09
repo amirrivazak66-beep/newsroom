@@ -56,3 +56,14 @@ verify private sample retrieval for both choices, and run a no-cost end-to-end
 dry run with cached audio and MP4. Only then show a real quote for a new paid
 trial. Do not silently use hosted video transforms that re-encode footage.
 Keep the feature off unless all gates pass. No automatic channel publishing.
+
+## Mard private pilot (not enabled)
+
+`radin-mard-provider.mjs` fixes the ElevenLabs voice to Mard and the model to Eleven v4. One confirmed job sends the exact approved Persian lines in one request. It returns character-derived line timing for subsequent audio slicing; timing does not itself verify spoken words, pronunciation, or a render. If alignment is invalid, keep the audio for private review; do not generate again. No credentials or generated audio belong in GitHub or logs.
+
+1. Confirm the subscription and this exact library voice are available to the actual account and obtain separate purchase authorization. Free API plans cannot use this library voice. Do not silently substitute a voice. Confirm any voice credit multiplier, per-model charges and quota before quoting a conservative ceiling.
+2. In [ElevenLabs API Keys](https://elevenlabs.io/app/developers/api-keys), the account owner authorizes a dedicated key restricted to Text to Speech with the smallest practical credit limit. Store it as `ELEVENLABS_API_KEY` in the server secret store for the approved synthesis worker, not in Telegram, ChatGPT, GitHub or a frontend. Leave the feature gate off. Creating a key is not subscription approval.
+3. For the live adapter, bind approval to the existing owner, chat, source/style revision, text/script fingerprint, voice/model and tariff. Atomically claim `queued` through the adapter's claim callback; never reset an ambiguous claim. Persist the MP3 and provider receipt privately and validate decode and measured duration before marking audio ready. Validate the spoken Persian against the subtitles, then use measured cue timings and the existing line plan. If the timeline needs to expand or the existing subtitles need re-rendering, do not accelerate narration or pretend the existing master is in sync.
+4. First verify the full pipeline offline with cached fixtures. With separate approval for one three-line sample, verify live entitlement and timing, then audition the result privately. Do not enable the bot, produce a full paid job, or publish from this draft. Availability on the user's actual account is not verified by mocks.
+
+Offline provider tests: `node --test test-radin-mard-provider.mjs`.
