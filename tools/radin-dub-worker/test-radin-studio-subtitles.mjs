@@ -30,3 +30,10 @@ test("reflows larger copy without shrinking or overflowing more than two rows pe
   assert.equal(displayedWords,t.length);
   assert.ok(ass.split("\n").filter(l=>l.startsWith("Dialogue: 0")).every(l=>l.split("\\N").length<=2));
 });
+test("reflows wide words even in a short subtitle",()=>{
+  const words=["WhatsApp","Web"].map((text,i)=>({text,startMs:i*500,endMs:(i+1)*500}));
+  const {ass,displayedWords}=renderStudioAss([{text:"WhatsApp Web",words}]);
+  assert.equal(displayedWords,2);
+  const dialogues=ass.split("\n").filter(line=>line.startsWith("Dialogue: 0"));
+  assert.ok(dialogues.every(line=>line.includes("WhatsApp")&&line.includes("\\N")&&line.includes("Web")));
+});

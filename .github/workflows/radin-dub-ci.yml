@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: "24"
       - name: Install local media tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
       - name: Test choice, stored audio and delivery
         run: node --test tests/radin-telegram-voice-picker.test.mjs tools/radin-dub-worker/test-radin-dub-finish.mjs tools/radin-dub-worker/test-radin-dub-store.mjs tools/radin-dub-worker/test-radin-mard-provider.mjs tools/radin-dub-worker/test-radin-studio-subtitles.mjs
       - name: Test picture integrity and music mix

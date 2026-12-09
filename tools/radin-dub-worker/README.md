@@ -17,7 +17,8 @@ delivery. The delivery adapter loads only the registered private output and
 uses Telegram sendDocument, returning the Telegram receipt without logging
 tokens, paths, or actor identifiers. A timeout places delivery in send_unknown
 and cannot cause a retry. The private destination is reverified by the
-receipt.
+receipt. The worker stores the rendered music policy with the output and checks
+it against the current preview before sending.
 
 ## Native renderer
 
@@ -41,8 +42,8 @@ Timing JSON is an array of contiguous input blocks:
 Only quiet boundaries may be moved and all voice samples are carried through;
 large differences without a reviewed plan stop instead of compressing the
 image, accelerating the voice, or dropping speech. The original, already
-subtitled video stream is copied and its packet hash, duration and display
-geometry verified. The optional original synthesized instrumental bed varies
+subtitled video stream is copied and its packet hash, timestamps, duration and
+display geometry verified. The optional original synthesized instrumental bed varies
 by subject and is ducked under speech. Sensitive, crisis and obituary
 categories are silent; a user may turn music off. No external soundtrack,
 music service, or fee is involved.
@@ -78,7 +79,10 @@ only sentence-ending full stops from the display, not questions or decimals.
 
 The Mard adapter now includes word timestamps derived from the exact returned
 alignment. Feed those into `renderStudioAss` only after verifying the actual
-pronunciation/content and timeline. Preview on the target aspect; the preset's
+pronunciation/content and timeline. Run the helper and the final subtitle
+render with FFmpeg's libass filter and the same Noto Sans Arabic font installation
+(`fonts-noto-core` on Debian or Ubuntu). The helper measures the shaped line
+before wrapping. Preview on the target aspect; the preset's
 720×1280 canvas is the approved vertical design, not permission to crop all
 source videos. Reflow/letterbox when appropriate and verify clean picture,
 source geometry, contrast, safe positioning and scrolling rhythm. Do not layer

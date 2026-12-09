@@ -8,6 +8,7 @@ import sys
 import wave
 
 RATE = 24000
+MAX_VIDEO_SECONDS = 180.15
 STYLES = {
     # BPM, scale (relative pitches), warm pad amount, pulse amount
     "science": (96, (0, 3, 7, 10, 14), .19, .13),
@@ -20,7 +21,7 @@ SILENT_SUBJECTS = frozenset({"crisis", "obituary", "sensitive"})
 
 
 def score(topic, seconds, seed=7, rate=RATE):
-    if (topic not in STYLES and topic not in SILENT_SUBJECTS) or not 1 <= seconds <= 180 or rate != RATE:
+    if (topic not in STYLES and topic not in SILENT_SUBJECTS) or not 0 < seconds <= MAX_VIDEO_SECONDS or rate != RATE:
         raise ValueError("invalid_music_request")
     n = round(seconds * rate)
     if topic in SILENT_SUBJECTS:

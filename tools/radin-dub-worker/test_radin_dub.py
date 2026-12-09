@@ -3,8 +3,8 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
-from radin_score import RATE, score, write
-from render_dub import call, prepare_timeline, render, track_hash, video_meta
+from radin_score import MAX_VIDEO_SECONDS, RATE, score, write
+from render_dub import call, prepare_timeline, render, track_hash, video_meta, video_packet_timing
 
 
 class DubTests(unittest.TestCase):
@@ -17,6 +17,7 @@ class DubTests(unittest.TestCase):
 
     def test_sensitive_topic_music_is_silent(self):
         self.assertEqual(max(score("sensitive",1)),0)
+        self.assertEqual(len(score("sensitive", MAX_VIDEO_SECONDS)), round(RATE * MAX_VIDEO_SECONDS))
 
     def test_long_narration_is_not_accelerated_or_truncated(self):
         with self.assertRaisesRegex(ValueError,"voice_needs_shorter_script"):
@@ -71,10 +72,26 @@ class DubTests(unittest.TestCase):
             write(voice,array("h",(round(4000*math.sin(2*math.pi*i*190/RATE)) for i in range(RATE*2))))
             receipt=render(src,voice,out,topic="science")
             self.assertEqual(track_hash(src),track_hash(out))
+            self.assertEqual(video_packet_timing(src),video_packet_timing(out))
             self.assertEqual(video_meta(src)[0],video_meta(out)[0])
             self.assertAlmostEqual(receipt["seconds"],3,places=1)
             with self.assertRaisesRegex(ValueError,"invalid_output_path"):
                 render(src,voice,out,topic="science")
+
+    def test_short_clip_with_music_keeps_nonzero_video_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            source = directory / "clip.mp4"
+            voice = directory / "voice.wav"
+            output = directory / "dub.mp4"
+            call("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=120x216:r=25:d=0.8",
+                 "-vf", "setpts=PTS+0.08/TB", "-c:v", "libx264", str(source))
+            write(voice, array("h", (round(4000 * math.sin(math.tau * i * 190 / RATE))
+                                     for i in range(round(RATE * .7)))))
+            timing = video_packet_timing(source)
+            self.assertGreater(int(timing.split(b",", 1)[0]), 0)
+            render(source, voice, output, topic="science")
+            self.assertEqual(timing, video_packet_timing(output))
 
 
 if __name__=="__main__":

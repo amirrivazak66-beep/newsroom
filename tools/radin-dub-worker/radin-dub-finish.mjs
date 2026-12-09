@@ -3,7 +3,8 @@
 const uid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sha=/^[a-f0-9]{64}$/;
 const actor=/^[1-9][0-9]{0,15}$/;
-const topics=new Set(["science","economy","sports","culture","general","crisis","obituary","sensitive"]);
+const topics=new Set(["science","economy","sports","culture","general"]);
+const silentTopics=new Set(["crisis","obituary","sensitive"]);
 const fail=code=>{throw Error(code);};
 const same=(a,b)=>a?.id===b?.id&&a?.actor===b?.actor&&a?.jobId===b?.jobId&&
  a?.sourceRevision===b?.sourceRevision&&a?.styleRevision===b?.styleRevision&&a?.sourceHash===b?.sourceHash;
@@ -14,8 +15,10 @@ const eligible=(p,j)=>p?.actor===j.actor&&p?.jobId===j.jobId&&p?.sourceRevision=
  Number.isSafeInteger(p.height)&&p.height>0&&p.height<=3840&&
  typeof p.aspect==="string"&&/^\d{1,8}:\d{1,8}$/.test(p.aspect);
 const validJob=j=>uid.test(j?.id??"")&&uid.test(j?.jobId??"")&&actor.test(j?.actor??"")&&sha.test(j?.sourceHash??"");
+const musicPolicy=p=>p.musicEnabled===false||p.sensitive===true||silentTopics.has(p.topic)
+ ? "muted" : topics.has(p.topic) ? p.topic : "general";
 const sameVideo=(p,r)=>r?.videoSha===p.videoSha&&r?.width===p.width&&r?.height===p.height&&r?.aspect===p.aspect&&
- Number.isFinite(r?.seconds)&&Math.abs(r.seconds-p.seconds)<=.12&&Number.isSafeInteger(r?.bytes)&&
+ Number.isFinite(r?.seconds)&&Math.round(Math.abs(r.seconds-p.seconds)*1e6)<=120_000&&Number.isSafeInteger(r?.bytes)&&
  r.bytes>512&&r.bytes<=40*1024*1024&&sha.test(r?.sha256??"")&&typeof r?.assetId==="string"&&!!r.assetId;
 
 export async function finishStoredDub({job,loadCurrent,claim,render,store,sendDocument,mark}){
@@ -27,11 +30,12 @@ export async function finishStoredDub({job,loadCurrent,claim,render,store,sendDo
   if(typeof job.audioAsset!=="string"||!job.audioAsset)fail("dub_voice_missing");
   if(await claim(job,"audio_ready","rendering")!==true)fail("dub_render_already_claimed");
   try{
-   const topic=topics.has(preview.topic)?preview.topic:(preview.sensitive===true?"sensitive":"general");
-   output=await render({jobId:job.id,sourceAsset:preview.sourceAsset,voiceAsset:job.audioAsset,topic,
-     anchors:preview.anchors,seed:parseInt(job.id.replaceAll("-","").slice(0,8),16),
-     noMusic:preview.musicEnabled===false||preview.sensitive===true});
-   if(!sameVideo(preview,output))fail("dub_video_changed");
+   const policy=musicPolicy(preview);
+   const rendered=await render({jobId:job.id,sourceAsset:preview.sourceAsset,voiceAsset:job.audioAsset,
+     topic:policy==="muted"?"general":policy,noMusic:policy==="muted",
+     anchors:preview.anchors,seed:parseInt(job.id.replaceAll("-","").slice(0,8),16)});
+   if(!sameVideo(preview,rendered))fail("dub_video_changed");
+   output={...rendered,musicPolicy:policy};
    const saved=await store(job,output,"rendering","dub_ready");
    if(!same(saved,job)||saved.state!=="dub_ready")fail("dub_receipt_unverified");
    job=saved;
@@ -43,6 +47,7 @@ export async function finishStoredDub({job,loadCurrent,claim,render,store,sendDo
  if(!sameVideo(preview,output))fail("dub_video_changed");
  const latest=await loadCurrent({actor:job.actor,jobId:job.jobId});
  if(!eligible(latest,job)||latest.videoSha!==preview.videoSha)fail("dub_source_changed");
+ if(output.musicPolicy!==musicPolicy(latest))fail("dub_music_policy_changed");
  if(await claim(job,"dub_ready","sending")!==true)fail("dub_delivery_already_claimed");
  try{
   const receipt=await sendDocument({chatId:job.actor,assetId:output.assetId,sha256:output.sha256,

@@ -40,3 +40,18 @@ test("sensitive subject does not play music",async()=>{
  const {ctx}=f();ctx.loadCurrent=async()=>({...preview,sensitive:true});ctx.render=async r=>{assert.equal(r.noMusic,true);return out;};
  assert.equal((await finishStoredDub(ctx)).state,"delivered");
 });
+test("music policy changes during rendering prevent delivery of the stored result",async()=>{
+ const {ctx,observed}=f();
+ let reads=0;
+ ctx.loadCurrent=async()=>++reads===1?preview:{...preview,musicEnabled:false};
+ ctx.sendDocument=async()=>assert.fail("no output should be delivered");
+ await assert.rejects(finishStoredDub(ctx),/dub_music_policy_changed/);
+ assert.deepEqual(observed,["rendering","science"]);
+});
+test("an existing dub receipt must match the current music policy before delivery",async()=>{
+ const {ctx}=f();
+ ctx.job={...job,state:"dub_ready",output:{...out,musicPolicy:"science"}};
+ ctx.loadCurrent=async()=>({...preview,topic:"obituary"});
+ ctx.sendDocument=async()=>assert.fail("no output should be delivered");
+ await assert.rejects(finishStoredDub(ctx),/dub_music_policy_changed/);
+});
