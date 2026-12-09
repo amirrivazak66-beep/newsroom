@@ -112,10 +112,10 @@ def studio_render(work):
         ["ffmpeg","-v","error","-nostdin","-y","-threads","2","-protocol_whitelist","file",
          "-f","mov","-i","video.mp4","-protocol_whitelist","file","-f","mp3","-i","voice.mp3",
          "-protocol_whitelist","file","-f","wav","-i","bed.wav","-filter_complex_threads","1",
-         "-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","2",
-         "-preset","veryfast","-crf","16","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",
+         "-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","1",
+         "-preset","ultrafast","-crf","18","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",
          "-movflags","+faststart","-t","48.65","output.mp4"],cwd=work,check=True,
-        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90)
+        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=105)
     meta=probe("output.mp4","stream=codec_type,codec_name,width,height:format=duration")
     if {s.get("codec_name") for s in meta["streams"]}!={"h264","aac"} or not 48.6<=float(meta["format"]["duration"])<=48.75:
         raise ValueError("studio output contract")
