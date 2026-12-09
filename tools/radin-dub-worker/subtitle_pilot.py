@@ -13,10 +13,10 @@ MAX_OUTPUT = 40 * MIB
 STAMP = r"(\d{2}):(\d{2}):(\d{2}),(\d{3})"
 
 
-def clean_srt(raw):
+def clean_srt(raw, preview=False):
     text = raw.decode("utf-8").replace("\r\n", "\n").strip()
     blocks = text.split("\n\n")
-    if not 1 <= len(blocks) <= 48:
+    if not 1 <= len(blocks) <= (160 if preview else 48):
         raise ValueError("cue count")
     result, previous = [], 0
     for i, block in enumerate(blocks, 1):
@@ -32,17 +32,17 @@ def clean_srt(raw):
                 raise ValueError("timestamp")
             return (60*m+s)*1000+ms
         start, end = milliseconds(*values[:4]), milliseconds(*values[4:])
-        if not previous <= start < end <= 61000:
+        if not previous <= start < end <= (180500 if preview else 61000):
             raise ValueError("cue range")
         previous = end
         for line in lines[2:]:
-            if not line.strip() or len(line) > 160 or re.search(r"[<>{}\\\x00-\x1f\x7f]", line):
+            if not line.strip() or len(line) > 160 or re.search(r"[<>{}\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]", line):
                 raise ValueError("subtitle text")
         result.append((block, end))
     return "\n\n".join(b for b, _ in result)+"\n", result[-1][1]
 
 
-def receive(stream, length, directory):
+def receive(stream, length, directory, preview=False):
     head = stream.read(4)
     if len(head) != 4:
         raise ValueError("header")
@@ -50,7 +50,7 @@ def receive(stream, length, directory):
     left = length - 4 - size
     if not (0 < size <= MAX_SRT and 16 <= left <= MAX_VIDEO):
         raise ValueError("length")
-    srt, end = clean_srt(stream.read(size))
+    srt, end = clean_srt(stream.read(size),preview)
     with (directory/"input.mp4").open("wb") as target:
         first = stream.read(16)
         if len(first) != 16 or first[4:8] != b"ftyp":

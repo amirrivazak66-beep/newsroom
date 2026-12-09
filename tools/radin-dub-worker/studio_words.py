@@ -24,22 +24,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 RULE=r"{\an7\pos(286,1195)\p1\bord0\shad0\1c&H0038CFFF&\alpha&H20&\fad(100,160)}m 3 0 l 145 0 b 149 0 149 5 145 5 l 3 5 b -1 5 -1 0 3 0"
 BAD=re.compile(r"[{}\\<>\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069\s]")
-def validate(meta):
+def validate(meta, preview=False):
     if not isinstance(meta,dict) or set(meta)!={"topic","groups"} or not isinstance(meta["topic"],str) or meta["topic"] not in TOPICS:
         raise ValueError("metadata")
     prior=0; count=0
     groups=meta["groups"]
-    if not isinstance(groups,list) or not 1<=len(groups)<=100: raise ValueError("groups")
+    if not isinstance(groups,list) or not 1<=len(groups)<=(600 if preview else 100): raise ValueError("groups")
     for group in groups:
         if not isinstance(group,list) or not 1<=len(group)<=5: raise ValueError("group")
         for word in group:
             if not isinstance(word,list) or len(word)!=3: raise ValueError("word")
             text,start,end=word; count+=1
             if (not isinstance(text,str) or not 1<=len(text)<=18 or BAD.search(text)
-                or type(start)!=int or type(end)!=int or not prior<=start<end<=90000 or end-start<20):
+                or type(start)!=int or type(end)!=int or not prior<=start<end<=(180500 if preview else 90000) or end-start<20):
                 raise ValueError("timing")
             prior=end
-    if count>300: raise ValueError("words")
+    if count>(1200 if preview else 300): raise ValueError("words")
     return prior
 
 def read_exact(reader,n):
@@ -68,8 +68,8 @@ def stamp(ms):
     cs=round(ms/10)
     return f"{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}"
 
-def captions(meta,duration):
-    validate(meta)
+def captions(meta,duration,preview=False):
+    validate(meta,preview)
     events=[]
     for group in meta["groups"]:
         rows=[group[:2],group[2:]] if len(group)>=3 else [group]
