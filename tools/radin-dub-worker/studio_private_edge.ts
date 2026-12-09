@@ -1,3 +1,4 @@
+import {readStudioVideoMetadata,guardStudioFrame,studioVideoMatchesReceipt} from "./studio_video_info.mjs";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {getStudioDraft} from "./studio_bot_contract.mjs";
 import {makeStudioPreview} from "./studio_bot_orchestrator.mjs";
@@ -20,6 +21,10 @@ async function studioReadObject(bucket,path){
  const r=await bucket.download(path);
  if(!r.data||r.error)throw Error("studio_storage_read_unavailable");
  return r.data;
+}
+async function studioBlobMetadata(blob){
+ const header=readStudioVideoMetadata(new Uint8Array(await blob.slice(0,1048576).arrayBuffer()));
+ return header||readStudioVideoMetadata(new Uint8Array(await blob.arrayBuffer()));
 }
 const decoder=(s)=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const audioBucket="radin-private-voice-pilots", videoBucket="instagram-imports";
@@ -121,17 +126,26 @@ Deno.serve(async req=>{
   let output;
   const delivery=async()=>{
    if(await getLock("delivery"))return "delivery_locked";
+   const sourceBlob=await studioReadObject(vid,job.source_path);
+   const finalBlob=await studioReadObject(vid,base+"/final.mp4");
+   if(!sourceBlob||sourceBlob.size>20*1024*1024||!finalBlob||finalBlob.size>39*1024*1024)throw Error("studio_video_link_unavailable");
+   let geometry;
+   try {
+    geometry=guardStudioFrame(await studioBlobMetadata(sourceBlob),await studioBlobMetadata(finalBlob));
+   }catch{
+    const stopped=await cas(result.data.details,{state:"studio_output_frame_check_failed"});
+    return stopped?"frame_check_failed":"changed";
+   }
    const signed=await vid.createSignedUrl(base+"/final.mp4",600);
    if(signed.error||!signed.data?.signedUrl)throw Error("studio_video_link_unavailable");
    let payload,headers;
    const caption="پیش‌نمایش خصوصی دوبلهٔ رادین؛ فقط برای بازبینی. منتشر نشده است.";
    if(Number(output.metadata?.size)<=19*1024*1024){
-    payload=JSON.stringify({chat_id:actor,video:signed.data.signedUrl,supports_streaming:true,caption});
+    payload=JSON.stringify({chat_id:actor,video:signed.data.signedUrl,supports_streaming:true,...geometry,caption});
     headers={"content-type":"application/json"};
    }else{
-    const f=await studioReadObject(vid,base+"/final.mp4");
-    if(!f)throw Error("studio_video_link_unavailable");
-    const form=new FormData();form.set("chat_id",actor);form.set("video",f,"Radin-Studio-Preview.mp4");form.set("supports_streaming","true");form.set("caption",caption);
+    const form=new FormData();form.set("chat_id",actor);form.set("video",finalBlob,"Radin-Studio-Preview.mp4");form.set("supports_streaming","true");form.set("caption",caption);
+    for(const [key,value] of Object.entries(geometry))form.set(key,String(value));
     payload=form;
    }
    const current=await load();
@@ -142,8 +156,9 @@ Deno.serve(async req=>{
     const receipt=await res.json();
     if(!res.ok||!receipt.ok||receipt.result?.chat?.type!=="private"||String(receipt.result?.chat?.id)!==actor||
        !Number.isInteger(receipt.result?.message_id)||!receipt.result?.video?.file_id)throw Error("studio_delivery_unconfirmed");
-    await audit("delivered",{telegram_message_id:receipt.result.message_id});
-    return "delivered";
+    const matched=studioVideoMatchesReceipt(receipt.result.video,geometry);
+    await audit(matched?"delivered":"studio_delivery_frame_unconfirmed",{telegram_message_id:receipt.result.message_id,...geometry});
+    return matched?"delivered":"delivery_frame_unconfirmed";
    }catch{await audit("studio_delivery_unconfirmed");return "delivery_unconfirmed";}
   };
   const dispatch=async(manifest)=>{
@@ -162,8 +177,8 @@ Deno.serve(async req=>{
    try{const outcome=await driveStudioAsync({row:result.data,ready:async()=>!!(output=await existing()),readManifest:async()=>{
      const f=await studioReadObject(aud,base+"/voice.json");if(!f)return null;
      return parseCachedStudioManifest(f);},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
-    if(['exhausted','rejected','missing_audio','no_synthesis','delivery_unconfirmed'].includes(outcome)){
-     const text=outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
+    if(['exhausted','rejected','missing_audio','no_synthesis','delivery_unconfirmed','frame_check_failed','delivery_frame_unconfirmed'].includes(outcome)){
+     const text=outcome==='frame_check_failed'?'ابعاد فایل دوبله با ورودی تأیید نشد؛ برای جلوگیری از نمایش اشتباه آن را نفرستادم. صدای ذخیره‌شده دوباره ساخته نمی‌شود.':outcome==='delivery_frame_unconfirmed'?'ویدیو ارسال شد اما تلگرام ابعاد و زمان را دقیق تأیید نکرد. ارسال دوباره خودکار نیست.':outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
      await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text,reply_markup:{inline_keyboard:[[{text:'وضعیت دوبله',callback_data:'ig:fa:dub:'+id}]]}}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
     }}
    catch(e){console.error("studio queue: "+lockable(String(e?.message||"")));}
