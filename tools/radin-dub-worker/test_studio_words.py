@@ -19,6 +19,18 @@ class StudioWords(unittest.TestCase):
         p["groups"][0][1][1]=160
         with self.assertRaises(ValueError):s.validate(p)
 
+    def test_longer_narration_does_not_change_source_duration_rate_or_geometry(self):
+        if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
+        with tempfile.TemporaryDirectory() as root:
+            d=Path(root)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=360x640:duration=2:rate=25","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=2.6","voice.mp3"],cwd=d,check=True)
+            meta={"topic":"sports","groups":[[["آزمایش",1800,2200],["آخر",2250,2540]]]}
+            s.render(d,meta)
+            prob=lambda name:json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,r_frame_rate,nb_frames,duration","-of","json",name],cwd=d))["streams"][0]
+            self.assertEqual(prob("output.mp4"),prob("video.mp4"))
+            self.assertNotIn("0:00:02.54",(d/"captions.ass").read_text())
+
     def test_packet_and_render_to_mp4(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:

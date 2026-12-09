@@ -68,7 +68,7 @@ def stamp(ms):
     cs=round(ms/10)
     return f"{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}"
 
-def captions(meta,duration,preview=False):
+def captions(meta,duration,preview=False,*,timing_scale=1.):
     validate(meta,preview)
     events=[]
     for group in meta["groups"]:
@@ -86,7 +86,7 @@ def captions(meta,duration,preview=False):
                     k+=1
                 text.append("\u202b"+" ".join(line)+"\u202c")
             msg=r"\N".join(text)
-            events.append(f"Dialogue: 0,{stamp(a)},{stamp(b)},Studio,,0,0,0,,{{\\an2\\pos(360,1167)\\xshad0\\yshad10}}"+msg)
+            events.append(f"Dialogue: 0,{stamp(a*timing_scale)},{stamp(b*timing_scale)},Studio,,0,0,0,,{{\\an2\\pos(360,1167)\\xshad0\\yshad10}}"+msg)
     events.append(f"Dialogue: 1,0:00:00.00,{stamp(round(duration*1000))},Studio,,0,0,0,,"+RULE)
     return HEAD+"\n".join(events)+"\n"
 
@@ -105,23 +105,26 @@ def render(d,meta,*,encode_timeout=100):
     w,h=videos[0]["width"],videos[0]["height"]
     if not (2<=w<=1920 and 2<=h<=1920 and w*h<=2073600 and w%2==h%2==0 and 0.45<=w/h<=0.9):
         raise ValueError("vertical source")
-    ratio=max(1.,(da+.18)/ds)
-    if ratio>1.55: raise ValueError("narration too long for picture")
-    duration=math.ceil(ds*ratio*30)/30
-    (d/"captions.ass").write_text(captions(meta,duration),encoding="utf-8")
+    # Keep the source picture's original cadence and duration. Fit the narration,
+    # not the video, and apply the same time map to the word highlighting.
+    tempo=max(1.,(da+.08)/ds)
+    if tempo>1.55: raise ValueError("narration too long for picture")
+    duration=ds
+    (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
     radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
-    graph=(f"[0:v]setpts=PTS*{ratio:.8f},fps=30,tpad=stop_mode=clone:stop_duration=0.16,ass=captions.ass[v];"
-           f"[1:a]aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
+    graph=(f"[0:v]ass=captions.ass[v];"
+           f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            "[2:a]aresample=48000,volume=0.42[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
-                    "-filter_complex_threads","1","-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","1",
+                    "-filter_complex_threads","1","-filter_complex",graph,"-map","[v]","-map","[a]","-fps_mode","passthrough","-c:v","libx264","-threads","1",
                     "-preset","ultrafast","-crf","19","-maxrate","2600k","-bufsize","5200k","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
                     "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=encode_timeout,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     out=d/"output.mp4"
     report=probe(d,"output.mp4","mov")
+    if abs(float(report["format"]["duration"])-ds)>.045: raise ValueError("output duration")
     if not 0<out.stat().st_size<=39*MIB or {s.get("codec_name") for s in report["streams"]}!={"h264","aac"}:
         raise ValueError("output contract")
     return out
