@@ -1,0 +1,30 @@
+--- a/index.ts
++++ b/index.ts
+@@ -339,14 +339,25 @@
+   if(body.asset_url){if(typeof body.asset_url!=='string'||(!body.asset_url.startsWith(base+'/storage/v1/object/public/radin-graphics/')&&body.asset_url!==item.original_image_url))throw Error('watermark_source_invalid');const clean=await cleanGeneratedTemplateUrl(db,base,item.id,body.asset_url,{required:body.asset_url===item.graphic_image_url&&item.telegram_generate_graphic!==false});if(clean)return json({ok:true,url:clean,skipped:'generated_template_no_watermark'});if(body.asset_url.includes('/watermark/'))return json({ok:true,url:body.asset_url,cached:true});const out=await transform(body.asset_url,'image',0);return json({ok:true,url:out.url});}
++  const doubleLogoFiles=new Set<string>();
++  if(body.op!=='clean_templates'&&(item.telegram_subtitle_job_id||item.instagram_media?.some((m:any)=>m.subtitle_job_id))){
++   const trusted=await db.from('bot_activity').select('details').eq('item_id',item.id).eq('actor',String(item.telegram_chat_id))
++    .eq('event_type','radin_studio_private_result').eq('details->>state','delivered').eq('details->>watermark','radin-2x-v1').order('created_at',{ascending:false}).limit(20);
++   if(trusted.error)throw Error('watermark_cache_unavailable');
++   for(const row of trusted.data??[]){
++    const d=row.details;
++    if(typeof d?.telegram_file_id==='string'&&d.job_id&&(d.job_id===item.telegram_subtitle_job_id&&d.telegram_file_id===item.video_file_id||
++       item.instagram_media?.some((m:any)=>m.type==='video'&&m.subtitle_job_id===d.job_id&&m.file_id===d.telegram_file_id)))doubleLogoFiles.add(d.telegram_file_id);
++   }
++  }
+   const update:any={};let count=0;
+   const cleanGraphic=item.graphic_image_url?await cleanGeneratedTemplateUrl(db,base,item.id,item.graphic_image_url,{required:item.telegram_generate_graphic!==false}):null;
+   if(cleanGraphic&&cleanGraphic!==item.graphic_image_url){update.graphic_image_url=cleanGraphic;count++;}
+   if(item.instagram_mode==='original'&&Array.isArray(item.instagram_media)){
+    let cover=null;
+    if(item.telegram_generate_graphic&&item.graphic_image_url&&item.instagram_media.some((m:any)=>m.type==='video')){cover=cleanGraphic||item.graphic_image_url;}
+-   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=instagramFooter?INSTAGRAM_SAFE_FOOTER_VERSION:videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&m.watermark_version!==expected&&!(instagramFooter&&m.watermark_version==='radin-safe-footer-v1')){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
++   const media=[];for(let i=0;i<item.instagram_media.length;i++){const m=item.instagram_media[i],expected=instagramFooter?INSTAGRAM_SAFE_FOOTER_VERSION:videoWatermarkVersion(m);let next=m;if(body.op!=='clean_templates'&&!doubleLogoFiles.has(m.file_id)&&m.watermark_version!==expected&&!(instagramFooter&&m.watermark_version==='radin-safe-footer-v1')){const out=await transform(m.file_id,m.type==='video'?'video':'image',i);next={...m,file_id:out.file_id||out.url,watermark_version:expected};count++;}if(m.type==='video'&&cover&&next.cover!==cover){next={...next,cover};count++;}media.push(next);}update.instagram_media=media;
+   }else{
+    if(body.op!=='clean_templates'&&item.graphic_image_url&&!cleanGraphic&&!item.graphic_image_url.includes('/watermark/')){const out=await transform(item.graphic_image_url,'image',0);update.graphic_image_url=out.url;count++;}
+-   if(body.op!=='clean_templates'&&item.video_file_id){const prior=await db.from('media_watermark_jobs').select('result').eq('item_id',item.id).eq('kind','video').eq('state','ready');if(prior.error)throw Error('watermark_cache_unavailable');if(!prior.data.some((r:any)=>r.result?.file_id===item.video_file_id)){const out=await transform(item.video_file_id,'video',1);update.video_file_id=out.file_id;count++;}}
++   if(body.op!=='clean_templates'&&item.video_file_id&&!doubleLogoFiles.has(item.video_file_id)){const prior=await db.from('media_watermark_jobs').select('result').eq('item_id',item.id).eq('kind','video').eq('state','ready');if(prior.error)throw Error('watermark_cache_unavailable');if(!prior.data.some((r:any)=>r.result?.file_id===item.video_file_id)){const out=await transform(item.video_file_id,'video',1);update.video_file_id=out.file_id;count++;}}
+   }
+   if(count){const saved=await db.from('news_items').update(update).eq('id',item.id).eq('editorial_revision',item.editorial_revision).eq('published',false).not('publication_state','in','(claimed,sending,unknown,sent)').neq('review_status','rejected').select('id').maybeSingle();if(saved.error||!saved.data)throw Error('watermark_story_changed');}
+   return json({ok:true,processed:count,version:WATERMARK_VERSION});

@@ -42,4 +42,10 @@ class StudioWords(unittest.TestCase):
             with self.assertRaises(ValueError):s.receive(io.BytesIO(p[:-1]),len(p),d)
             meta=s.receive(io.BytesIO(p),len(p),d)
             self.assertTrue(s.render(d,meta).is_file())
+            frame=subprocess.check_output(["ffmpeg","-v","error","-i","output.mp4","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","-"],cwd=d)
+            def bright(x,y):
+                return max(frame[(y*360+x)*3:(y*360+x)*3+3])>60
+            self.assertGreater(sum(bright(x,y) for y in range(44,139) for x in range(224,324)),750)
+            self.assertFalse(any(bright(x,y) for y in range(44,139) for x in range(0,200)))
+
             self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)

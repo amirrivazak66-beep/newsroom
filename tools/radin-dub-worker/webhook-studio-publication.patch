@@ -1,0 +1,25 @@
+--- a/index.ts
++++ b/index.ts
+@@ -344,3 +344,22 @@
+  telegram=withTomanDisplay(db,telegram);
+  const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
++ const adopt=/^ig:fa:dpub:([a-f0-9-]{36})$/i.exec(data);
++ if(adopt){
++   await answerCallback(String(cb.id));
++   if(!ownerIds.map(String).includes(String(actor))||chat?.type!=='private'||String(chat.id)!==String(actor))return true;
++   const msg=Number(cb.message?.message_id);
++   if(!Number.isSafeInteger(msg)||msg<=0)return true;
++   const send=(text)=>telegram('sendMessage',{chat_id:chat.id,text});
++   const result=await db.rpc('adopt_radin_studio_preview',{p_actor:Number(actor),p_job:adopt[1],p_message:msg});
++   if(result.error||result.data?.ok!==true){
++     await send('این پیش‌نمایش به پیش‌نویس وصل نشد. وضعیت درخواست را بررسی کن؛ تولید دوباره یا انتشار انجام نشد.');
++     return true;
++   }
++   if(!result.data.token){
++     await send('این نسخه قبلاً ثبت شده. از پیش‌نمایش کاور برای تأیید صف استفاده کن.');
++     return true;
++   }
++   await offerPosterChoice(result.data.item_id,chat.id,result.data.token);
++   return true;
++ }
+  const dub=data.match(/^ig:fa:(dub|dgo):([a-f0-9-]{36})(?::([a-f0-9]{10}))?$/i);

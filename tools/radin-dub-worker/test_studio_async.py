@@ -14,6 +14,8 @@ def job():
 class AsyncRender(unittest.TestCase):
  def test_boundaries(self):
   self.assertEqual(len(studio_async.validate(job())[2]),1)
+  branded=job();branded["destination"]=branded["destination"].replace("final.mp4","final-brand-v1.mp4")
+  self.assertIn("final-brand-v1.mp4",studio_async.validate(branded)[1])
   for key,replace in (("video",lambda u:u.replace(studio_async.HOST,"127.0.0.1")),("video",lambda u:u.replace("/0.mp4","/%2e%2e/0.mp4")),
                       ("destination",lambda u:u.replace("final.mp4","other.mp4")),("video",lambda u:u.replace("123456789","123456700"))):
    j=job()

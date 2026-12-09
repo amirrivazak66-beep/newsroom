@@ -112,12 +112,18 @@ def render(d,meta,*,encode_timeout=100):
     duration=ds
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
     radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
-    graph=(f"[0:v]ass=captions.ass[v];"
+    logo=Path(__file__).with_name("radin-studio-watermark.png")
+    # Twice the standard 14% watermark width, using the official transparent PNG.
+    logo_width=2*max(16,int(w*.14))
+    graph=(f"[3:v]scale={logo_width}:-1,format=rgba,colorchannelmixer=aa=0.75[logo];"
+           f"[0:v][logo]overlay=x=main_w-overlay_w-{int(w*.10)}:y={int(h*.07)}:format=auto,"
+           "ass=captions.ass,format=yuv420p[v];"
            f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            "[2:a]aresample=48000,volume=0.42[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
+                    "-protocol_whitelist","file","-f","image2","-i",str(logo),
                     "-filter_complex_threads","1","-filter_complex",graph,"-map","[v]","-map","[a]","-fps_mode","passthrough","-c:v","libx264","-threads","1",
                     "-preset","ultrafast","-crf","19","-maxrate","2600k","-bufsize","5200k","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
                     "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=encode_timeout,
