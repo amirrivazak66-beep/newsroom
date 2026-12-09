@@ -8,6 +8,7 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const lockable=(x)=>x.match(/^[a-z0-9_]{1,90}$/)?.[0]||"studio_processing_failed";
 const sha=async(s)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const toID=(s)=>[s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20,32)].join("-");
+import {studioReadObject,studioOfferState} from './studio_preflight.mjs';
 const decoder=(s)=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const audioBucket="radin-private-voice-pilots", videoBucket="instagram-imports";
 
@@ -51,31 +52,28 @@ Deno.serve(async req=>{
  const idFor=async(s)=>toID(await sha(base+"/"+s));
  const stateId=await idFor("result");
  const audit=async(state,data={})=>db.from("bot_activity").upsert({
-   id:stateId,event_type:"radin_studio_private_result",actor,details:{state,...data},item_id:live.item.id
+   id:stateId,event_type:"radin_studio_private_result",actor,details:{state,job_id:id,checked_at:new Date().toISOString(),...data},item_id:live.item.id
  },{onConflict:"id"});
  const getLock=async(s)=>{
   const response=await db.from("bot_activity").select("id").eq("id",await idFor(s)).maybeSingle();
   if(response.error)throw Error("studio_lock_lookup_failed");return !!response.data;
  };
  const getLockNow=async(s)=>{
-  const r=await db.from("bot_activity").insert({id:await idFor(s),event_type:"radin_studio_private_claim",actor,details:{kind:s},item_id:live.item.id});
+  const r=await db.from("bot_activity").insert({id:await idFor(s),event_type:"radin_studio_private_claim",actor,details:{kind:s,job_id:id},item_id:live.item.id});
   return !r.error;
  };
  if(x.action==="offer"){
   const res=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
   if(res.error)return J({error:"studio_status_unavailable"},503);
-  return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state:res.data?.details?.state||"ready"});
+  let state;
+  try{state=await studioOfferState(res.data?.details?.state||"ready",getLock);}
+  catch{return J({error:"studio_status_unavailable"},503);}
+  return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state});
  }
  if(x.token!==quote)return J({error:"studio_approval_changed"},409);
  const {job,item,d}=live;
  const aud=db.storage.from(audioBucket), vid=db.storage.from(videoBucket);
- const get=async(bucket,path)=>{
-   const r=await bucket.download(path);
-   if(r.data)return r.data;
-   const code=String(r.error?.statusCode||r.error?.status||"");
-   if(code==="404"||/not found/i.test(r.error?.message||""))return null;
-   throw Error("studio_storage_read_unavailable");
- };
+ const get=studioReadObject;
  const put=async(bucket,path,data,type)=>
     !(await bucket.upload(path,data,{upsert:false,contentType:type})).error;
  const notify=async(message,extra={})=>fetch("https://api.telegram.org/bot"+bot+"/sendMessage",{
@@ -85,7 +83,7 @@ Deno.serve(async req=>{
  const topic=/درگذشت|فوت|تسلیت|حمله|کشته|حادثه|جنگ|خودکشی|قربانی/u.test(category)?"sensitive":
    /سهام|تورم|بازار|اقتصاد/u.test(category)?"economy":/مسابقه|گلزنی|فوتبال|ورزش/u.test(category)?"sports":
    /علم|فناوری|هوش مصنوعی|اینترنت|احراز هویت|رایانه/u.test(category)?"science":"general";
- const approved={text:d.text,revision:d.revision,style:d.style,maxCharacters:900,voiceId,free:true,private:true,topic};
+ const approved={text:d.text,revision:d.revision,style:d.style,maxCharacters:1000,voiceId,free:true,private:true,topic};
  const pilot=async()=>{
   try{
    if(await getLock("delivery"))return;
@@ -122,8 +120,8 @@ Deno.serve(async req=>{
     },
     generate:async q=>{
      let saved;
-     await synthesizeApprovedFreeVoice({config:{enabled:true,mode:"private_free_pilot",maxCharacters:900,voiceId},apiKey:key,
-      approval:{state:"queued",private:true,voice:voiceId,model:MARD_MODEL,approvedText:q.text,kind:"free_preview",maxToman:0,approvedCharacters:900},
+     await synthesizeApprovedFreeVoice({config:{enabled:true,mode:"private_free_pilot",maxCharacters:1000,voiceId},apiKey:key,
+      approval:{state:"queued",private:true,voice:voiceId,model:MARD_MODEL,approvedText:q.text,kind:"free_preview",maxToman:0,approvedCharacters:1000},
       lines:q.lines,claim:async()=>true,save:async(_,result)=>{saved=result;return true;}});
      return {audio:decoder(saved.audioBase64),audioBase64:saved.audioBase64,cues:saved.cues};
     },

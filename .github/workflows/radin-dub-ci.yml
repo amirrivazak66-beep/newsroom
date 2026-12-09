@@ -21,6 +21,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Test choice, stored audio and delivery
         run: node --test tests/radin-telegram-voice-picker.test.mjs tools/radin-dub-worker/test-radin-dub-finish.mjs tools/radin-dub-worker/test-radin-dub-store.mjs
+      - name: Test studio preview, cache and retry gates
+        working-directory: tools/radin-dub-worker
+        run: node --test test-studio-preflight.mjs test-studio-bot-contract.mjs test-studio-bot-orchestrator.mjs test-gold-preview-client.mjs
       - name: Test picture integrity and music mix
         working-directory: tools/radin-dub-worker
-        run: python3 -m unittest -v test_radin_dub.py
+        run: python3 -m unittest -v test_radin_dub.py test_studio_subtitle_preview.py test_studio_words.py

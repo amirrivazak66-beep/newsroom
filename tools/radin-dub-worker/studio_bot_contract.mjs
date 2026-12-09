@@ -17,7 +17,7 @@ export function getStudioDraft(job,item) {
      input.some(line=>typeof line!=="string"||!line.trim()||forbidden.test(line)))err("studio_lines");
   const lines=input.map(x=>x.trim().replace(/\s+/gu," "));
   const text=lines.join("\n");
-  if(length(text)>900||lines.some(x=>x.split(" ").some(w=>length(w)>18)))err("studio_text_too_long");
+  if(length(text)>1000||lines.some(x=>x.split(" ").some(w=>length(w)>18)))err("studio_text_too_long");
   if(!lines.some(x=>/[آ-ی]/u.test(x)))err("studio_not_persian");
   return {lines,text,characters:length(text),revision:job.source_revision,style:job.style_revision};
 }
