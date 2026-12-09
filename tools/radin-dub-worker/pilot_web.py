@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import subtitle_pilot
+import studio_words
 
 MIB = 1024 * 1024
 LIMITS = {"video.mp4": 39*MIB, "voice.wav": 9*MIB, "anchors.json": 16384}
@@ -157,12 +158,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b'{"error":"not_found"}')
 
-    def render_subtitles(self):
+    def render_subtitles(self, studio=False):
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
-        if not (0 < length <= subtitle_pilot.MAX_PACKET) or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type") != "application/octet-stream":
+        if not (0 < length <= (studio_words.MAX_PACKET if studio else subtitle_pilot.MAX_PACKET)) or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type") != "application/octet-stream":
             self.reply(400, b'{"error":"invalid_request"}')
             return
         if not SLOT.acquire(blocking=False):
@@ -172,8 +173,9 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory(prefix="radin-subtitle-") as path:
                 work = Path(path)
                 try:
-                    end = subtitle_pilot.receive(self.rfile, length, work)
-                    output = subtitle_pilot.render(work, end)
+                    engine = studio_words if studio else subtitle_pilot
+                    end = engine.receive(self.rfile, length, work)
+                    output = engine.render(work, end)
                 except subprocess.TimeoutExpired:
                     self.reply(504, b'{"error":"render_timeout"}')
                     return
@@ -193,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
@@ -201,8 +203,8 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
             self.reply(401, b'{"error":"unauthorized"}')
             return
-        if self.path == "/v1/subtitles":
-            self.render_subtitles()
+        if self.path in {"/v1/subtitles","/v1/studio-words"}:
+            self.render_subtitles(studio=self.path == "/v1/studio-words")
             return
         studio = self.path == "/v1/studio-preview"
         topic = self.headers.get("X-Radin-Topic", "general")

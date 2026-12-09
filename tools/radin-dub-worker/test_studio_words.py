@@ -1,0 +1,33 @@
+import io, json, shutil, struct, subprocess, tempfile, unittest
+from pathlib import Path
+import studio_words as s
+
+class StudioWords(unittest.TestCase):
+    def config(self):
+        return {"topic":"science","groups":[[["این",0,200],["آزمایش",200,580],["است",600,900]]]}
+
+    def test_text_safety(self):
+        for token in ("{\\p1}","متن\u202e","دو واژه","a\n"):
+            p=self.config()
+            p["groups"][0][0][0]=token
+            with self.assertRaises(ValueError):s.validate(p)
+
+    def test_timing_and_gold_line(self):
+        p=self.config()
+        self.assertIn(s.RULE,s.captions(p,1.8))
+        self.assertIn(r"{\1c&H0038CFFF&}",s.captions(p,1.8))
+        p["groups"][0][1][1]=160
+        with self.assertRaises(ValueError):s.validate(p)
+
+    def test_packet_and_render_to_mp4(self):
+        if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
+        with tempfile.TemporaryDirectory() as root:
+            d=Path(root)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=size=360x640:duration=2:rate=30","-an","-c:v","libx264","input.mp4"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=1.5","input.mp3"],cwd=d,check=True)
+            m=json.dumps(self.config()).encode(); a=(d/"input.mp3").read_bytes()
+            p=struct.pack(">II",len(m),len(a))+m+a+(d/"input.mp4").read_bytes()
+            with self.assertRaises(ValueError):s.receive(io.BytesIO(p[:-1]),len(p),d)
+            meta=s.receive(io.BytesIO(p),len(p),d)
+            self.assertTrue(s.render(d,meta).is_file())
+            self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
