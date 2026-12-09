@@ -1,0 +1,43 @@
+import {getStudioDraft,studioPacket,toStudioWordGroups} from "./studio_bot_contract.mjs";
+
+// A delivery receipt is independent of audio and output storage. The caller must implement
+// compare-and-set locks durably. A failed render may be resumed from cached audio only.
+export async function makeStudioPreview({
+  job,item,approved,voiceId,readSource,receipts,generate,render,send
+}){
+  const d=getStudioDraft(job,item);
+  if(!approved||approved.text!==d.text||approved.revision!==d.revision||approved.style!==d.style||
+    approved.voiceId!==voiceId||approved.free!==true||approved.private!==true||
+    !Number.isInteger(approved.maxCharacters)||approved.maxCharacters<d.characters)
+    throw Error("studio_approval_changed");
+  if(await receipts.wasDelivered(approved))return {state:"already_delivered"};
+  const source=await readSource();
+  // Check input container before authorization is consumed.
+  if(!(source instanceof Uint8Array)||source.length<32||source.length>20*1024*1024||
+     String.fromCharCode(...source.subarray(4,8))!=="ftyp")throw Error("studio_source_invalid");
+  let output=await receipts.getVideo(approved);
+  if(!output){
+    let voice=await receipts.getAudio(approved);
+    if(!voice){
+      if(await receipts.claimSynthesis(approved)!==true)throw Error("studio_synthesis_unconfirmed");
+      voice=await generate(d);
+      if(await receipts.saveAudio(approved,voice)!==true)throw Error("studio_audio_save_unconfirmed");
+    }
+    const groups=toStudioWordGroups(voice.cues);
+    const packet=studioPacket(source,voice.audio,groups,approved.topic);
+    if(await receipts.claimRender(approved)!==true)throw Error("studio_render_already_pending");
+    try{
+      output=await render(packet);
+      if(!(output instanceof Uint8Array)||output.length<32||output.length>39*1024*1024||
+         String.fromCharCode(...output.subarray(4,8))!=="ftyp")throw Error("studio_render_invalid");
+      if(await receipts.saveVideo(approved,output)!==true)throw Error("studio_video_save_unconfirmed");
+    }finally{
+      await receipts.finishRender(approved);
+    }
+  }
+  if(await receipts.claimDelivery(approved)!==true)throw Error("studio_delivery_unconfirmed");
+  const receipt=await send(output);
+  if(receipt?.confirmed!==true)throw Error("studio_delivery_unconfirmed");
+  if(await receipts.saveDelivery(approved,receipt)!==true)throw Error("studio_delivery_receipt_unconfirmed");
+  return {state:"delivered"};
+}
