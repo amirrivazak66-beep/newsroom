@@ -1,0 +1,22 @@
+--- a/index.ts
++++ b/index.ts
+@@ -0,0 +1 @@
++import { goldPreviewDefault,goldPreviewPath,renderGoldPreview } from './gold_preview_client.mjs';
+@@ -88 +89 @@
+-function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
++function subtitleStyledPath(job){if(goldPreviewDefault(job)&&job.render_progress?.goldline===true)return goldPreviewPath(job.id);return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
+@@ -227,2 +228,9 @@
+-   const path=subtitleStyledPath(job),stored=await db.storage.from('instagram-imports').download(path);if(stored.data){const b=new Uint8Array(await stored.data.arrayBuffer());if(mp4TrackKinds(b).audio){await save({state:'rendered',output_path:path,rendered_style_revision:job.style_revision||0});return;}}
+-   const bytes=await source(),content=subtitleEditedContent(job),srt=persianSrt(content.segments,content.lines);external=true;const output=await render(bytes,srt,job.id,{style:subtitleStyle(job.subtitle_style||{}),revision:job.style_revision||0,progress:job.render_progress||{},batchSize:1});if(output?.pending===true){await save({state:'translated',render_progress:{...output.progress,recoveries:Number(job.render_progress?.recoveries||0)},error_code:null});return;}const r=await db.storage.from('instagram-imports').upload(path,output,{contentType:'video/mp4',upsert:true});if(r.error)throw Error('video_render_receipt_uncertain');await save({state:'rendered',output_path:path,rendered_style_revision:job.style_revision||0});return;
++   const gold=goldPreviewDefault(job),path=gold?goldPreviewPath(job.id):subtitleStyledPath(job);
++   const layout=gold?{render_progress:{goldline:true}}:{};
++   const stored=await db.storage.from('instagram-imports').download(path);if(stored.data){const b=new Uint8Array(await stored.data.arrayBuffer());const t=mp4TrackKinds(b);if(t.audio&&t.video){await save({state:'rendered',output_path:path,rendered_style_revision:job.style_revision||0,error_code:null,...layout});return;}}
++   const bytes=await source(),content=subtitleEditedContent(job),srt=persianSrt(content.segments,content.lines);
++   let output;
++   if(gold){try{output=await renderGoldPreview(bytes,srt,{fetcher,env,readBounded:wmBoundedBytes,trackKinds:mp4TrackKinds});}
++     catch(e){const count=Number(job.render_progress?.goldlineRetries||0);
++       if((e?.message==='gold_preview_temporary'||e?.name==='TimeoutError')&&count<2){await save({state:'translated',render_progress:{goldlineRetries:count+1},error_code:null});return;}throw e;}
++   }else{external=true;output=await render(bytes,srt,job.id,{style:subtitleStyle(job.subtitle_style||{}),revision:job.style_revision||0,progress:job.render_progress||{},batchSize:1});}if(output?.pending===true){await save({state:'translated',render_progress:{...output.progress,recoveries:Number(job.render_progress?.recoveries||0)},error_code:null});return;}const r=await db.storage.from('instagram-imports').upload(path,output,{contentType:'video/mp4',upsert:true});if(r.error)throw Error('video_render_receipt_uncertain');await save({state:'rendered',output_path:path,rendered_style_revision:job.style_revision||0,error_code:null,...layout});return;
+@@ -255 +263 @@
+- const jobResult=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,source_revision,style_revision,rendered_style_revision,output_path,output_file_id')
++ const jobResult=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,source_revision,style_revision,rendered_style_revision,output_path,output_file_id,render_progress')
