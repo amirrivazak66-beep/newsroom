@@ -1,7 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {decorateStorySvg,rasterStoryWithDecoration,storyTopic} from '../supabase/functions/radin-instagram-export/story-decoration.mjs';
+import {renderStoryPng} from '../supabase/functions/radin-instagram-export/story-template.mjs';
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><text>keep</text></svg>';
+test('story rendering retries the base template when its decoration cannot render',()=>{
+ const attempts=[];
+ const result=renderStoryPng({
+  imageData:'data:image/png;base64,AAAA',
+  title:'خبر فناوری',
+  summary:'خلاصهٔ خبر برای بازبینی',
+ },source=>{
+  attempts.push(source);
+  if(source.includes('data-radin-story-decoration='))throw Error('decoration failed');
+  return Uint8Array.of(137,80,78,71);
+ });
+ assert.equal(attempts.length,2);
+ assert.match(attempts[0],/data-radin-story-decoration=/);
+ assert.doesNotMatch(attempts[1],/data-radin-story-decoration=/);
+ assert.deepEqual(result,Uint8Array.of(137,80,78,71));
+});
 test('selects story accents across subjects and graphic types',()=>{
  for(const [text,family,k] of [['هورمون‌های شادی','','brain'],['اقتصاد','','economy'],['', 'map','map'],['','photo','photo'],['ورزش','','sports'],['','diagram','network'],['فناوری','','science']])assert.equal(storyTopic(text,family),k);
 });

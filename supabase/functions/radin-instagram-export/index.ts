@@ -4,7 +4,7 @@ import { loadTrialBrand, buildTrialBrandSvg } from "../_shared/trial-branding.mj
 import { generateStoryArt, generateCreativeCover, STORY_ART_MODEL } from "./story-art.mjs";
 import { summarizeStory, validateStorySummary, STORY_SUMMARY_MODEL } from "./story-summary.mjs";
 import { budgetedAiFetch } from "../_shared/ai.ts";
-import { buildStorySvg } from "./story-template.mjs";
+import { renderStoryPng } from "./story-template.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { Resvg, initWasm } from "npm:@resvg/resvg-wasm@2.6.2";
@@ -175,7 +175,7 @@ Deno.serve(async (req: Request) => {
     for(const result of completed)if(result.status === "rejected")throw result.reason;
     const artData = (completed[0] as PromiseFulfilledResult<string>).value;
     const storySummary = (completed[1] as PromiseFulfilledResult<string>).value;
-    let svg: string;
+    let svg: string | null = null;
     if(mode === "creative") {
       const creativePath = "instagram/creative/" + item.id + "-" + artFingerprint + ".jpg";
       const cached = await db.storage.from("radin-graphics").download(creativePath);
@@ -196,18 +196,23 @@ Deno.serve(async (req: Request) => {
         if(saved.error)throw new Error("ذخیره کاور خلاقانه ناموفق بود.");
       }
       svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><image href="'+creativeData+'" width="1080" height="1920" preserveAspectRatio="xMidYMid slice"/></svg>';
-    } else svg = buildStorySvg({imageData, title: cleanTitle, summary: storySummary, artData, variant});
+    }
 
     if(trialBrand && mode!=="creative")svg=buildTrialBrandSvg({brand:trialBrand,imageData,title:cleanTitle,summary:storySummary,height:1920});
-    if(trialBrand && mode==="creative")svg=svg.replace('</svg>','<rect x="850" y="70" width="170" height="130" rx="15" fill="#fff"/><image href="'+trialBrand.logoData+'" x="860" y="80" width="150" height="110" preserveAspectRatio="xMidYMid meet"/></svg>');
-    const storyPng = new Resvg(svg, {
-      fitTo: { mode: "width", value: 1080 },
-      font: { fontBuffers, defaultFontFamily: "Vazirmatn", sansSerifFamily: "Vazirmatn", loadSystemFonts: false },
-      languages: ["fa", "en"],
-      textRendering: 1,
-    }).render().asPng();
-
-    if (storyPng.length < 10000) throw new Error("Story rendering produced an incomplete image");
+    if(trialBrand && mode==="creative" && svg)svg=svg.replace('</svg>','<rect x="850" y="70" width="170" height="130" rx="15" fill="#fff"/><image href="'+trialBrand.logoData+'" x="860" y="80" width="150" height="110" preserveAspectRatio="xMidYMid meet"/></svg>');
+    const raster = (source: string) => {
+      const png = new Resvg(source, {
+        fitTo: { mode: "width", value: 1080 },
+        font: { fontBuffers, defaultFontFamily: "Vazirmatn", sansSerifFamily: "Vazirmatn", loadSystemFonts: false },
+        languages: ["fa", "en"],
+        textRendering: 1,
+      }).render().asPng();
+      if (png.length < 10000) throw new Error("Story rendering produced an incomplete image");
+      return png;
+    };
+    const storyPng = svg
+      ? raster(svg)
+      : renderStoryPng({imageData, title: cleanTitle, summary: storySummary, artData, variant}, raster);
 
     const storagePath = "instagram/story/" + item.id + "-reel-v5-" + mode + "-" + variant + "-" + Date.now() + "-1080x1920.png";
     const { error: uploadError } = await db.storage
