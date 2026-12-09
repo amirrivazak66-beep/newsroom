@@ -1,0 +1,10 @@
+--- a/index.ts
++++ b/index.ts
+@@ -284 +284,6 @@
+- if(!['','{}'].includes(body.trim())){let input:any;try{input=JSON.parse(body);}catch{return json({error:'invalid_request'},400);}if(input&&Object.keys(input).length===2&&typeof input.reviewed_preview_job==='string'&&Number.isSafeInteger(input.actor)){
++ if(!['','{}'].includes(body.trim())){let input:any;try{input=JSON.parse(body);}catch{return json({error:'invalid_request'},400);}if(input&&Object.keys(input).length===1&&input.studio_tick===true){
++    const access=cron?await db.rpc('verify_radin_cron_secret',{candidate:cron}):null;
++    if(!access||access.error||access.data!==true||!secret)return json({error:'Unauthorized'},401);
++    try{const tick=await fetch(url+'/functions/v1/radin-video-studio-private',{method:'POST',headers:{authorization:'Bearer '+key,'x-radin-telegram-secret':secret,'content-type':'application/json'},body:JSON.stringify({action:'tick'}),redirect:'error',signal:AbortSignal.timeout(12000)});return json({ok:tick.ok,studio_status:tick.status},tick.ok?202:503);}
++    catch{return json({error:'studio_tick_unavailable'},503);}
++   }if(input&&Object.keys(input).length===2&&typeof input.reviewed_preview_job==='string'&&Number.isSafeInteger(input.actor)){
