@@ -1,5 +1,6 @@
 """Authenticated, bounded smoke-test endpoint. Never invokes paid APIs."""
 import hmac
+import re
 import os
 import shutil
 import socket
@@ -20,14 +21,116 @@ RENDER = Path(__file__).with_name("render_dub.py")
 SLOT = threading.BoundedSemaphore(1)
 TOPICS = {"general", "science", "economy", "culture", "sports"}
 
-def unpack(bundle, directory):
+
+# Isolated vertical studio pilot. Only fixed filenames, structured timing and
+# the approved ASS subset are accepted. FFmpeg never receives a user command.
+STUDIO = {"video.mp4": 20*MIB, "voice.mp3": 3*MIB, "bed.wav": 10*MIB,
+          "captions.ass": 64*1024}
+STUDIO_HEAD = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 720
+PlayResY: 1280
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Studio,Noto Sans Arabic,140,&H00FFFFFF,&H0000CFFF,&H00000000,&H4A000000,-1,0,0,0,100,100,0,0,1,9,10,2,36,36,165,-1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+TS = r"0:00:([0-5][0-9])\.([0-9]{2})"
+TEXT_TAG = re.compile(r"^\{\\an2\\pos\(360,1167\)\\xshad0\\yshad10\\blur0\.45(?:\\fad\((?:55,0|55,50|0,50)\))?\}")
+RULE = r"{\an7\pos(269,1187)\bord0\shad0\blur0.35\1c&H0038CFFF&\p1}m 4 0 l 178 0 b 183 0 183 8 178 8 l 4 8 b -1 8 -1 0 4 0"
+SRC = (0, 6, 11.75, 14.45, 20.25, 27, 32, 36, 41.566667)
+DST = (0, 11.38, 15.16, 19.36, 24.52, 34.48, 36.86, 41.16, 48.65)
+
+def check_studio_ass(raw):
+    if not raw.startswith(STUDIO_HEAD):
+        raise ValueError("unexpected studio style")
+    rows = raw[len(STUDIO_HEAD):].splitlines()
+    if not 2 <= len(rows) <= 236:
+        raise ValueError("studio event count")
+    prior = [0, 0]
+    for row in rows:
+        hit = re.fullmatch(r"Dialogue: ([01]),"+TS+","+TS+r",Studio,,0,0,0,,(.{1,650})", row)
+        if not hit:
+            raise ValueError("studio event")
+        layer, sec1, ms1, sec2, ms2, body = hit.groups()
+        start, stop = int(sec1)*100+int(ms1), int(sec2)*100+int(ms2)
+        idx = int(layer)
+        if not prior[idx] <= start < stop <= 4865:
+            raise ValueError("studio timing")
+        prior[idx] = stop
+        if idx:
+            if body != RULE:
+                raise ValueError("unexpected drawing")
+        else:
+            body, n = TEXT_TAG.subn("", body, count=1)
+            for tag in (r"{\1c&H0038CFFF&}", r"{\1c&H00FFFFFF&}"):
+                body = body.replace(tag, "")
+            if n != 1 or not 1 <= len(body.split(r"\N")) <= 2:
+                raise ValueError("studio text lines")
+            for line in body.split(r"\N"):
+                if not re.fullmatch(r"[\u202b][^{}\\<>\x00-\x1f\u202a-\u202e]{1,140}[\u202c]", line):
+                    raise ValueError("studio text")
+    if min(prior) < 4700:
+        raise ValueError("incomplete studio")
+
+def studio_render(work):
+    check_studio_ass((work/"captions.ass").read_text(encoding="utf-8"))
+    import json
+    def probe(name, entries):
+        data = subprocess.run(
+            ["ffprobe","-v","error","-protocol_whitelist","file","-show_entries",entries,
+             "-of","json",name], cwd=work, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, check=True, timeout=6)
+        return json.loads(data.stdout)
+    info = probe("video.mp4","stream=codec_type,width,height:format=duration")
+    vid = [x for x in info["streams"] if x.get("codec_type")=="video"]
+    if len(vid)!=1 or (vid[0].get("width"),vid[0].get("height"))!=(720,1280) or not 41.5<=float(info["format"]["duration"])<=41.8:
+        raise ValueError("unexpected vertical source")
+    for name in ("voice.mp3","bed.wav"):
+        if not 48<=float(probe(name,"format=duration")["format"]["duration"])<=50:
+            raise ValueError("unexpected audio duration")
+    expr = str(DST[-1])
+    for i in reversed(range(len(SRC)-1)):
+        a,b=SRC[i:i+2]
+        c,d=DST[i:i+2]
+        expr=f"if(lt(T,{b:.6f}),{c:.6f}+(T-{a:.6f})*{(d-c)/(b-a):.8f},{expr})"
+    graph = (
+        f"[0:v]settb=AVTB,setpts='{expr}/TB',fps=30,tpad=stop_mode=clone:stop_duration=0.15,"
+        "trim=duration=48.65,ass=captions.ass[v];"
+        "[1:a]aresample=48000,volume=4dB,alimiter=limit=0.88:latency=true,"
+        "apad=whole_dur=48.65,asplit=2[voice][side];"
+        "[2:a]aresample=48000,volume=0.34[bed];"
+        "[bed][side]sidechaincompress=threshold=0.035:ratio=4:attack=23:release=310[ducked];"
+        "[voice][ducked]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:latency=true[a]"
+    )
+    subprocess.run(
+        ["ffmpeg","-v","error","-nostdin","-y","-threads","2","-protocol_whitelist","file",
+         "-f","mov","-i","video.mp4","-protocol_whitelist","file","-f","mp3","-i","voice.mp3",
+         "-protocol_whitelist","file","-f","wav","-i","bed.wav","-filter_complex_threads","1",
+         "-filter_complex",graph,"-map","[v]","-map","[a]","-c:v","libx264","-threads","2",
+         "-preset","veryfast","-crf","16","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",
+         "-movflags","+faststart","-t","48.65","output.mp4"],cwd=work,check=True,
+        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90)
+    meta=probe("output.mp4","stream=codec_type,codec_name,width,height:format=duration")
+    if {s.get("codec_name") for s in meta["streams"]}!={"h264","aac"} or not 48.6<=float(meta["format"]["duration"])<=48.75:
+        raise ValueError("studio output contract")
+    return work/"output.mp4"
+
+
+def unpack(bundle, directory, limits=LIMITS, required=None):
+    required = required or {"video.mp4", "voice.wav"}
     with zipfile.ZipFile(bundle) as archive:
         members = archive.infolist()
         names = {m.filename for m in members}
-        if not {"video.mp4", "voice.wav"} <= names <= LIMITS.keys() or len(members) != len(names):
+        if not required <= names <= limits.keys() or len(members) != len(names):
             raise ValueError("invalid input names")
         for member in members:
-            if member.compress_type != zipfile.ZIP_STORED or not 0 < member.file_size <= LIMITS[member.filename]:
+            if member.compress_type != zipfile.ZIP_STORED or not 0 < member.file_size <= limits[member.filename]:
                 raise ValueError("invalid input size/type")
             with archive.open(member) as source, (directory/member.filename).open("wb") as target:
                 shutil.copyfileobj(source, target, 64*1024)
@@ -90,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
@@ -101,12 +204,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/subtitles":
             self.render_subtitles()
             return
+        studio = self.path == "/v1/studio-preview"
         topic = self.headers.get("X-Radin-Topic", "general")
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
-        if (not 0 < length <= PACKET_LIMIT or self.headers.get("Transfer-Encoding")
+        if (not 0 < length <= (sum(STUDIO.values())+4096 if studio else PACKET_LIMIT) or self.headers.get("Transfer-Encoding")
                 or self.headers.get("Content-Type") != "application/zip" or topic not in TOPICS):
             self.reply(400, b'{"error":"invalid_request"}')
             return
@@ -125,12 +229,31 @@ class Handler(BaseHTTPRequestHandler):
                                 raise ValueError("truncated")
                             f.write(chunk)
                             length -= len(chunk)
-                    unpack(bundle, work)
+                    unpack(bundle, work, STUDIO, STUDIO.keys()) if studio else unpack(bundle, work)
                 except (ValueError, RuntimeError, EOFError, zipfile.BadZipFile, socket.timeout):
                     self.reply(400, b'{"error":"invalid_input"}')
                     return
                 bundle.unlink()
                 output = work/"output.mp4"
+                if studio:
+                    try:
+                        result = studio_render(work)
+                        if not 0 < result.stat().st_size <= 39*MIB:
+                            raise ValueError("studio output size")
+                    except subprocess.TimeoutExpired:
+                        self.reply(504, b'{"error":"render_timeout"}')
+                        return
+                    except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
+                        self.reply(422, b'{"error":"studio_render_rejected"}')
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "video/mp4")
+                    self.send_header("Content-Length", str(result.stat().st_size))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    with result.open("rb") as f:
+                        shutil.copyfileobj(f, self.wfile, 64*1024)
+                    return
                 cmd = [sys.executable, str(RENDER), "--video", str(work/"video.mp4"),
                        "--voice", str(work/"voice.wav"), "--output", str(output), "--topic", topic]
                 if (work/"anchors.json").exists():
