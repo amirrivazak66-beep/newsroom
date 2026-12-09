@@ -10,12 +10,33 @@ POSTER_COPY_SCHEMA.schema.properties.caption.maxLength=3500;
 POSTER_COPY_SCHEMA.schema.properties.slides.items.properties.text.maxLength=1800;
 export function posterBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
 const normalizedDigits=s=>String(s).replace(/[۰-۹٠-٩]/g,c=>'0123456789'['۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(c)%10]);
+// An unsupported count introduced by the model is removable only when duplicated
+// as an optional highlight and as a lexical list prefix on the optional summary.
+export function salvageDecorativeListCount(p, unsupportedKeys) {
+ const summary=typeof p?.summary==="string"?p.summary:"", highlight=typeof p?.highlight==="string"?p.highlight:"";
+ const hasNumericPrefix=/^\s*([0-9۰-۹٠-٩]{1,2})\s+(فعالیت|نکته|مورد|راهکار|ایده|روش|نمونه)(?:‌?های)?(?=\s|$)/u;
+ const a=hasNumericPrefix.exec(summary),b=hasNumericPrefix.exec(highlight);
+ if(!a||!b||a[2]!==b[2]||! /^(?:\s+اصلی)?\s+که(?:\s|$)/u.test(summary.slice(a[0].length)))return p;
+ const sk=unsupportedKeys(a[1]),hk=unsupportedKeys(b[1]);
+ if(sk.length!==1||hk.length!==1||sk[0]!==hk[0]||unsupportedKeys(summary.slice(a[0].length)).length||
+    unsupportedKeys(highlight.slice(b[0].length)).length||unsupportedKeys(p.highlight_label).length)return p;
+ // Preserve all following content exactly, including qualifiers. No core text or numbers change.
+ return {...p,summary:a[2]+"‌های"+summary.slice(a[0].length),highlight:"",highlight_label:""};
+}
 export function validatePosterCopy(value,job){
  const count=job.input_snapshot.media.length;
  if(!value||!Array.isArray(value.slides)||value.slides.length!==count||!Array.isArray(value.posters)||value.posters.length!==job.output_count||typeof value.caption!=='string'||value.caption.length<12||value.caption.length>3500)throw Error('poster_copy_invalid');
  for(let i=0;i<count;i++){const s=value.slides[i];if(s.index!==i+1||typeof s.text!=='string'||s.text.length>1800||s.unreadable!==false)throw Error('poster_slide_unreadable');}
  const source=[job.input_snapshot.caption,job.input_snapshot.source_caption,...value.slides.map(s=>s.text)].join('\n');
  const numbers=new Set(normalizedDigits(source).match(/\d+(?:[.,٫٬]\d+)*/g)||[]);
+ const unsupported=text=>[...new Set((normalizedDigits(text).match(/\d+(?:[.,٫٬]\d+)*/g)||[]).filter(key=>!numbers.has(key)))];
+ const removals=[];
+ value={...value,posters:value.posters.map((p,index)=>{
+  const updated=salvageDecorativeListCount(p,unsupported);
+  if(updated!==p)removals.push({field:'summary',poster_index:index+1,reason:'decorative_count_not_supported'});
+  return updated;
+ })};
+ if(removals.length)value.editorial_omissions=[...(Array.isArray(value.editorial_omissions)?value.editorial_omissions:[]),...removals];
  for(const p of value.posters){
   if(!Number.isInteger(p.source_index)||p.source_index<1||p.source_index>count)throw Error('poster_source_invalid');
   for(const [key,max] of [['headline',140],['body',600],['highlight',60],['highlight_label',120]])if(typeof p[key]!=='string'||p[key].length>max)throw Error('poster_copy_too_long');
@@ -68,7 +89,7 @@ export function posterCopyFromReceipt(receipt,job){
  return validatePosterCopy(JSON.parse(text),job);
 }
 export async function recoverStoredPosterCopy(db,job){
- if(job?.state!=='failed'||!['poster_copy_too_long','poster_text_does_not_fit','poster_word_too_long'].includes(job.error_code)||!job.provider_receipt)return false;
+ if(job?.state!=='failed'||!['poster_copy_too_long','poster_text_does_not_fit','poster_word_too_long','poster_number_not_in_source'].includes(job.error_code)||!job.provider_receipt)return false;
  let copy;try{copy=posterCopyFromReceipt(job.provider_receipt,job);}catch{return false;}
  const result=await db.from('instagram_poster_jobs').update({copy,state:'review',error_code:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('actor_id',job.actor_id).eq('state','failed').eq('error_code',job.error_code).eq('updated_at',job.updated_at).select('id').maybeSingle();
  if(result.error||!result.data)return false;
