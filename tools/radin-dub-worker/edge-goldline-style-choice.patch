@@ -1,0 +1,11 @@
+--- a/index.ts
++++ b/index.ts
+@@ -89,1 +89,1 @@
+-function subtitleStyledPath(job){if(goldPreviewDefault(job)&&job.render_progress?.goldline===true)return goldPreviewPath(job.id);return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
++function subtitleStyledPath(job){if(goldPreviewDefault(job)&&job.render_progress?.goldline===true)return goldPreviewPath(job.id,Number(job.style_revision||0));return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
+@@ -228,1 +228,1 @@
+-   const gold=goldPreviewDefault(job),path=gold?goldPreviewPath(job.id):subtitleStyledPath(job);
++   const gold=goldPreviewDefault(job),path=gold?goldPreviewPath(job.id,Number(job.style_revision||0)):subtitleStyledPath(job);
+@@ -263,1 +263,1 @@
+- const jobResult=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,source_revision,style_revision,rendered_style_revision,output_path,output_file_id,render_progress')
++ const jobResult=await db.from('video_persian_jobs').select('id,item_id,actor_id,state,source_revision,style_revision,rendered_style_revision,output_path,output_file_id,render_progress,subtitle_style')

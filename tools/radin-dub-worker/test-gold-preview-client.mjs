@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {goldPreviewDefault,goldPreviewPath,renderGoldPreview} from './gold_preview_client.mjs';
+const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+test('GoldLine default remains after subtitle text edits; explicit theme uses its own renderer',()=>{assert.equal(goldPreviewDefault({style_revision:3,subtitle_style:{}}),true);assert.equal(goldPreviewDefault({style_revision:3,subtitle_style:{theme:'plain'}}),false);assert.equal(goldPreviewDefault({subtitle_style:{theme:'red'}}),false);assert.match(goldPreviewPath(id,3),/goldline-style-3/);assert.match(goldPreviewPath(id,0),/goldline-v1/);assert.throws(()=>goldPreviewPath('../../x'));});
+test('authorized binary packet has actual content length and tracks must be present',async()=>{const out=await renderGoldPreview(new Uint8Array([0,5]),'abc',{env:()=>'scoped',fetcher:async(url,a)=>{assert.match(url,/\/v1\/studio-subtitles$/);assert.equal(a.headers['content-length'],'9');assert.equal(new DataView(await a.body.arrayBuffer()).getUint32(0),3);return new Response('mp4',{headers:{'content-type':'video/mp4'}});},readBounded:async(r)=>new Uint8Array(await r.arrayBuffer()),trackKinds:()=>({video:true,audio:true})});assert.equal(out.length,3);});

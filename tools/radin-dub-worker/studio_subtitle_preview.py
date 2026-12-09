@@ -58,7 +58,7 @@ def render(directory, end):
     (directory/"captions.ass").write_text(studio_words.captions(meta,duration,preview=True),encoding="utf-8")
     command=["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","input.mp4",
              "-filter_threads","1","-vf","ass=captions.ass","-map","0:v:0","-map","0:a:0","-c:v","libx264","-threads","1",
-             "-preset","ultrafast","-crf","18","-pix_fmt","yuv420p","-c:a"]
+             "-preset","ultrafast","-crf","20","-maxrate","2200k","-bufsize","4400k","-pix_fmt","yuv420p","-c:a"]
     command += ["copy"] if audio[0].get("codec_name")=="aac" else ["aac","-b:a","160k"]
     subprocess.run(command+["-movflags","+faststart","output.mp4"],cwd=directory,check=True,timeout=125,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
