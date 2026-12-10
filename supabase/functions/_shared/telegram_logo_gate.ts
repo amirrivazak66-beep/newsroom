@@ -21,7 +21,7 @@ export async function inspectTelegramPublicationLogo(db:any,itemId:string,{actor
   const end=Date.now()+105000;
   const signal=()=>AbortSignal.timeout(Math.max(1,end-Date.now()));
   const base=new URL(Deno.env.get("SUPABASE_URL")||"");
-  const token=Deno.env.get("BOT_TOKEN")||"";
+  const token=(Deno.env.get("BOT_TOKEN")||"").trim();
   const cloud=Deno.env.get("CLOUDINARY_CLOUD_NAME")||"";
   const renderToken=Deno.env.get("RADIN_RENDER_TOKEN")||Deno.env.get("RADIN_RENDER_PILOT_TOKEN")||Deno.env.get("RENDER_PILOT_TOKEN")||Deno.env.get("RADIN_SUBTITLE_RENDER_TOKEN")||"";
   const work:Medium[]=[];
