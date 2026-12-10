@@ -42,7 +42,8 @@ Deno.serve(async req=>{
  const voiceId=env("RADIN_PRIVATE_DESIGNED_VOICE_ID")||"bxVBiHxj09PijwsG7yy8";
  const renderUrl="https://newsroom-c9x7.onrender.com/v1/studio-words";
  const asyncUrl="https://newsroom-c9x7.onrender.com/v1/studio-async";
- const bedUrl="https://newsroom-c9x7.onrender.com/v1/studio-bed";
+ const bedUrl="https://radin-original-bed-canary-d10.onrender.com/v1/studio-bed";
+ const bedToken=env("RADIN_ORIGINAL_BED_WORKER_TOKEN");
  const text=await req.text();if(text.length>200)return J({error:"invalid_request"},400);
  let x;try{x=JSON.parse(text);}catch{return J({error:"invalid_request"},400);}
  const db=createClient(url,service,{auth:{persistSession:false}});
@@ -65,7 +66,7 @@ Deno.serve(async req=>{
  const actor=String(x.actor||""),id=String(x.id||"");
  if(x.music!==undefined&&x.music!=="original")return J({error:"invalid_request"},400);
  const wantsOriginal=x.music==="original";
- if(wantsOriginal&&!originalAllowed())return J({error:"studio_original_bed_disabled"},503);
+ if(wantsOriginal&&(!originalAllowed()||bedToken.length<32||bedToken===renderToken))return J({error:"studio_original_bed_disabled"},503);
  const artifact=wantsOriginal?originalArtifact:legacyArtifact;
  const musicButton=(jobId)=>"ig:fa:"+(wantsOriginal?"dubo":"dub")+":"+jobId;
  if(!uuid.test(id)||!/^[0-9]{5,15}$/.test(actor)||!["offer","run","resume"].includes(x.action))return J({error:"invalid_request"},400);
@@ -167,17 +168,17 @@ Deno.serve(async req=>{
      if(source.error||dest.error)throw Error("studio_bed_storage_unavailable");
      const recorded=await cas(current,{state:"studio_bed_waiting",not_before:now+520000});
      if(!recorded)return;
-     const res=await fetch(bedUrl,{method:"POST",headers:{authorization:"Bearer "+renderToken,"content-type":"application/json"},
+     const res=await fetch(bedUrl,{method:"POST",headers:{authorization:"Bearer "+bedToken,"content-type":"application/json"},
        body:JSON.stringify({video:source.data.signedUrl,destination:dest.data.signedUrl,key:base}),redirect:"error",signal:AbortSignal.timeout(18000)});
      // A definite busy refusal is safe to retry; an uncertain receipt is not dispatched again during the lease.
-     if(res.status===503){
+     if([400,401,403,404,503].includes(res.status)){
        const response=await res.json().catch(()=>({}));
-       if(response.error==="original_bed_unavailable"){
+       if(res.status!==503||response.error==="original_bed_unavailable"){
         if(await cas(recorded,{state:"studio_original_bed_failed"})){
          await fetch("https://api.telegram.org/bot"+bot+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},
           body:JSON.stringify({chat_id:actor,text:"سرویس جداسازی آماده نیست. دوبله یا موسیقی جایگزین اجرا نشد."}),signal:AbortSignal.timeout(8000),redirect:"error"}).catch(()=>{});
         }
-       }else await cas(recorded,{not_before:Date.now()+65000});
+       }else if(["busy","worker_unavailable"].includes(response.error)) await cas(recorded,{not_before:Date.now()+65000});
      }
     }catch{console.error("studio original bed staging failed");}
    };
