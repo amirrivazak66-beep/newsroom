@@ -264,6 +264,77 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(202,b'{"queued":true}')
 
+    def render_studio_test(self):
+        import base64, io, json, subprocess, sys, tempfile, wave
+        from pathlib import Path
+        import studio_async, studio_bed_job, studio_bed_canary, studio_words
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=2*1024*1024 or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":
+                raise ValueError("request")
+            data=json.loads(studio_words.read_exact(self.rfile,n))
+            if not isinstance(data,dict) or set(data)!={"key","original_bed","voice_wav"}:
+                raise ValueError("fields")
+            key=data["key"]
+            if not isinstance(key,str) or not studio_async.KEY.fullmatch(key):
+                raise ValueError("key")
+            bed=studio_bed_job.mix_target(data["original_bed"],key)
+            encoded=data["voice_wav"]
+            if not isinstance(encoded,str) or len(encoded)>1500000:
+                raise ValueError("voice size")
+            raw=base64.b64decode(encoded,validate=True)
+            if not 44<=len(raw)<=1024*1024 or raw[:4]!=b"RIFF" or raw[8:12]!=b"WAVE":
+                raise ValueError("voice container")
+            with wave.open(io.BytesIO(raw),"rb") as source:
+                if source.getnchannels() not in {1,2} or source.getsampwidth()!=2 or not 8000<=source.getframerate()<=48000 or source.getnframes()>source.getframerate()*8:
+                    raise ValueError("voice format")
+        except (ValueError,TypeError,KeyError,UnicodeError,EOFError,base64.binascii.Error,wave.Error):
+            self.reply(400,b'{"error":"invalid_request"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503,b'{"error":"busy"}')
+            return
+        try:
+            duration=36.04
+            with tempfile.TemporaryDirectory(prefix="radin-studio-test-") as directory:
+                root=Path(directory)
+                (root/"voice.wav").write_bytes(raw)
+                with (root/"original-bed.wav").open("wb") as target:
+                    studio_async.read_into(bed,target,studio_bed_job.BED_CAP)
+                studio_bed_job._wav(root/"original-bed.wav",duration)
+                studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-f","lavfi","-i",
+                    f"color=c=0x143469:s=720x1280:r=25:d={duration}","-an","-c:v","libx264","-threads","1",
+                    "-preset","ultrafast","-pix_fmt","yuv420p","-t",str(duration),"video.mp4"],root,
+                    studio_bed_canary.MEMORY_CAP_MIB,45)
+                studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-i","voice.wav","-vn",
+                    "-ac","1","-ar","44100","-c:a","libmp3lame","-b:a","64k","voice.mp3"],root,
+                    studio_bed_canary.MEMORY_CAP_MIB,35)
+                meta={"topic":("general" if "general" in studio_words.TOPICS else sorted(studio_words.TOPICS)[0]),
+                    "groups":[[["آزمایش",0,1000]]]}
+                (root/"meta.json").write_text(json.dumps(meta,ensure_ascii=False),encoding="utf-8")
+                studio_bed_canary.bounded([sys.executable,str(Path(studio_bed_canary.__file__)),"render",str(root)],
+                    root,studio_bed_canary.MEMORY_CAP_MIB,150)
+                report=studio_words.probe(root,"output.mp4","mov")
+                videos=[s for s in report["streams"] if s.get("codec_type")=="video"]
+                audios=[s for s in report["streams"] if s.get("codec_type")=="audio"]
+                output=root/"output.mp4"
+                actual=float(report["format"]["duration"])
+                if (len(videos)!=1 or videos[0].get("width")!=720 or videos[0].get("height")!=1280
+                    or abs(actual-duration)>.045 or len(audios)!=1 or audios[0].get("codec_name")!="aac"
+                    or not 0<output.stat().st_size<=39*studio_words.MIB):
+                    raise ValueError("render contract")
+                result={"ok":True,"width":720,"height":1280,"duration_seconds":round(actual,3),
+                    "video_codec":videos[0].get("codec_name"),"audio_codec":audios[0].get("codec_name"),
+                    "bytes":output.stat().st_size,"caption":"present","local_voice":"mixed","saved_original_bed":"mixed"}
+                print("studio synthetic render passed",flush=True)
+                self.reply(200,json.dumps(result).encode("ascii"))
+        except (TimeoutError,subprocess.TimeoutExpired,studio_bed_canary.CanaryError):
+            self.reply(422,b'{"error":"render_test_failed"}')
+        except Exception:
+            self.reply(422,b'{"error":"render_test_failed"}')
+        finally:
+            SLOT.release()
+
     def scan_logo(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -309,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async"}:
+        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async", "/v1/studio-test-render"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed"}:
@@ -325,6 +396,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/studio-bed":
             self.prepare_studio_bed()
+            return
+        if self.path == "/v1/studio-test-render":
+            self.render_studio_test()
             return
         if self.path == "/v1/studio-async":
             self.render_studio_async()
