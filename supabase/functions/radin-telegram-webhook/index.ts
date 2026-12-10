@@ -560,15 +560,10 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const chat=callback.message?.chat;
       if(chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"انتخاب پوستر فقط در گفت‌وگوی خصوصی خودتان مجاز است.");return json({ok:true});}
       if(posterChoice.textTable&&!isAdminCallback){await answerCallback(String(callback.id),"این گزینه برای این حساب فعال نیست.");return json({ok:true});}
-      // Economic preview is private; only queueing/publishing requires a
-      // complete scan. Continue checking before a paid creative job.
-      await answerCallback(String(callback.id),posterChoice.style==="economic"?"در حال آماده‌سازی کاور اقتصادی...":"در حال بررسی لوگوی رسانه...");
+      // Logo checks run on source videos during publication, not while generating posters.
+      await answerCallback(String(callback.id),posterChoice.style==="economic"?"در حال آماده‌سازی کاور اقتصادی...":"در حال آماده‌سازی پوستر...");
       EdgeRuntime.waitUntil((async()=>{
       const reply=async(text:string)=>telegram("sendMessage",{chat_id:chat.id,text});
-      if(posterChoice.style!=="economic"){
-        const logo=await inspectTelegramPublicationLogo(db,posterChoice.itemId,{actor:userId,includeOutput:false});
-        if(logo.decision!=="clear"){await reply(logoGateMessage(logo));return;}
-      }
       const {data:chosen,error:choiceError}=posterChoice.textTable
         ?await db.rpc("choose_radin_text_table",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_revision:null,p_layout:"text_table"})
         :await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
