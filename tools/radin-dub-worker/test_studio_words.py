@@ -19,6 +19,21 @@ class StudioWords(unittest.TestCase):
         p["groups"][0][1][1]=160
         with self.assertRaises(ValueError):s.validate(p)
 
+    def test_shorter_narration_stretches_voice_and_caption_timeline(self):
+        if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
+        with tempfile.TemporaryDirectory() as root:
+            d=Path(root)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=360x640:duration=2:rate=25","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=1000:duration=1","-c:a","libmp3lame","voice.mp3"],cwd=d,check=True)
+            tempo=s.narration_tempo(1.,2.)
+            self.assertAlmostEqual(tempo,.54,places=2)
+            self.assertEqual(s.atempo_chain(tempo),"atempo=0.54000000")
+            meta={"topic":"sports","groups":[[["آزمایش",100,900]]]}
+            s.render(d,meta)
+            captions=(d/"captions.ass").read_text()
+            self.assertIn("0:00:01.67",captions)
+            self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
+
     def test_longer_narration_does_not_change_source_duration_rate_or_geometry(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:
