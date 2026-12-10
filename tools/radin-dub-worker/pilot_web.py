@@ -383,7 +383,7 @@ class Handler(BaseHTTPRequestHandler):
         if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async", "/v1/studio-test-render"}:
             self.reply(404, b'{"error":"not_found"}')
             return
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed", "/v1/studio-test-render"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
