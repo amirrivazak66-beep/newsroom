@@ -2436,7 +2436,10 @@ Deno.serve(async (req: Request) => {
         await answerCallback(String(callback.id),"ثبت صف فقط در گفت‌وگوی خصوصی مدیر یا دستیار فعال است.");
         return json({ok:true});
       }
-      await answerCallback(String(callback.id),"در حال بررسی لوگوی رسانه...");
+      const {data:logoTarget}=await db.from("news_items").select("video_file_id,telegram_subtitle_job_id,instagram_import_id,instagram_media").eq("id",itemId).maybeSingle();
+      let logoVideo=Boolean(logoTarget?.video_file_id||logoTarget?.telegram_subtitle_job_id||(Array.isArray(logoTarget?.instagram_media)&&logoTarget.instagram_media.some((m:any)=>m?.type==="video")));
+      if(!logoVideo&&logoTarget?.instagram_import_id){const {data:imported}=await db.from("instagram_import_jobs").select("media").eq("id",logoTarget.instagram_import_id).eq("item_id",itemId).maybeSingle();logoVideo=Array.isArray(imported?.media)&&imported.media.some((m:any)=>m?.type==="video");}
+      await answerCallback(String(callback.id),logoVideo?"در حال بررسی لوگوی ویدیو...":"در حال ثبت خبر در صف...");
       EdgeRuntime.waitUntil((async()=>{
       const tell=async(text:string)=>telegram("sendMessage",{chat_id:chat.id,text});
       const logo=await inspectTelegramPublicationLogo(db,itemId,{actor:ownerIds.includes(userId)?undefined:userId,revision:expectedRevision});
