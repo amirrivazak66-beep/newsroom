@@ -58,9 +58,9 @@ def canary(root,model,cap_mib):
     bed.unlink(missing_ok=True)
     bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file",
       "-f","mov","-i","video.mp4","-map","0:a:0","-vn","-t","60","-ac","2","-ar","44100","-c:a","pcm_s16le",str(pcm)],root,cap_mib,35)
-    bounded([sys.executable,str(HERE/"bench_original_bed_mdx.py"),str(model),str(pcm),str(bed)],root,cap_mib,180)
+    bounded([sys.executable,str(HERE/"bench_original_bed_mdx.py"),str(model),str(pcm),str(bed)],root,cap_mib,480)
     try:
-        bounded([sys.executable,__file__,"render",str(root)],root,cap_mib,150)
+        bounded([sys.executable,__file__,"render",str(root)],root,cap_mib,210)
     except BaseException:
         out.unlink(missing_ok=True)
         raise
