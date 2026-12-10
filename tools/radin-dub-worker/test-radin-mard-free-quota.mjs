@@ -37,10 +37,10 @@ for(const [name,patch] of [
   assert.equal(calls.length,1);
 });
 
-test("blocks TTS if free quota cannot be confirmed",async()=>{
+for(const status of [401,403,429,503]) test(`blocks TTS when quota preflight returns ${status}`,async()=>{
   const calls=[];
   await assert.rejects(()=>synthesizeApprovedFreeVoice({config,apiKey:"test-key",approval,lines,claim:async()=>true,
-    save:async()=>true,fetchImpl:async(url)=>{calls.push(url);return {ok:false,status:503};}}),
-    {message:"free_voice_quota_unconfirmed"});
+    save:async()=>true,fetchImpl:async(url)=>{calls.push(url);return {ok:false,status};}}),
+    {message:`free_voice_quota_http_${status}`});
   assert.equal(calls.length,1);
 });

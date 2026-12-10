@@ -127,10 +127,12 @@ export async function synthesizeApprovedFreeVoice({
       method:"GET",redirect:"error",signal:AbortSignal.timeout(15000),
       headers:{"xi-api-key":apiKey,Accept:"application/json"}
     });
-    if(!response?.ok)fail(response?.status===402?"free_voice_plan_or_quota_blocked":"free_voice_quota_unconfirmed");
+    if(!response?.ok)fail(response?.status===402?"free_voice_plan_or_quota_blocked":
+      Number.isInteger(response?.status)&&response.status>=400&&response.status<=599?
+        "free_voice_quota_http_"+response.status:"free_voice_quota_unconfirmed");
     subscription=await response.json();
   }catch(error){
-    if(error instanceof Error&&/^free_voice_(?:plan_or_quota_blocked|quota_unconfirmed)$/u.test(error.message))throw error;
+    if(error instanceof Error&&/^free_voice_(?:plan_or_quota_blocked|quota_unconfirmed|quota_http_[45]\d\d)$/u.test(error.message))throw error;
     fail("free_voice_quota_unconfirmed");
   }
   const used=subscription?.character_count,limit=subscription?.character_limit;

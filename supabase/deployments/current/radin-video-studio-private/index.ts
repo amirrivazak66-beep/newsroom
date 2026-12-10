@@ -104,6 +104,13 @@ Deno.serve(async req=>{
  const modeId=await idFor("music-mode");
  const readMode=async()=>db.from("bot_activity").select("details").eq("id",modeId).maybeSingle();
  const mode=wantsOriginal?"original":"replacement";
+ const bedReady=async()=>{
+  const result=await db.storage.from(bedBucket).list(base,{search:bedName,limit:5});
+  if(result.error)throw Error("studio_bed_storage_unavailable");
+  const file=result.data?.find(i=>i.name===bedName&&i.id);
+  if(file&&!(Number(file.metadata?.size)>=44&&Number(file.metadata?.size)<=12*1024*1024))throw Error("studio_bed_storage_unavailable");
+  return !!file;
+ };
  if(x.action==="offer"){
   const res=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
   if(res.error)return J({error:"studio_status_unavailable"},503);
@@ -111,6 +118,10 @@ Deno.serve(async req=>{
   if(selected.error)return J({error:"studio_status_unavailable"},503);
   if(selected.data&&selected.data.details?.music!==mode)return J({error:"studio_music_mode_locked"},409);
   let state=res.data?.details?.state||"ready";
+  if(/^free_voice_(?:quota_unconfirmed|quota_http_[45]\d\d)$/u.test(state)){
+   try{if(!await getLock("synthesis")&&await bedReady())state="ready";}
+   catch{return J({error:"studio_status_unavailable"},503);}
+  }
   if(["studio_storage_read_unavailable","studio_renderer_not_ready","studio_source_unavailable"].includes(state)){
    try{const locked=await Promise.all(["synthesis","render","delivery"].map(getLock));if(!locked.some(Boolean))state="ready";}
    catch{return J({error:"studio_status_unavailable"},503);}
@@ -124,13 +135,6 @@ Deno.serve(async req=>{
  const {job,item,d}=live;
  const aud=db.storage.from(audioBucket), vid=db.storage.from(videoBucket), beds=db.storage.from(bedBucket);
  const bedPath=base+"/"+bedName;
- const bedReady=async()=>{
-  const result=await beds.list(base,{search:bedName,limit:5});
-  if(result.error)throw Error("studio_bed_storage_unavailable");
-  const file=result.data?.find(i=>i.name===bedName&&i.id);
-  if(file&&!(Number(file.metadata?.size)>=44&&Number(file.metadata?.size)<=12*1024*1024))throw Error("studio_bed_storage_unavailable");
-  return !!file;
- };
  if(x.action==="resume"){
   const result=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
   if(result.error||!result.data||![...ASYNC_STATES,...bedStates].includes(result.data.details?.state)||result.data.details?.job_id!==id||
@@ -355,9 +359,24 @@ Deno.serve(async req=>{
   }catch(e){
    const code=lockable(String(e?.message||""));
    if(["studio_synthesis_unconfirmed","studio_render_already_pending","studio_delivery_unconfirmed","studio_async_enqueued"].includes(code))return;
+   // Quota preflight errors happen before the ElevenLabs TTS request. Release only
+   // that job's synthesis lease so a corrected API key can retry from the saved bed.
+   if(code==="free_voice_quota_unconfirmed"||/^free_voice_quota_http_[45]\d\d$/u.test(code)){
+    const released=await db.from("bot_activity").delete().eq("id",await idFor("synthesis")).eq("actor",actor)
+     .eq("event_type","radin_studio_private_claim").eq("details->>kind","synthesis").eq("details->>job_id",id);
+    if(released.error)console.error("studio quota lock release failed");
+   }
    await audit(code);
    const resumable=code==="studio_render_waiting"||code==="studio_renderer_not_ready";
-   const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":code==="free_voice_quota_unconfirmed"?"سهمیهٔ رایگان قابل تأیید نبود؛ دوبله شروع نشد و هیچ تلاش پولی انجام ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
+   const quotaHttp=code.match(/^free_voice_quota_http_(\d{3})$/u)?.[1];
+   const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":
+    quotaHttp==="401"?"کلید ElevenLabs برای بررسی سهمیه معتبر نیست یا منقضی شده؛ دوبله شروع نشد و هزینه‌ای انجام نشد.":
+    quotaHttp==="403"?"دسترسی بررسی سهمیهٔ ElevenLabs رد شد؛ مجوز خواندن اطلاعات کاربر یا محدودیت IP کلید را بررسی کنید. دوبله شروع نشد.":
+    quotaHttp==="429"?"درخواست بررسی سهمیهٔ ElevenLabs محدود شد؛ دوبله شروع نشد و تولید خودکار تکرار نمی‌شود.":
+    quotaHttp?"بررسی سهمیهٔ ElevenLabs با پاسخ "+quotaHttp+" متوقف شد؛ دوبله شروع نشد و درخواست تولید ارسال نشد.":
+    code==="free_voice_quota_unconfirmed"?"سهمیهٔ رایگان قابل تأیید نبود؛ دوبله شروع نشد و هیچ تلاش پولی انجام ندادم.":
+    resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":
+    "پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
    await notify(message,{reply_markup:{inline_keyboard:[[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]]}}).catch(()=>{});
   }
  };
