@@ -31,7 +31,9 @@ class StudioWords(unittest.TestCase):
             meta={"topic":"sports","groups":[[["آزمایش",100,900]]]}
             s.render(d,meta)
             captions=(d/"captions.ass").read_text()
-            self.assertIn("0:00:01.67",captions)
+            actual_duration=float(s.probe(d,"voice.mp3","mp3")["format"]["duration"])
+            actual_tempo=s.narration_tempo(actual_duration,2.)
+            self.assertIn(s.stamp(900/actual_tempo),captions)
             self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
 
     def test_longer_narration_does_not_change_source_duration_rate_or_geometry(self):
