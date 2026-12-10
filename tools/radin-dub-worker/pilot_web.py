@@ -321,11 +321,11 @@ class Handler(BaseHTTPRequestHandler):
                     studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-f","lavfi","-i",
                         f"color=c=0x143469:s=720x1280:r=25:d={duration}","-an","-c:v","libx264","-threads","1",
                         "-preset","ultrafast","-pix_fmt","yuv420p","-t",str(duration),"video.mp4"],root,
-                        studio_bed_canary.MEMORY_CAP_MIB,45)
+                        studio_bed_job.MEMORY_CAP_MIB,45)
                     mark("local_voice_encode")
                     studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-i","voice.wav","-vn",
                         "-ac","1","-ar","44100","-c:a","libmp3lame","-b:a","64k","voice.mp3"],root,
-                        studio_bed_canary.MEMORY_CAP_MIB,35)
+                        studio_bed_job.MEMORY_CAP_MIB,35)
                     meta={"topic":("general" if "general" in studio_words.TOPICS else sorted(studio_words.TOPICS)[0]),
                         "groups":[[["تست",0,600]]]}
                     (root/"meta.json").write_text(json.dumps(meta,ensure_ascii=False),encoding="utf-8")
@@ -337,10 +337,10 @@ class Handler(BaseHTTPRequestHandler):
                     mark("music_preservation_check")
                     studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-ss","8","-t","20",
                         "-i","original-bed.wav","-ac","1","-ar","48000","-c:a","pcm_s16le","bed-tail.wav"],root,
-                        studio_bed_canary.MEMORY_CAP_MIB,35)
+                        studio_bed_job.MEMORY_CAP_MIB,35)
                     studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-ss","8","-t","20",
                         "-i","output.mp4","-vn","-ac","1","-ar","48000","-c:a","pcm_s16le","render-tail.wav"],root,
-                        studio_bed_canary.MEMORY_CAP_MIB,35)
+                        studio_bed_job.MEMORY_CAP_MIB,35)
                     def pcm(path):
                         with wave.open(str(path),"rb") as f:
                             if f.getnchannels()!=1 or f.getsampwidth()!=2: raise ValueError("pcm format")
