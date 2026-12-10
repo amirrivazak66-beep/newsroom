@@ -96,6 +96,59 @@ def probe(d,name,fmt):
                           cwd=d,check=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10)
     return json.loads(result.stdout)
 
+# Normalized from the approved 720x1280 sample: 174px visible logo, 12px right, 8px top.
+CORNER_CROP="crop=1222:1110:41:110:exact=1"
+CORNER_SCAN=(64,58)
+MAX_SCAN_FRAMES=7200
+
+def corner_geometry(w,h):
+    width=2*max(8,round(w*174/1440))
+    height=2*max(8,round(width*1110/2444))
+    return width,height,max(2,round(w*12/720)),max(2,round(h*8/1280))
+
+def collapse_conflicts(blocked,count,pad=2):
+    intervals=[]
+    for i in blocked:
+        lo,hi=max(0,i-pad),min(count-1,i+pad)
+        if intervals and lo<=intervals[-1][1]+1:
+            intervals[-1]=(intervals[-1][0],hi)
+        else:
+            intervals.append((lo,hi))
+    return intervals
+
+def corner_protection(d,logo,w,h,placement):
+    # Analyze only the small overlay rectangle, never call OCR or another provider.
+    # Preserve the surrounding picture and prefer hiding the logo to masking a bright foreground.
+    lw,lh,right,top=placement
+    sw,sh=CORNER_SCAN
+    scale=f"scale={sw}:{sh}:flags=area"
+    def raw(path,fmt,filters,limit,pix,timeout):
+        return subprocess.check_output(["ffmpeg","-v","error","-nostdin","-threads","1",
+            "-filter_threads","1","-protocol_whitelist","file","-f",fmt,"-i",str(path),
+            "-vf",filters,"-map","0:v:0","-frames:v",str(limit),"-fps_mode","passthrough",
+            "-pix_fmt",pix,"-f","rawvideo","-"],cwd=d,timeout=timeout,stderr=subprocess.DEVNULL)
+    alpha=raw(logo,"image2",f"{CORNER_CROP},{scale},format=rgba,alphaextract",1,"gray",8)
+    if len(alpha)!=sw*sh: raise ValueError("studio logo mask")
+    used=[3*i for i,value in enumerate(alpha) if value>=48]
+    if not used: raise ValueError("studio logo empty")
+    frames=raw("video.mp4","mov",f"crop={lw}:{lh}:{w-right-lw}:{top}:exact=1,{scale}",
+               MAX_SCAN_FRAMES+1,"rgb24",45)
+    frame_size=sw*sh*3
+    count,partial=divmod(len(frames),frame_size)
+    if partial or not 1<=count<=MAX_SCAN_FRAMES: raise ValueError("studio logo scan limits")
+    blocked=[]
+    for i in range(count):
+        off=i*frame_size
+        hits=0
+        for p in used:
+            q=off+p
+            if frames[q]>=128 or frames[q+1]>=128 or frames[q+2]>=128:
+                hits+=1
+                if hits>=2:
+                    blocked.append(i)
+                    break
+    return collapse_conflicts(blocked,count)
+
 def render(d,meta,*,encode_timeout=100):
     end=validate(meta)
     v=probe(d,"video.mp4","mov"); a=probe(d,"voice.mp3","mp3")
@@ -113,10 +166,13 @@ def render(d,meta,*,encode_timeout=100):
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
     radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
     logo=Path(__file__).with_name("radin-studio-watermark.png")
-    # Twice the standard 14% watermark width, using the official transparent PNG.
-    logo_width=2*max(16,int(w*.14))
-    graph=(f"[3:v]scale={logo_width}:-1,format=rgba,colorchannelmixer=aa=0.75[logo];"
-           f"[0:v][logo]overlay=x=main_w-overlay_w-{int(w*.10)}:y={int(h*.07)}:format=auto,"
+    placement=corner_geometry(w,h)
+    logo_width,logo_height,right,top=placement
+    protected=corner_protection(d,logo,w,h,placement)
+    # Position is fixed; a busy corner temporarily hides the logo rather than covering text.
+    protection=":enable='not("+"+".join(f"between(n,{a},{b})" for a,b in protected)+")'" if protected else ""
+    graph=(f"[3:v]{CORNER_CROP},scale={logo_width}:{logo_height},format=rgba,colorchannelmixer=aa=0.75[logo];"
+           f"[0:v][logo]overlay=x=main_w-overlay_w-{right}:y={top}:format=auto{protection},"
            "ass=captions.ass,format=yuv420p[v];"
            f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            "[2:a]aresample=48000,volume=0.42[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"

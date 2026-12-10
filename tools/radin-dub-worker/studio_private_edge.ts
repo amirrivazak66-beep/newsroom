@@ -27,7 +27,7 @@ async function studioBlobMetadata(blob){
  return header||readStudioVideoMetadata(new Uint8Array(await blob.arrayBuffer()));
 }
 const decoder=(s)=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-const artifact="final-brand-v1.mp4";
+const artifact="final-brand-safe-v2.mp4";
 const audioBucket="radin-private-voice-pilots", videoBucket="instagram-imports";
 
 Deno.serve(async req=>{
@@ -159,7 +159,7 @@ Deno.serve(async req=>{
     if(!res.ok||!receipt.ok||receipt.result?.chat?.type!=="private"||String(receipt.result?.chat?.id)!==actor||
        !Number.isInteger(receipt.result?.message_id)||!receipt.result?.video?.file_id)throw Error("studio_delivery_unconfirmed");
     const matched=studioVideoMatchesReceipt(receipt.result.video,geometry);
-    await audit(matched?"delivered":"studio_delivery_frame_unconfirmed",{telegram_message_id:receipt.result.message_id,telegram_file_id:receipt.result.video.file_id,source_revision:job.source_revision,style_revision:job.style_revision,watermark:"radin-2x-v1",...geometry});
+    await audit(matched?"delivered":"studio_delivery_frame_unconfirmed",{telegram_message_id:receipt.result.message_id,telegram_file_id:receipt.result.video.file_id,source_revision:job.source_revision,style_revision:job.style_revision,watermark:"radin-2x-v1",placement:"approved-upper-right-v2",...geometry});
     return matched?"delivered":"delivery_frame_unconfirmed";
    }catch{await audit("studio_delivery_unconfirmed");return "delivery_unconfirmed";}
   };

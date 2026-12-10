@@ -31,6 +31,26 @@ class StudioWords(unittest.TestCase):
             self.assertEqual(prob("output.mp4"),prob("video.mp4"))
             self.assertNotIn("0:00:02.54",(d/"captions.ass").read_text())
 
+    def test_logo_is_suppressed_only_when_it_would_cover_foreground(self):
+        if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
+        with tempfile.TemporaryDirectory() as root:
+            d=Path(root)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=size=360x640:duration=2:rate=25,drawbox=x=270:y=18:w=79:h=45:color=red:t=fill:enable='between(t,0.8,1.2)'","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
+            logo=Path(s.__file__).with_name("radin-studio-watermark.png")
+            self.assertEqual(s.corner_geometry(720,1280),(174,158,12,8))
+            geometry=s.corner_geometry(360,640)
+            intervals=s.corner_protection(d,logo,360,640,geometry)
+            self.assertEqual(intervals,[(18,32)])
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=1.5","voice.mp3"],cwd=d,check=True)
+            s.render(d,self.config())
+            def crop(path,t,w,h,x,y):
+                return subprocess.check_output(["ffmpeg","-v","error","-ss",str(t),"-i",path,"-frames:v","1","-vf",f"crop={w}:{h}:{x}:{y}","-pix_fmt","rgb24","-f","rawvideo","-"],cwd=d)
+            def difference(t):
+                before=crop("video.mp4",t,90,80,264,4);after=crop("output.mp4",t,90,80,264,4)
+                return sum(abs(a-b)>48 for a,b in zip(before,after))
+            self.assertGreater(difference(.3),500)
+            self.assertLess(difference(1.0),100)
+
     def test_packet_and_render_to_mp4(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:
@@ -45,7 +65,7 @@ class StudioWords(unittest.TestCase):
             frame=subprocess.check_output(["ffmpeg","-v","error","-i","output.mp4","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","-"],cwd=d)
             def bright(x,y):
                 return max(frame[(y*360+x)*3:(y*360+x)*3+3])>60
-            self.assertGreater(sum(bright(x,y) for y in range(44,139) for x in range(224,324)),750)
-            self.assertFalse(any(bright(x,y) for y in range(44,139) for x in range(0,200)))
+            self.assertGreater(sum(bright(x,y) for y in range(4,86) for x in range(268,354)),500)
+            self.assertFalse(any(bright(x,y) for y in range(4,86) for x in range(0,200)))
 
             self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
