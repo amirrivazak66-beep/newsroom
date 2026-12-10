@@ -586,7 +586,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const chat=callback.message?.chat;
       if(chat?.type!=="private"||String(chat.id)!==String(userId))return null;
       const [story,job]=await Promise.all([
-        db.from("news_items").select("id,title,editorial_revision,poster_style,telegram_headline_edited,graphic_image_url").eq("id",id).eq("telegram_chat_id",Number(chat.id)).eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null).maybeSingle(),
+        db.from("news_items").select("id,title,summary,editorial_revision,poster_style,telegram_headline_edited,graphic_image_url").eq("id",id).eq("telegram_chat_id",Number(chat.id)).eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null).maybeSingle(),
         db.from("radin_preview_jobs").select("state,last_error").eq("item_id",id).eq("chat_id",Number(chat.id)).maybeSingle(),
       ]);
       const n=story.data;
@@ -625,7 +625,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
           [{text:"تلاش دوبارهٔ تیتر خودکار",callback_data:"regenerate:"+itemId+":economic"}],
         ];
         await answerCallback(String(callback.id),"راه ادامه را انتخاب کنید.");
-        await telegram("sendMessage",{chat_id:chatId,text:"تیتر خودکار آماده نشد. برای همین خبر یکی از این راه‌ها را انتخاب کنید."+(title?"\n\nتیتر فعلی: "+title:"")+"\nتا تأیید شما چیزی منتشر نمی‌شود.",reply_markup:{inline_keyboard:keyboard}});
+        await telegram("sendMessage",{chat_id:chatId,text:"تیتر خودکار آماده نشد.\n\n"+headlineStoryLabel(recover)+"\n\nیکی از راه‌های زیر را برای همین خبر انتخاب کنید. تا تأیید شما چیزی منتشر نمی‌شود.",disable_web_page_preview:true,...(messageId?{reply_parameters:{message_id:messageId,allow_sending_without_reply:true}}:{}),reply_markup:{inline_keyboard:keyboard}});
         return json({ok:true});
       }
       await answerCallback(String(callback.id),"روش طراحی را انتخاب کنید.");
@@ -987,10 +987,14 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const editType = editMatch[1];
       const itemId = editMatch[2];
       const chatId = callback.message?.chat?.id;
-      const { data: item } = await db.from("news_items").select("id,telegram_chat_id,published,review_status,graphic_image_url").eq("id", itemId).maybeSingle();
+      const { data: item } = await db.from("news_items").select("id,title,summary,rewritten_title,telegram_chat_id,published,review_status,publication_state,scheduled_at,graphic_image_url").eq("id", itemId).maybeSingle();
       if (!item || item.published || item.review_status === "rejected" ||
           (item.telegram_chat_id && String(item.telegram_chat_id) !== String(chatId))) {
         await answerCallback(String(callback.id), "این خبر دیگر قابل ویرایش نیست.");
+        return json({ ok: true });
+      }
+      if (editType === "headline" && (item.publication_state !== "idle" || item.scheduled_at)) {
+        await answerCallback(String(callback.id), "این خبر در صف یا در حال انتشار است؛ تیتر تغییر نکرد.");
         return json({ ok: true });
       }
       if (editType === "graphic" && !item.graphic_image_url) {
@@ -998,12 +1002,13 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         return json({ ok: true });
       }
       const prompt = editType === "headline"
-        ? "تیتر جایگزین را در پاسخ به همین پیام بفرستید (حداکثر ۵۲ نویسه). پوستر با تیتر تازه دوباره ساخته می‌شود."
+        ? "✏️ ویرایش تیتر\n"+headlineStoryLabel(item)+"\n\nتیتر جایگزین را فقط در پاسخ به همین پیام بفرستید (۸ تا ۵۲ نویسه). پیش‌نمایش همین خبر دوباره ساخته می‌شود."
         : editType === "caption"
         ? "متن کپشن خبر را در پاسخ به همین پیام بفرستید. متن جدید هنگام انتشار جایگزین متن فعلی می‌شود."
         : "این ویرایش با AI پولی انجام می‌شود؛ با ارسال توضیح، طراحی پولی را انتخاب می‌کنید. تغییرات تصویری موردنظر را دقیق و کوتاه بنویسید؛ مثلاً سوژه را بزرگ‌تر کن، نور را گرم‌تر کن یا پس‌زمینه را عوض کن. تیتر و کپشن خبر حفظ می‌شوند و نسخهٔ تازه برای بازبینی می‌آید.";
       const sentPrompt = await telegram("sendMessage", {
         chat_id: chatId, text: prompt,
+        ...(editType==="headline"?{disable_web_page_preview:true,...(callback.message?.message_id?{reply_parameters:{message_id:callback.message.message_id,allow_sending_without_reply:true}}:{})}:{}),
         reply_markup: { force_reply: true, selective: true, input_field_placeholder: editType === "headline" ? "تیتر جدید..." : editType === "caption" ? "کپشن جدید..." : "تغییر تصویری..." },
       });
       if (!sentPrompt.response.ok || !sentPrompt.result.ok) {
@@ -1224,7 +1229,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   }
 
   if (message.reply_to_message?.message_id && messageText && (isAdmin || trialActive)) {
-    const {data:editing}=await db.from("news_items").select("id,telegram_edit_type,telegram_edit_requested_at,telegram_preview_message_id")
+    const {data:editing}=await db.from("news_items").select("id,title,summary,rewritten_title,telegram_edit_type,telegram_edit_requested_at,telegram_preview_message_id")
       .eq("telegram_chat_id",chatId).eq("telegram_edit_user_id",Number(userId))
       .eq("telegram_edit_prompt_message_id",Number(message.reply_to_message.message_id)).not("telegram_edit_type","is",null).maybeSingle();
     if(editing){
@@ -1236,12 +1241,20 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       }
       const clear={telegram_edit_type:null,telegram_edit_user_id:null,telegram_edit_prompt_message_id:null,telegram_edit_requested_at:null,updated_at:new Date().toISOString()};
       const patch=type==="caption"?{...clear,rewritten_text:value,telegram_caption_edited:true}:type==="headline"?{...clear,rewritten_title:value,telegram_headline_edited:true,graphic_image_url:null}:{...clear,poster_style:"creative",pending_graphic_prompt:value,graphic_image_url:null};
-      const saved=await db.from("news_items").update(patch).eq("id",editing.id).eq("published",false);
-      if(saved.error){await telegram("sendMessage",{chat_id:chatId,text:"خبر در حال انتشار یا نیازمند بررسی نتیجهٔ ارسال است؛ ویرایش ذخیره نشد."});return json({ok:true});}
+      let write=db.from("news_items").update(patch).eq("id",editing.id).eq("published",false);
+      if(type==="headline")write=write.eq("telegram_chat_id",chatId).eq("telegram_edit_user_id",Number(userId))
+        .eq("telegram_edit_prompt_message_id",Number(message.reply_to_message.message_id)).eq("telegram_edit_type","headline")
+        .eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null);
+      const saved=await write.select("id").maybeSingle();
+      if(saved.error||!saved.data){await telegram("sendMessage",{chat_id:chatId,text:"خبر در حال انتشار یا نیازمند بررسی نتیجهٔ ارسال است؛ ویرایش ذخیره نشد."});return json({ok:true});}
       if(type==="caption")await deliverEditorialPreview(db,editing.id,chatId,botToken,isAdmin,editing.telegram_preview_message_id||null);
       else await processStoryPreview(editing.id,chatId);
       await db.from("bot_activity").insert({event_type:type+"_edited",item_id:editing.id,actor:"telegram:"+userId,details:{length:value.length}});
-      await telegram("sendMessage",{chat_id:chatId,text:"ویرایش ذخیره شد؛ نسخهٔ جدید دوباره نیاز به تأیید دارد."});return json({ok:true});
+      await telegram("sendMessage",{chat_id:chatId,text:type==="headline"?"تیتر برای این خبر ذخیره شد:\n"+headlineStoryLabel(editing)+"\n\nپیش‌نمایش جدید نیاز به تأیید دارد.":"ویرایش ذخیره شد؛ نسخهٔ جدید دوباره نیاز به تأیید دارد."});return json({ok:true});
+    }
+    const replied=message.reply_to_message;
+    if(String(replied?.from?.id)===botToken.split(":")[0]&&/^(?:✏️ ویرایش تیتر\n|تیتر جایگزین را در پاسخ به همین پیام)/u.test(String(replied?.text||""))){
+      await telegram("sendMessage",{chat_id:chatId,text:"این درخواست تیتر دیگر فعال نیست. از کارت همان خبر دوباره «وارد کردن تیتر» را بزنید."});return json({ok:true});
     }
   }
 
@@ -1830,3 +1843,13 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   await telegram("sendMessage",{chat_id:chatId,text:"کپشن غیر فارسی تشخیص داده شد. زبان متن را برای ترجمه و آماده‌سازی پیش‌نمایش انتخاب کنید:",reply_markup:optionKeyboard});
   return json({ok:true});
 });
+
+// Keep a recognizable, plain-text story label even if its title is not fit for a cover.
+function headlineStoryLabel(item:any):string {
+  const clean=(value:unknown)=>String(value??"").replace(/[\u202A-\u202E\u2066-\u2069]/gu,"").replace(/https?:\/\/\S+/giu,"").replace(/\s+/gu," ").trim();
+  const clip=(s:string,n:number)=>Array.from(s).length>n?Array.from(s).slice(0,n).join("")+"…":s;
+  const title=clean(item.title||item.rewritten_title);
+  const summary=clean(item.summary);
+  const lead=title&&summary.startsWith(title)?summary.slice(title.length).trim():summary;
+  return "خبر: "+clip(title||lead||"بدون تیتر",105)+(title&&lead&&lead!==title?"\nخلاصه: "+clip(lead,125):"")+"\nشناسه خبر: "+String(item.id).slice(0,8);
+}

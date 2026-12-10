@@ -63,11 +63,14 @@ Deno.serve(async (req: Request) => {
       await db.from("bot_activity").insert({ event_type: "graphic_failed", item_id: job.item_id,
         actor: "preview_queue", details: { reason: failure, attempt: job.attempts } });
       if (job.attempts >= budgetPolicy.max_retries+1 || /^ai_budget_/.test(failure)) {
+        const needsHeadline=/^economic_gemini_(?:busy|timeout|unavailable)$/.test(failure);
+        const story=needsHeadline?await db.from("news_items").select("id,title,summary,rewritten_title").eq("id",job.item_id).eq("telegram_chat_id",job.chat_id).maybeSingle():null;
+        const label=needsHeadline?headlineStoryLabel(story?.data??{id:job.item_id}):"";
         const token = Deno.env.get("BOT_TOKEN") || "";
         if (token) await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
           method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({ chat_id: job.chat_id, text: previewFailureMessage(failure),
-            reply_markup: { inline_keyboard: [[{ text: /^economic_gemini_(?:busy|timeout|unavailable)$/.test(failure) ? "گزینه‌های تیتر" : "🔄 تلاش دوباره", callback_data: "designposter:" + job.item_id }, { text: "لغو خبر", callback_data: "botqueue:discard:" + job.item_id }]] } }),
+          body: JSON.stringify({ chat_id: job.chat_id, text: (label?label+"\n\n":"")+previewFailureMessage(failure), disable_web_page_preview:true,
+            reply_markup: { inline_keyboard: [[{ text: needsHeadline ? "گزینه‌های تیتر" : "🔄 تلاش دوباره", callback_data: "designposter:" + job.item_id }, { text: "لغو خبر", callback_data: "botqueue:discard:" + job.item_id }]] } }),
         }).catch(() => console.error("Preview failure notice was not delivered"));
       }
     }
@@ -80,3 +83,13 @@ Deno.serve(async (req: Request) => {
   })().catch(() => console.error("Preview task interrupted; lease will retry")));
   return json({ ok: true, accepted: true, item_id: job.item_id }, 202);
 });
+
+// Keep a recognizable, plain-text story label even if its title is not fit for a cover.
+function headlineStoryLabel(item:any):string {
+  const clean=(value:unknown)=>String(value??"").replace(/[\u202A-\u202E\u2066-\u2069]/gu,"").replace(/https?:\/\/\S+/giu,"").replace(/\s+/gu," ").trim();
+  const clip=(s:string,n:number)=>Array.from(s).length>n?Array.from(s).slice(0,n).join("")+"…":s;
+  const title=clean(item.title||item.rewritten_title);
+  const summary=clean(item.summary);
+  const lead=title&&summary.startsWith(title)?summary.slice(title.length).trim():summary;
+  return "خبر: "+clip(title||lead||"بدون تیتر",105)+(title&&lead&&lead!==title?"\nخلاصه: "+clip(lead,125):"")+"\nشناسه خبر: "+String(item.id).slice(0,8);
+}
