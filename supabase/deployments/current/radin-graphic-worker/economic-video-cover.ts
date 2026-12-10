@@ -7,51 +7,6 @@ export function economicCoverDate(scheduledAt: string|null, now: Date=new Date()
  return dateFormatter.format(Number.isFinite(d.getTime())?d:now);
 }
 
-function coverImageSize(uri:string):[number,number]|null {
- const comma=uri.indexOf(","); if(comma<0)return null;
- try{
-  // Read only headers. Do not copy/decode a second full-size image.
-  const b=atob(uri.slice(comma+1,comma+1+65536));
-  const n=(p:number)=>b.charCodeAt(p);
-  const be=(p:number)=>n(p)*256+n(p+1);
-  const le24=(p:number)=>n(p)+256*n(p+1)+65536*n(p+2);
-  let w=0,h=0;
-  if(b.startsWith("\x89PNG\r\n\x1a\n")&&b.slice(12,16)==="IHDR"){w=be(16)*65536+be(18);h=be(20)*65536+be(22);}
-  else if(b.startsWith("\xff\xd8")){
-   for(let p=2;p+8<b.length;){
-    if(n(p++)!==255)break;
-    while(n(p)===255)p++;
-    const tag=n(p++),len=be(p);
-    if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(tag)){h=be(p+3);w=be(p+5);break;}
-    if(len<2||tag===218||tag===217)break;
-    p+=len;
-   }
-  }else if(b.startsWith("RIFF")&&b.slice(8,12)==="WEBP"){
-   const type=b.slice(12,16);
-   if(type==="VP8X"){w=1+le24(24);h=1+le24(27);}
-   if(type==="VP8L"&&n(20)===47){w=1+(n(21)|((n(22)&63)<<8));h=1+((n(22)>>6)|(n(23)<<2)|((n(24)&15)<<10));}
-   if(type==="VP8 "&&b.slice(23,26)==="\x9d\x01\x2a"){w=(n(26)|(n(27)<<8))&16383;h=(n(28)|(n(29)<<8))&16383;}
-  }
-  return w>0&&h>0&&w<=40000&&h<=40000?[w,h]:null;
- }catch{return null;}
-}
-
-function photoFeather(imageData:string) {
- const d=coverImageSize(imageData);
- if(!d)return "";
- const scale=Math.min(1080/d[0],880/d[1]);
- const w=d[0]*scale,h=d[1]*scale,x=(1080-w)/2,y=150;
- const edge=Math.min(74,w*.13,h*.13);
- // Paint only narrow strips against the existing navy matte. The middle of
- // the thumbnail is untouched, and there is no blur/filter or second decode.
- const strip=(left:number,top:number,width:number,height:number,id:string)=>`<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="url(#${id})"/>`;
- return strip(x,y,edge,h,"photo-left")+strip(x+w-edge,y,edge,h,"photo-right")+strip(x,y,w,edge,"photo-top")+strip(x,y+h-edge,w,edge,"photo-bottom");
-}
-const photoStops='<stop stop-color="#06162d"/><stop offset=".34" stop-color="#06162d" stop-opacity=".73"/><stop offset=".72" stop-color="#06162d" stop-opacity=".19"/><stop offset="1" stop-color="#06162d" stop-opacity="0"/>';
-const photoGradients=[
- ["photo-left",0,1,0,0],["photo-right",1,0,0,0],["photo-top",0,0,0,1],["photo-bottom",0,0,1,0],
-].map(([id,x1,x2,y1,y2])=>`<linearGradient id="${id}" x1="${x1}" x2="${x2}" y1="${y1}" y2="${y2}" gradientUnits="objectBoundingBox">${photoStops}</linearGradient>`).join("");
-
 export function renderEconomicVideoCover({lines,imageData,channel,date}:{lines:string[],imageData:string,channel:string,date:string}):string {
  const esc=(s:string)=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]??x));
  const [day,month,year]=date.split(/\s+/u);
@@ -61,15 +16,13 @@ export function renderEconomicVideoCover({lines,imageData,channel,date}:{lines:s
  const title=lines.map((l,i)=>`<text x="985" y="${1164-(lines.length-1-i)*step}" fill="#f8fbff" text-anchor="end" direction="rtl" font-family="Vazirmatn" font-weight="900" font-size="${size}">${esc(l)}</text>`).join("");
  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
  <defs>
- ${photoGradients}
  <clipPath id="frame"><rect width="1080" height="1250"/></clipPath>
  <linearGradient id="top" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#06162d" stop-opacity=".85"/><stop offset="1" stop-color="#06162d" stop-opacity="0"/></linearGradient>
  <linearGradient id="base" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#06162d" stop-opacity="0"/><stop offset=".68" stop-color="#06162d" stop-opacity=".92"/><stop offset="1" stop-color="#06162d"/></linearGradient>
  </defs>
  <rect width="1080" height="1350" fill="#06162d"/>
  <g clip-path="url(#frame)">
-   <image href="${imageData}" y="150" width="1080" height="880" preserveAspectRatio="xMidYMin meet"/>
-    ${photoFeather(imageData)}
+   <image href="${imageData}" x="0" y="0" width="1080" height="1240" preserveAspectRatio="xMidYMin slice"/>
    <rect width="1080" height="248" fill="url(#top)"/>
    <rect y="715" width="1080" height="535" fill="url(#base)"/>
  </g>
