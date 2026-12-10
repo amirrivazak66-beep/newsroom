@@ -178,9 +178,10 @@ Deno.serve(async (req: Request) => {
     return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
   const offerPosterChoice = async (itemId:string,chatId:number|string,token:string) => {
-    const {data:item,error}=await db.from('news_items').select('video_file_id,image_url,original_image_url,instagram_mode,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).eq('published',false).neq('review_status','rejected').maybeSingle();
+    const {data:item,error}=await db.from('news_items').select('video_file_id,image_url,original_image_url,instagram_mode,instagram_media,instagram_import_id').eq('id',itemId).eq('telegram_chat_id',chatId).eq('published',false).neq('review_status','rejected').maybeSingle();
     if(error||!item)throw new Error('poster_choice_story_unavailable');
-    return telegram('sendMessage',{chat_id:chatId,text:posterChoiceText(item),reply_markup:posterChoiceMarkup(itemId,token,isVideoCoverItem(item))});
+    const tablePhoto=adminIds.includes(String(chatId))&&!isVideoCoverItem(item)&&!item.instagram_import_id&&Boolean(item.original_image_url||item.image_url);
+    return telegram('sendMessage',{chat_id:chatId,text:posterChoiceText(item)+(tablePhoto?'\n\n🧾 عکس متنی / جدول: نمایش کامل عکس بدون برش یا پوشاندن نوشته.':''),reply_markup:posterChoiceMarkup(itemId,token,isVideoCoverItem(item),tablePhoto)});
   };
   const processStoryPreview = async (itemId: string, chatId: number | string) => {
     const {data:choiceItem,error:choiceReadError}=await db.from("news_items").select("poster_style,poster_choice_token").eq("id",itemId).maybeSingle();
@@ -530,7 +531,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const callbackTrialActive = trialIsActive(callbackAccount, callback.message?.chat?.id);
     if (!isAdminCallback) {
       const chat = callback.message?.chat;
-      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|ecoheadline:([0-9a-f-]{36}):\d+|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|pstyle:([0-9a-f-]{36}):[ec]:[a-f0-9]{12}|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
+      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|ecoheadline:([0-9a-f-]{36}):\d+|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|pstyle:([0-9a-f-]{36}):[ect]:[a-f0-9]{12}|tcover:([0-9a-f-]{36}):[st]:\d+|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
       const itemId = itemMatch?.slice(1).find(Boolean);
       if (!callbackTrialActive || chat?.type !== "private" || String(chat?.id || "") !== userId || !itemId) {
         await answerCallback(String(callback.id), "این عملیات فقط برای کاربر ثبت‌نام‌شده و در دورهٔ آزمایشی فعال است.");
@@ -544,10 +545,21 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         return json({ ok: true });
       }
     }
+    const textTableChange=data.match(/^tcover:([0-9a-f-]{36}):([st]):(\d{1,9})$/i);
+    if(textTableChange){
+      const chat=callback.message?.chat;
+      if(!isAdminCallback||chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"این گزینه فقط در پیش‌نمایش خصوصی خبر خودتان در دسترس است.");return json({ok:true});}
+      const {data:chosen,error}=await db.rpc("choose_radin_text_table",{p_item_id:textTableChange[1],p_actor:Number(userId),p_token:null,p_revision:Number(textTableChange[3]),p_layout:textTableChange[2]==="t"?"text_table":"standard"});
+      if(error||chosen!==true){await answerCallback(String(callback.id),"این کارت قدیمی است یا خبر در حال پردازش است.");return json({ok:true});}
+      await answerCallback(String(callback.id),"پیش‌نمایش جدید در صف ساخت قرار گرفت.");
+      EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Table poster wake-up failed; cron will process it")));
+      return json({ok:true});
+    }
     const posterChoice=parsePosterChoice(data);
     if(posterChoice){
       const chat=callback.message?.chat;
       if(chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"انتخاب پوستر فقط در گفت‌وگوی خصوصی خودتان مجاز است.");return json({ok:true});}
+      if(posterChoice.textTable&&!isAdminCallback){await answerCallback(String(callback.id),"این گزینه برای این حساب فعال نیست.");return json({ok:true});}
       // Economic preview is private; only queueing/publishing requires a
       // complete scan. Continue checking before a paid creative job.
       await answerCallback(String(callback.id),posterChoice.style==="economic"?"در حال آماده‌سازی کاور اقتصادی...":"در حال بررسی لوگوی رسانه...");
@@ -557,9 +569,11 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         const logo=await inspectTelegramPublicationLogo(db,posterChoice.itemId,{actor:userId,includeOutput:false});
         if(logo.decision!=="clear"){await reply(logoGateMessage(logo));return;}
       }
-      const {data:chosen,error:choiceError}=await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
-      if(choiceError||chosen?.selected!==true){await reply("این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return;}
-      await reply(posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
+      const {data:chosen,error:choiceError}=posterChoice.textTable
+        ?await db.rpc("choose_radin_text_table",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_revision:null,p_layout:"text_table"})
+        :await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
+      if(choiceError||(posterChoice.textTable?chosen!==true:chosen?.selected!==true)){await reply("این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return;}
+      await reply(posterChoice.textTable?"پوستر عکس متنی / جدول در صف ساخت قرار گرفت.":posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
       await telegram("editMessageReplyMarkup",{chat_id:chat.id,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
       EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Selected poster wake-up failed; cron will process it")));
       })().catch(()=>console.error("poster_logo_check_failed")));
@@ -631,7 +645,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       await answerCallback(String(callback.id),"روش طراحی را انتخاب کنید.");
       const choiceToken=crypto.randomUUID().replace(/-/g,"").slice(0,12);
       await telegram("editMessageReplyMarkup",{chat_id:chatId,message_id:messageId,reply_markup:{inline_keyboard:[]}});
-      const {error:resetChoiceError}=await db.from("news_items").update({poster_style:"pending",poster_choice_token:choiceToken,telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
+      const {error:resetChoiceError}=await db.from("news_items").update({poster_style:"pending",economic_image_layout:"standard",poster_choice_token:choiceToken,telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
       if(resetChoiceError){await telegram("sendMessage",{chat_id:chatId,text:"ثبت انتخاب طراحی انجام نشد؛ دوباره تلاش کنید."});return json({ok:true});}
       await offerPosterChoice(itemId,chatId,choiceToken);
       return json({ok:true});
@@ -1776,7 +1790,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   if (!itemId) {
     const { data: inserted, error } = await db.from("news_items").insert({
       category: "عمومی",
-      poster_style:"pending",poster_choice_token:posterChoiceToken,
+      poster_style:"pending",economic_image_layout:"standard",poster_choice_token:posterChoiceToken,
       title,
       summary: summary || null,
       original_title: title,
@@ -1800,7 +1814,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     itemId = inserted.id;
   } else {
     const { error } = await db.from("news_items").update({
-      poster_style:"pending",poster_choice_token:posterChoiceToken,telegram_preview_message_id:null,
+      poster_style:"pending",economic_image_layout:"standard",poster_choice_token:posterChoiceToken,telegram_preview_message_id:null,
       title, summary: summary || null, image_url: imageUrl || null, telegram_chat_id: Number(chatId), video_file_id: videoFileId || null, source_name: sourceName,
       original_title: title, original_summary: summary || null, source_type: forwardedFromTelegram ? "telegram" : (sourceUrl ? "website" : "telegram"),
       pub_date: publishedAt, review_status: "pending", graphic_image_url: null, original_image_url: null, updated_at: new Date().toISOString(),

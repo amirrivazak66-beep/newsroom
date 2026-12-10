@@ -1,4 +1,4 @@
-import {economicCoverDate,renderEconomicVideoCover} from "./economic-video-cover.ts";
+import {economicCoverDate,renderEconomicVideoCover,renderTextTableCover} from "./economic-video-cover.ts";
 import { coverHeadlineFont } from "./economic-cover-font.ts";
 const WATERMARK_VERSION='radin-v1';
 const WATERMARK_LOGO='newsroom/radin-watermark-v1';
@@ -265,7 +265,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }
 async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string,botToken:string,canPublish:boolean,existingMessageId:number|null=null){
- const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic').eq('id',itemId).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_import_id,economic_image_layout').eq('id',itemId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected')throw new Error('preview_story_unavailable');
  await ensureMediaWatermark(db,itemId);
  const sealed=await db.rpc('seal_editorial_version',{p_item_id:itemId});
@@ -278,6 +278,17 @@ async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string
  const content=editorialPlainPreview(payload);const photo=!originalAlbum&&!!payload.graphic_url;
  const limit=photo?950:3900;const text=(content.length>limit?content.slice(0,limit-45)+'\n… پیش‌نمایش کوتاه شده؛ متن را ویرایش کنید.':content)+footer;
  const markup=editorialPreviewKeyboard(itemId,revision,canPublish&&!invalid,item.graphic_quality_status);
+ if(canPublish&&!hasVideoCover&&!originalAlbum&&!item.instagram_import_id&&payload.original_image_url&&payload.graphic_url){
+   const table=item.poster_style==='economic'&&item.economic_image_layout==='text_table';
+   if(table){
+     for(const row of markup.inline_keyboard)for(const button of row)if(button.callback_data==='regenerate:'+itemId+':economic'){
+       button.text='🖼 برگشت به پوستر اقتصادی معمولی';button.callback_data='tcover:'+itemId+':s:'+revision;
+     }
+   }else markup.inline_keyboard.splice(3,0,[{text:'🧾 عکس متنی / جدول',callback_data:'tcover:'+itemId+':t:'+revision}]);
+   if(table&&/^https:\/\/gtbrkufbsllbosdyogfx\.supabase\.co\/storage\/v1\/object\/public\/(?:news-media|radin-graphics)\/[a-zA-Z0-9._/-]+$/.test(payload.original_image_url)){
+     markup.inline_keyboard.splice(3,0,[{text:'🔎 باز کردن عکس اصلی',url:payload.original_image_url}]);
+   }
+ }
  if(hasVideoCover)for(const row of markup.inline_keyboard)for(const button of row){if(button.callback_data==='regenerate:'+itemId+':economic')button.text='🎬 کاور اقتصادی';if(button.callback_data==='regenerate:'+itemId+':creative')button.text='✨ کاور خلاقانه AI (پولی)';if(button.callback_data==='edit:graphic:'+itemId)button.text='🎨 ویرایش کاور AI (پولی)';}
  if(originalAlbum&&!hasVideoCover){markup.inline_keyboard=markup.inline_keyboard.filter((row:any[])=>!row.some(button=>/^(?:regenerate:|edit:graphic:)/.test(button.callback_data||'')));markup.inline_keyboard.push([{text:'🎨 ساخت پوستر از همین خبر',callback_data:'ig:mode:'+itemId+':poster'}]);}
  const post=async(method:string,body:any)=>{
@@ -457,7 +468,7 @@ Deno.serve(async(req)=>{
  }
  // Browser-triggered graphics and edits still require an allowlisted AAL2 admin.
  if(!authorized)return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:cors});
- let query=db.from("news_items").select("id,title,summary,category,image_url,video_file_id,graphic_image_url,source_name,source_type,pub_date,scheduled_at,source_url,telegram_chat_id,telegram_preview_message_id,rewritten_title,telegram_headline_edited,telegram_caption_edited,rewritten_text,graphic_quality_status,graphic_quality_score,graphic_quality_notes,telegram_translation_language,telegram_generate_graphic,created_at,editorial_revision,graphic_mode,poster_style,original_image_url,trace_id,pending_graphic_prompt,instagram_import_id,instagram_selected_index").eq("published",false).neq("review_status","rejected");
+ let query=db.from("news_items").select("id,title,summary,category,image_url,video_file_id,graphic_image_url,source_name,source_type,pub_date,scheduled_at,source_url,telegram_chat_id,telegram_preview_message_id,rewritten_title,telegram_headline_edited,telegram_caption_edited,rewritten_text,graphic_quality_status,graphic_quality_score,graphic_quality_notes,telegram_translation_language,telegram_generate_graphic,created_at,editorial_revision,graphic_mode,poster_style,economic_image_layout,original_image_url,trace_id,pending_graphic_prompt,instagram_import_id,instagram_selected_index").eq("published",false).neq("review_status","rejected");
  if(body.item_id) query=query.eq("id",String(body.item_id));
  // Automatic/scheduled runs are Telegram-only. RSS graphics must be requested
  // explicitly with an item_id (the browser/admin action), otherwise they would
@@ -517,6 +528,7 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      }catch{}
    }
    if(economicPoster&&!imageData)throw new PipelineError("economic_source_image_required",422);
+   const tableCover=economicPoster&&item.economic_image_layout==="text_table"&&!trialBrand&&!isVideoCover&&!item.instagram_import_id;
    const allowTemplate=!economicPoster&&item.graphic_mode==="template_approved";
    const isTelegram=item.source_type==="telegram"||Boolean(item.telegram_chat_id);
    const openAiKey=Deno.env.get("OPENAI_API_KEY")||"";
@@ -544,12 +556,16 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
    const incompleteEnding=/(?:^|\s)(?:و|یا|که|اما|از|به|در|با|برای|تا|می‌شود|خواهد|درباره|پیش‌بینی)\s*$/u;
    const completeClauses=rawSummary.split(/[.!?؟\n،؛]+/).map(x=>cleanHeadline(x)).filter(x=>x.length>=18&&x.length<=100&&!incompleteEnding.test(x));
    const extractiveHeadline=firstSentence&&(rawTitle.length>48||sourceLead||incompleteEnding.test(rawTitle))?(completeClauses[0]||firstSentence):(rawTitle||completeClauses[0]||firstSentence||"خبر رادین");
+   const tableCandidate=tableCover?cleanHeadline(String(item.rewritten_title||item.title||"")).replace(/^[^\p{L}\p{N}]+|[:؛،.!\s]+$/gu,""):"";
+   let tableTitle=tableCandidate.length>=8&&tableCandidate.length<=100&&/[\p{L}]/u.test(tableCandidate)&&(!sourceLead||!!item.rewritten_title)&&!incompleteEnding.test(tableCandidate)&&tableCandidate.split(" ").every(word=>word.length<=24)?tableCandidate:"";
+   if(tableTitle)try{economicHeadlineLines(tableTitle);}catch{tableTitle="";}
    let graphicHeadline="";
    let apiNoCredits=false;
    let aiBackgroundData="";
    aiStatus=isTelegram?(openAiKey?"api_error":"missing_key"):"not_applicable";
    const geminiKey=Deno.env.get("GEMINI_API_KEY")||"";
    if(allowTemplate){graphicHeadline=cleanHeadline(rawTitle).slice(0,48);headlineStatus="extractive";aiStatus="approved_template";aiBackgroundData=imageData;}
+   else if(tableTitle&&!item.telegram_headline_edited){graphicHeadline=tableTitle;headlineStatus="extractive";aiStatus="saved_table_headline";}
    else if(isTelegram&&(item.telegram_headline_edited||body.preserve_headline===true||!!item.pending_graphic_prompt)&&String(item.rewritten_title||"").trim()){
      graphicHeadline=cleanHeadline(String(item.rewritten_title));headlineStatus="ai";aiStatus="manual_edit";
    }else if((isTelegram||economicPoster)&&geminiKey){
@@ -614,10 +630,10 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
    if(economicPoster){
      if(!graphicHeadline)throw new PipelineError(aiStatus==="service_busy"?"economic_gemini_busy":aiStatus==="timeout"?"economic_gemini_timeout":"economic_gemini_unavailable",503);
      if(graphicEditPrompt)throw new PipelineError("economic_graphic_edit_requires_creative",422);
-     const sharedTemplate=trialBrand||isVideoCover?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
+     const sharedTemplate=trialBrand||isVideoCover||tableCover?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
      const coverOptions={brand:trialBrand,template:sharedTemplate?.spec,isVideoCover};
      const useRadinCover=usesRadinEconomicCover(coverOptions);
-     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,...coverOptions,coverDate:useRadinCover?economicCoverDate(item.scheduled_at):""});
+     const economicSvg=tableCover?renderTextTableCover({lines:economicHeadlineLines(graphicHeadline),imageData,channel:"@RadinNews",date:economicCoverDate(item.scheduled_at)}):buildEconomicPosterSvg({title:graphicHeadline,imageData,...coverOptions,coverDate:useRadinCover?economicCoverDate(item.scheduled_at):""});
      const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:(useRadinCover||isVideoCover)?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
      if((!useRadinCover&&!isVideoCover&&png.length<50000)||png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";

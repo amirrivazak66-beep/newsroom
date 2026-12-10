@@ -41,3 +41,24 @@ export function renderEconomicVideoCover({lines,imageData,channel,date}:{lines:s
  <text x="794" y="1308" font-family="Vazirmatn" font-weight="700" font-size="32" fill="#f8fbff">khabarradin.ir</text>
  </svg>`;
 }
+
+export function renderTextTableCover({lines,imageData,channel,date}:{lines:string[],imageData:string,channel:string,date:string}):string {
+ if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/u.test(imageData))throw new Error("economic_source_image_required");
+ const esc=(s:string)=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]??x));
+ const [day,month,year]=date.split(/\s+/u);
+ const size=Math.min(lines.length===1?80:lines.length===2?70:60,Math.floor(950/(Math.max(...lines.map(l=>Array.from(l).length),1)*0.55)));
+ const first=1162-(lines.length-1)*(size+10),top=185,bottom=Math.min(937,Math.floor(first-size-45));
+ const title=lines.map((l,i)=>`<text x="982" y="${first+i*(size+10)}" fill="#f8fbff" text-anchor="end" direction="rtl" font-family="Vazirmatn" font-weight="900" font-size="${i>0&&lines.length===2?Math.floor(size*.81):size}">${esc(l)}</text>`).join("");
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+ <rect width="1080" height="1350" fill="#06162d"/>
+ <path d="M710 0 H1080 V170 H819 Q789 170 775 141 Z" fill="#0c2543"/>
+ <image href="${radinLogo}" x="833" y="12" width="206" height="144" preserveAspectRatio="xMidYMid meet"/>
+ <text x="265" y="73" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="52" font-weight="700" fill="#ffcb5c">خبر امروز</text>
+ <g font-family="Vazirmatn" font-size="30" font-weight="700" fill="#f7fbff" text-anchor="middle"><text x="72" y="127">${esc(year??"")}</text><text x="151" y="127">${esc(month??"")}</text><text x="228" y="127">${esc(day??"")}</text></g>
+ <rect x="34" y="${top}" width="1012" height="${bottom-top}" rx="14" fill="#ffffff"/>
+ <image href="${imageData}" x="46" y="${top+15}" width="988" height="${bottom-top-30}" preserveAspectRatio="xMidYMid meet"/>
+ <rect x="1008" y="${first-size+18}" width="9" height="${Math.max(51,1162-first+size-18)}" rx="4" fill="#ffcb5c"/>${title}
+ <path d="M42 1236 H1038" stroke="#ffcb5c" stroke-width="4"/>
+ <g fill="none" stroke="#ffcb5c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(48 1276)" d="M1 15 L36 2 L28 33 L18 24 L12 30 L12 20 Z M12 20 L36 2 L18 24"/><circle cx="765" cy="1291" r="15"/><ellipse cx="765" cy="1291" rx="7" ry="15"/><path d="M750 1291 H780 M753 1284 H777 M753 1298 H777"/></g>
+ <text x="98" y="1305" font-family="Vazirmatn" font-weight="700" font-size="35" fill="#f8fbff">${esc(channel)}</text><text x="794" y="1305" font-family="Vazirmatn" font-weight="700" font-size="32" fill="#f8fbff">khabarradin.ir</text></svg>`;
+}

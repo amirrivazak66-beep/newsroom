@@ -11,7 +11,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }
 export async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string,botToken:string,canPublish:boolean,existingMessageId:number|null=null){
- const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_processing_choice').eq('id',itemId).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_processing_choice,instagram_import_id,economic_image_layout').eq('id',itemId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected')throw new Error('preview_story_unavailable');
  await ensureMediaWatermark(db,itemId);
  const sealed=await db.rpc('seal_editorial_version',{p_item_id:itemId});
@@ -24,6 +24,17 @@ export async function deliverEditorialPreview(db:any,itemId:string,chatId:number
  const content=editorialPlainPreview(payload);const photo=!originalAlbum&&!!payload.graphic_url;
  const limit=photo?950:3900;const text=(content.length>limit?content.slice(0,limit-45)+'\n… پیش‌نمایش کوتاه شده؛ متن را ویرایش کنید.':content)+footer;
  const markup=editorialPreviewKeyboard(itemId,revision,canPublish&&!invalid,item.graphic_quality_status);
+ if(canPublish&&!hasVideoCover&&!originalAlbum&&!item.instagram_import_id&&payload.original_image_url&&payload.graphic_url){
+   const table=item.poster_style==='economic'&&item.economic_image_layout==='text_table';
+   if(table){
+     for(const row of markup.inline_keyboard)for(const button of row)if(button.callback_data==='regenerate:'+itemId+':economic'){
+       button.text='🖼 برگشت به پوستر اقتصادی معمولی';button.callback_data='tcover:'+itemId+':s:'+revision;
+     }
+   }else markup.inline_keyboard.splice(3,0,[{text:'🧾 عکس متنی / جدول',callback_data:'tcover:'+itemId+':t:'+revision}]);
+   if(table&&/^https:\/\/gtbrkufbsllbosdyogfx\.supabase\.co\/storage\/v1\/object\/public\/(?:news-media|radin-graphics)\/[a-zA-Z0-9._/-]+$/.test(payload.original_image_url)){
+     markup.inline_keyboard.splice(3,0,[{text:'🔎 باز کردن عکس اصلی',url:payload.original_image_url}]);
+   }
+ }
  if(hasVideoCover)for(const row of markup.inline_keyboard)for(const button of row){if(button.callback_data==='regenerate:'+itemId+':economic')button.text='🎬 کاور اقتصادی';if(button.callback_data==='regenerate:'+itemId+':creative')button.text='✨ کاور خلاقانه AI (پولی)';if(button.callback_data==='edit:graphic:'+itemId)button.text='🎨 ویرایش کاور AI (پولی)';}
  if(originalAlbum&&!hasVideoCover){markup.inline_keyboard=markup.inline_keyboard.filter((row:any[])=>!row.some(button=>/^(?:regenerate:|edit:graphic:)/.test(button.callback_data||'')));markup.inline_keyboard.push([{text:'🎨 ساخت پوستر از همین خبر',callback_data:'ig:mode:'+itemId+':poster'}]);}
  if(originalAlbum&&['direct','watermark','poster'].includes(item.instagram_processing_choice)){markup.inline_keyboard=markup.inline_keyboard.map((row:any[])=>row.filter(b=>!/^edit:headline:/.test(b.callback_data||''))).filter((row:any[])=>row.length);markup.inline_keyboard.push([{text:'↩️ اصل رسانه، واترمارک یا طراحی پوستر',callback_data:'igp:menu:'+itemId}]);}
