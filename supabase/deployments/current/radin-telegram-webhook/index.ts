@@ -380,6 +380,12 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
    if(!ownerIds.map(String).includes(String(actor))||chat?.type!=='private'||String(chat.id)!==String(actor)){
      await say('پیش‌نمایش دوبله فقط در گفت‌وگوی خصوصی مدیر فعال است.');return true;
    }
+   if(!original){
+     if(Deno.env.get('RADIN_STUDIO_ORIGINAL_BED_ENABLED')==='1'){
+       await say('این دکمه از مسیر موسیقی جایگزین بود؛ این درخواست متوقف شد. برای نگه‌داشتن موسیقی و افکت‌های اصلی، از گزینهٔ زیر استفاده کن.',[[{text:'🎵 دوبله با حفظ موسیقی اصلی',callback_data:'ig:fa:dubo:'+jobId}]]);
+     }else await say('حفظ موسیقی اصلی آماده نیست؛ دوبله شروع نشد و موسیقی جایگزین نمی‌شود.');
+     return true;
+   }
    const back=[[{text:'🔄 وضعیت دوبله',callback_data:'ig:fa:'+statusOp+':'+jobId}]];
    try{
      if(run&&!token){await say('تأیید دوبله معتبر نیست.',back);return true;}
@@ -395,6 +401,7 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
           studio_stale_or_unreviewed:'اول پیش‌نمایش زیرنویس همین نسخه را آماده کن.',
           studio_not_configured:'اتصال دوبله هنوز آماده نیست.',
           studio_original_bed_disabled:'حفظ موسیقی اصلی هنوز فعال نیست. دوبله شروع نشد.',
+          studio_original_bed_required:'این درخواست فایل موسیقی اصلیِ جداشده را ندارد؛ برای جلوگیری از جایگزینی موسیقی، دوبله متوقف شد.',
           studio_original_bed_failed:'جداسازی موسیقی اصلی کامل نشد. موسیقی جایگزین استفاده نشد.',
           studio_music_mode_locked:'ساخت همین نسخه با حالت دیگری شروع شده است. دوبله دوباره ساخته نشد.',
           studio_private_owner_only:'این آزمایش فقط برای حساب مدیرِ آزمایش فعال است.'}[r.error];
@@ -453,9 +460,8 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   await send('ویدیو و کپشن فارسی ثبت شد. تیتر کاور از گفتار همین ویدیو گرفته شده است؛ روش ساخت کاور را انتخاب کنید.');await offerPosterChoice(r.data.item_id,chat.id,r.data.token);return true;
  }
  const keyboard=job.state==='review'?[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+id}],[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+id}]]:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]];
- if(owner&&job.state==='review'){
-  keyboard.unshift([{text:'🎙 دوبله و نریشن',callback_data:'ig:fa:dub:'+id}]);
-  if(Deno.env.get('RADIN_STUDIO_ORIGINAL_BED_ENABLED')==='1')keyboard.splice(1,0,[{text:'🎵 دوبله با حفظ موسیقی اصلی',callback_data:'ig:fa:dubo:'+id}]);
+ if(owner&&job.state==='review'&&Deno.env.get('RADIN_STUDIO_ORIGINAL_BED_ENABLED')==='1'){
+  keyboard.unshift([{text:'🎵 دوبله با حفظ موسیقی اصلی',callback_data:'ig:fa:dubo:'+id}]);
  }
  if(job.state==='failed'&&job.error_code==='video_persian_manager_only')keyboard.push([{text:'✅ شروع پس از فعال‌سازی مجوز فارسی',callback_data:'ig:fa:confirm:'+id}]);
  if(job.state==='failed'&&job.error_code==='video_long_shared_daily_limit')keyboard.push([{text:'✅ تلاش پس از آزادشدن سهمیهٔ مشترک',callback_data:'ig:fa:confirm:'+id}]);
