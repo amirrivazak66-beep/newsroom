@@ -530,7 +530,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const callbackTrialActive = trialIsActive(callbackAccount, callback.message?.chat?.id);
     if (!isAdminCallback) {
       const chat = callback.message?.chat;
-      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|pstyle:([0-9a-f-]{36}):[ec]:[a-f0-9]{12}|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
+      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|designposter:([0-9a-f-]{36})|ecoheadline:([0-9a-f-]{36}):\d+|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|pstyle:([0-9a-f-]{36}):[ec]:[a-f0-9]{12}|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
       const itemId = itemMatch?.slice(1).find(Boolean);
       if (!callbackTrialActive || chat?.type !== "private" || String(chat?.id || "") !== userId || !itemId) {
         await answerCallback(String(callback.id), "این عملیات فقط برای کاربر ثبت‌نام‌شده و در دورهٔ آزمایشی فعال است.");
@@ -576,11 +576,58 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       await processStoryPreview(itemId,chatId);
       return json({ok:true});
     }
+
+    const economicTitleFailure=(error:unknown)=>["economic_gemini_busy","economic_gemini_timeout","economic_gemini_unavailable"].includes(String(error));
+    const savedNewsHeadline=(title:unknown)=>{
+      const t=String(title||"").split(/\r?\n|\\n/u)[0].replace(/^https?:\/\/\S+|\s*https?:\/\/\S+/giu,"").replace(/^[^\p{L}\p{N}]+|[:؛،.!\s]+$/gu,"").replace(/\s+/gu," ").trim();
+      return t.length>=8&&t.length<=52&&/[\p{L}]/u.test(t)&&!/(?:^|\s)(?:و|یا|که|از|به|در|درباره|برای)$/u.test(t)?t:"";
+    };
+    const econRecovery=async (id:string)=>{
+      const chat=callback.message?.chat;
+      if(chat?.type!=="private"||String(chat.id)!==String(userId))return null;
+      const [story,job]=await Promise.all([
+        db.from("news_items").select("id,title,editorial_revision,poster_style,telegram_headline_edited,graphic_image_url").eq("id",id).eq("telegram_chat_id",Number(chat.id)).eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null).maybeSingle(),
+        db.from("radin_preview_jobs").select("state,last_error").eq("item_id",id).eq("chat_id",Number(chat.id)).maybeSingle(),
+      ]);
+      const n=story.data;
+      if(story.error||job.error||!n||n.poster_style!=="economic"||n.telegram_headline_edited||n.graphic_image_url||job.data?.state!=="failed"||!economicTitleFailure(job.data?.last_error))return null;
+      return n;
+    };
+    const savedHeadlineClick=data.match(/^ecoheadline:([0-9a-f-]{36}):(\d+)$/i);
+    if(savedHeadlineClick){
+      const chat=callback.message?.chat;
+      const n=await econRecovery(savedHeadlineClick[1]);
+      const title=savedNewsHeadline(n?.title);
+      if(!n||!title||String(n.editorial_revision)!==savedHeadlineClick[2]){
+        await answerCallback(String(callback.id),"این انتخاب دیگر معتبر نیست؛ گزینه‌های خبر را دوباره باز کنید.");return json({ok:true});
+      }
+      const updated=await db.from("news_items").update({rewritten_title:title,telegram_headline_edited:true,telegram_generate_graphic:true,updated_at:new Date().toISOString()})
+        .eq("id",n.id).eq("telegram_chat_id",Number(chat.id)).eq("editorial_revision",n.editorial_revision).eq("title",n.title)
+        .eq("poster_style","economic").eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null)
+        .is("graphic_image_url",null).or("telegram_headline_edited.is.null,telegram_headline_edited.eq.false").select("id").maybeSingle();
+      if(updated.error||!updated.data){await answerCallback(String(callback.id),"نسخهٔ خبر تغییر کرده؛ چیزی ساخته نشد.");return json({ok:true});}
+      await answerCallback(String(callback.id),"کاور با تیتر همین خبر در حال آماده‌سازی است.");
+      await processStoryPreview(n.id,chat.id);
+      return json({ok:true});
+    }
     const designChoice=data.match(/^designposter:([0-9a-f-]{36})$/i);
     if(designChoice){
       const itemId=designChoice[1],chatId=callback.message?.chat?.id,messageId=callback.message?.message_id;
       const {data:item,error}=await db.from("news_items").select("id,published,review_status,telegram_chat_id").eq("id",itemId).maybeSingle();
       if(error||!item||item.published||item.review_status==="rejected"){await answerCallback(String(callback.id),"این خبر دیگر قابل طراحی نیست.");return json({ok:true});}
+
+      const recover=await econRecovery(itemId);
+      if(recover){
+        const title=savedNewsHeadline(recover.title);
+        const keyboard=[
+          ...(title?[[{text:"استفاده از تیتر فعلی خبر",callback_data:"ecoheadline:"+itemId+":"+recover.editorial_revision}]]:[]),
+          [{text:"وارد کردن تیتر",callback_data:"edit:headline:"+itemId}],
+          [{text:"تلاش دوبارهٔ تیتر خودکار",callback_data:"regenerate:"+itemId+":economic"}],
+        ];
+        await answerCallback(String(callback.id),"راه ادامه را انتخاب کنید.");
+        await telegram("sendMessage",{chat_id:chatId,text:"تیتر خودکار آماده نشد. برای همین خبر یکی از این راه‌ها را انتخاب کنید."+(title?"\n\nتیتر فعلی: "+title:"")+"\nتا تأیید شما چیزی منتشر نمی‌شود.",reply_markup:{inline_keyboard:keyboard}});
+        return json({ok:true});
+      }
       await answerCallback(String(callback.id),"روش طراحی را انتخاب کنید.");
       const choiceToken=crypto.randomUUID().replace(/-/g,"").slice(0,12);
       await telegram("editMessageReplyMarkup",{chat_id:chatId,message_id:messageId,reply_markup:{inline_keyboard:[]}});
