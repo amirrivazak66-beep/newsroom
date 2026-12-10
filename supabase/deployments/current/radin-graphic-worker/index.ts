@@ -1,3 +1,4 @@
+import {economicCoverDate,renderEconomicVideoCover} from "./economic-video-cover.ts";
 import { coverHeadlineFont } from "./economic-cover-font.ts";
 const WATERMARK_VERSION='radin-v1';
 const WATERMARK_LOGO='newsroom/radin-watermark-v1';
@@ -91,11 +92,12 @@ function economicHeadlineLines(title){
  candidates.sort((a,b)=>(Math.max(...a.map(x=>x.length))-Math.min(...a.map(x=>x.length)))-(Math.max(...b.map(x=>x.length))-Math.min(...b.map(x=>x.length))));
  return candidates[0];
 }
-function buildEconomicPosterSvg({title,imageData,brand=null,template=null,isVideoCover=false}){
+function buildEconomicPosterSvg({title,imageData,brand=null,template=null,isVideoCover=false,coverDate=""}){
  const chromeWeight=isVideoCover?700:800;
  if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(imageData||'')))throw new Error('economic_source_image_required');
  const lines=economicHeadlineLines(title),color=brand?.primary_color||'#071426',channel=brand?.channel_tag||'@RadinNews';
  if(!/^#[a-f0-9]{6}$/i.test(color)||!/^@[A-Za-z0-9_]{5,32}$/.test(channel))throw new Error('economic_brand_invalid');
+ if(isVideoCover&&!brand)return renderEconomicVideoCover({lines,imageData,channel,date:coverDate});
  if(template&&!brand){
   const t=normalizeEconomicTemplate(template),height=1130-t.photo_height,photoY=t.photo_position==='top'?120:120+height,titleY=t.photo_position==='top'?120+t.photo_height:120;
   const fontSize=lines.length===1?86:lines.length===2?78:68,step=fontSize+22,y=titleY+height/2-(lines.length-1)*step/2+fontSize*.32;
@@ -451,7 +453,7 @@ Deno.serve(async(req)=>{
  }
  // Browser-triggered graphics and edits still require an allowlisted AAL2 admin.
  if(!authorized)return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:cors});
- let query=db.from("news_items").select("id,title,summary,category,image_url,video_file_id,graphic_image_url,source_name,source_type,pub_date,source_url,telegram_chat_id,telegram_preview_message_id,rewritten_title,telegram_headline_edited,telegram_caption_edited,rewritten_text,graphic_quality_status,graphic_quality_score,graphic_quality_notes,telegram_translation_language,telegram_generate_graphic,created_at,editorial_revision,graphic_mode,poster_style,original_image_url,trace_id,pending_graphic_prompt,instagram_import_id,instagram_selected_index").eq("published",false).neq("review_status","rejected");
+ let query=db.from("news_items").select("id,title,summary,category,image_url,video_file_id,graphic_image_url,source_name,source_type,pub_date,scheduled_at,source_url,telegram_chat_id,telegram_preview_message_id,rewritten_title,telegram_headline_edited,telegram_caption_edited,rewritten_text,graphic_quality_status,graphic_quality_score,graphic_quality_notes,telegram_translation_language,telegram_generate_graphic,created_at,editorial_revision,graphic_mode,poster_style,original_image_url,trace_id,pending_graphic_prompt,instagram_import_id,instagram_selected_index").eq("published",false).neq("review_status","rejected");
  if(body.item_id) query=query.eq("id",String(body.item_id));
  // Automatic/scheduled runs are Telegram-only. RSS graphics must be requested
  // explicitly with an item_id (the browser/admin action), otherwise they would
@@ -544,7 +546,7 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
    aiStatus=isTelegram?(openAiKey?"api_error":"missing_key"):"not_applicable";
    const geminiKey=Deno.env.get("GEMINI_API_KEY")||"";
    if(allowTemplate){graphicHeadline=cleanHeadline(rawTitle).slice(0,48);headlineStatus="extractive";aiStatus="approved_template";aiBackgroundData=imageData;}
-   else if(isTelegram&&(item.telegram_headline_edited||body.preserve_headline===true||!!item.pending_graphic_prompt)&&String(item.rewritten_title||"").trim()){
+   else if(isTelegram&&(item.telegram_headline_edited||body.preserve_headline===true||!!item.pending_graphic_prompt||(economicPoster&&isVideoCover&&!trialBrand))&&String(item.rewritten_title||"").trim()){
      graphicHeadline=cleanHeadline(String(item.rewritten_title));headlineStatus="ai";aiStatus="manual_edit";
    }else if((isTelegram||economicPoster)&&geminiKey){
      const prompt="از خبر یک تیتر کوتاه و هوک‌دار، حداکثر ۴۸ نویسه و ۴ تا ۷ واژه بساز. مهم‌ترین کشمکش، پیامد یا نکته غافلگیرکننده خبر را برجسته کن؛ تیتر طبیعی و دقیق باشد، کلیک‌بیت و واقعیت تازه نساز، جمله را ناقص نگذار و لینک/نام کانال نیاور. فقط تیتر فارسی را برگردان.\nعنوان: "+String(item.title||"").slice(0,500)+"\nخلاصه: "+String(item.summary||"").slice(0,1400);
@@ -609,7 +611,7 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      if(!graphicHeadline)throw new PipelineError(aiStatus==="service_busy"?"economic_gemini_busy":aiStatus==="timeout"?"economic_gemini_timeout":"economic_gemini_unavailable",503);
      if(graphicEditPrompt)throw new PipelineError("economic_graphic_edit_requires_creative",422);
      const sharedTemplate=trialBrand?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
-     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec,isVideoCover});
+     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec,isVideoCover,coverDate:isVideoCover?economicCoverDate(item.scheduled_at):""});
      const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:isVideoCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
      if(png.length<50000)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";
