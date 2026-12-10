@@ -1,4 +1,4 @@
-from studio_original_bed import prepare_original_bed
+from studio_original_bed import prepare_original_bed, _wav
 """Private studio renderer: accept timing data, never ASS or commands."""
 import json, math, re, struct, subprocess
 from pathlib import Path
@@ -150,7 +150,7 @@ def corner_protection(d,logo,w,h,placement):
                     break
     return collapse_conflicts(blocked,count)
 
-def render(d,meta,*,encode_timeout=100,original_bed_models=None):
+def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_file=None):
     end=validate(meta)
     v=probe(d,"video.mp4","mov"); a=probe(d,"voice.mp3","mp3")
     ds=float(v["format"]["duration"]); da=float(a["format"]["duration"])
@@ -165,11 +165,17 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None):
     if tempo>1.55: raise ValueError("narration too long for picture")
     duration=ds
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
-    if original_bed_models is None:
-        radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
-    else:
+    if original_bed_file is not None:
+        if original_bed_models is not None or original_bed_file != d/"original-bed.wav":
+            raise ValueError("original bed selection")
+        _wav(original_bed_file,duration)
+        import shutil
+        shutil.copyfile(original_bed_file,d/"bed.wav")
+    elif original_bed_models is not None:
         prepare_original_bed(d,duration,models=original_bed_models)
-    bed_gain=0.42 if original_bed_models is None else 0.72
+    else:
+        radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
+    bed_gain=0.72 if original_bed_file is not None or original_bed_models is not None else 0.42
     logo=Path(__file__).with_name("radin-studio-watermark.png")
     placement=corner_geometry(w,h)
     logo_width,logo_height,right,top=placement
