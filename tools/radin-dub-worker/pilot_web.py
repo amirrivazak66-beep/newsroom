@@ -206,6 +206,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=studio_async.MAX_JSON or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":
                 raise ValueError("length")
             data=studio_async.validate(json.loads(studio_words.read_exact(self.rfile,n)))
+            if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and len(data) != 5:
+                raise ValueError("isolated worker requires saved original bed")
         except (ValueError,TypeError,KeyError,UnicodeError):
             self.reply(400,b'{"error":"invalid_request"}')
             return
@@ -307,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path != "/v1/studio-bed":
+        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed"}:
