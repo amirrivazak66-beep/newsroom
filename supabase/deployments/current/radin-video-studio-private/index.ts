@@ -65,9 +65,9 @@ Deno.serve(async req=>{
   EdgeRuntime.waitUntil(run);return J({ok:true,checked:due.length},202);
  }
  const actor=String(x.actor||""),id=String(x.id||"");
- if(x.music!==undefined&&x.music!=="original")return J({error:"invalid_request"},400);
- const wantsOriginal=x.music==="original";
- if(wantsOriginal&&(!originalAllowed()||bedToken.length<32||bedToken===renderToken))return J({error:"studio_original_bed_disabled"},503);
+ if(x.music!=="original")return J({error:"studio_original_bed_required"},409);
+ const wantsOriginal=true;
+ if(!originalAllowed()||bedToken.length<32||bedToken===renderToken)return J({error:"studio_original_bed_disabled"},503);
  const artifact=wantsOriginal?originalArtifact:legacyArtifact;
  const musicButton=(jobId)=>"ig:fa:"+(wantsOriginal?"dubo":"dub")+":"+jobId;
  if(!uuid.test(id)||!/^[0-9]{5,15}$/.test(actor)||!["offer","run","resume"].includes(x.action))return J({error:"invalid_request"},400);
