@@ -3,7 +3,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-de
 RUN pip install --no-cache-dir numpy==2.2.6 opencv-python-headless==4.12.0.88
 WORKDIR /app
 COPY radin_score.py render_dub.py pilot_web.py subtitle_pilot.py studio_words.py studio_subtitle_preview.py studio_async.py studio_original_bed.py ./
-COPY radin-studio-watermark.png logo_gate.py studio_bed_job.py studio_bed_canary.py bench_original_bed_mdx.py ./
+COPY radin-studio-watermark.png logo_gate.py studio_bed_job.py studio_bed_canary.py bench_original_bed_mdx.py test_studio_words.py ./
+RUN python -m unittest -v test_studio_words
 # Off by default. A build for a measured private canary explicitly opts in.
 ARG STUDIO_ORIGINAL_BED_BUILD=1
 RUN if [ "$STUDIO_ORIGINAL_BED_BUILD" = "1" ]; then \
