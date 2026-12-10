@@ -73,6 +73,25 @@ function hasAdminMfa(claims: Record<string, unknown>): boolean {
 }
 function persianWrittenDate(date:Date){const parts=new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-arabext",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Tehran"}).formatToParts(date);const get=(k:string)=>parts.find(p=>p.type===k)?.value||"";const digits=(s:string)=>s.replace(/[۰-۹]/g,ch=>"۰۱۲۳۴۵۶۷۸۹".indexOf(ch).toString());const day=Number(digits(get("day")));const year=Number(digits(get("year")));const ord=["","اول","دوم","سوم","چهارم","پنجم","ششم","هفتم","هشتم","نهم","دهم","یازدهم","دوازدهم","سیزدهم","چهاردهم","پانزدهم","شانزدهم","هفدهم","هجدهم","نوزدهم","بیستم","بیست و یکم","بیست و دوم","بیست و سوم","بیست و چهارم","بیست و پنجم","بیست و ششم","بیست و هفتم","بیست و هشتم","بیست و نهم","سی‌ام","سی و یکم"];const cardinal=(n:number):string=>{const u=["","یک","دو","سه","چهار","پنج","شش","هفت","هشت","نه"];const teen=["ده","یازده","دوازده","سیزده","چهارده","پانزده","شانزده","هفده","هجده","نوزده"];const tens=["","","بیست","سی","چهل","پنجاه","شصت","هفتاد","هشتاد","نود"];const hundreds=["","صد","دویست","سیصد","چهارصد","پانصد","ششصد","هفتصد","هشتصد","نهصد"];if(n===0)return "صفر";const out:string[]=[];if(n>=100){out.push(hundreds[Math.floor(n/100)]);n%=100}if(n>=10&&n<20)out.push(teen[n-10]);else{if(n>=20){out.push(tens[Math.floor(n/10)]);n%=10}if(n)out.push(u[n])}return out.join(" و ")};const yearWords=year>=1400&&year<1500?cardinal(year-1000):cardinal(year);return (ord[day]||get("day"))+" "+get("month")+" "+yearWords}
 function wrap(s:string,max=28,maxLines=3){const words=s.trim().split(/\s+/);const lines:string[]=[];let line="";for(const w of words){if((line+" "+w).trim().length>max&&line){lines.push(line);line=w}else line=(line+" "+w).trim()}if(line)lines.push(line);return lines.slice(0,maxLines)}
+function posterRasterInfo(bytes:Uint8Array):{width:number;height:number;mime:string}|null{
+ const u32=(at:number)=>at+4<=bytes.length?new DataView(bytes.buffer,bytes.byteOffset+at,4).getUint32(0,false):0;
+ const tag=(at:number,n:number)=>String.fromCharCode(...bytes.subarray(at,at+n));
+ let width=0,height=0,mime="";
+ if(bytes.length>=24&&bytes[0]===137&&tag(1,3)==="PNG"){width=u32(16);height=u32(20);mime="image/png";}
+ else if(bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255){
+  mime="image/jpeg";let at=2;
+  while(at+4<bytes.length){if(bytes[at]!==255){at++;continue;}while(bytes[at]===255)at++;const marker=bytes[at++];if(marker===0xd9||marker===0xda)break;if(marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;if(at+1>=bytes.length)break;const size=(bytes[at]<<8)|bytes[at+1];if(size<2||at+size>bytes.length)break;
+   if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&size>=7){height=(bytes[at+3]<<8)|bytes[at+4];width=(bytes[at+5]<<8)|bytes[at+6];break;}at+=size;
+  }
+ }else if(bytes.length>=30&&tag(0,4)==="RIFF"&&tag(8,4)==="WEBP"){
+  const kind=tag(12,4);mime="image/webp";
+  if(kind==="VP8X"){width=1+bytes[24]+bytes[25]*256+bytes[26]*65536;height=1+bytes[27]+bytes[28]*256+bytes[29]*65536;}
+  else if(kind==="VP8L"&&bytes[20]===0x2f){const b1=bytes[21],b2=bytes[22],b3=bytes[23],b4=bytes[24];width=1+(((b2&0x3f)<<8)|b1);height=1+(((b4&0x0f)<<10)|(b3<<2)|((b2&0xc0)>>6));}
+  else if(kind==="VP8 "&&bytes[23]===0x9d&&bytes[24]===0x01&&bytes[25]===0x2a){width=(bytes[26]|bytes[27]<<8)&0x3fff;height=(bytes[28]|bytes[29]<<8)&0x3fff;}
+ }
+ if(!mime||width<16||height<16||width>20000||height>20000||width*height>80000000)return null;
+ return {width,height,mime};
+}
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return new Response(JSON.stringify({error:"POST required"}),{status:405,headers:cors});
@@ -181,29 +200,60 @@ Deno.serve(async(req)=>{
    let sourceImageUrl=String(item.original_image_url||item.image_url||"").trim();
    if(item.instagram_import_id)sourceImageUrl=await instagramSignedImage(db,item);
    const imageCandidates:string[]=[];
+   const responsiveImageCandidates:{url:string;width:number}[]=[];
    if(sourceImageUrl && /^https?:\/\//i.test(sourceImageUrl)) imageCandidates.push(sourceImageUrl);
    if(item.source_url && /^https?:\/\//i.test(item.source_url)){
      try{
        const page=await fetch(item.source_url,{signal:AbortSignal.timeout(9000),headers:{"User-Agent":"Mozilla/5.0 RadinNewsBot/1.0","Accept":"text/html,application/xhtml+xml"}});
        if(page.ok){
          const html=(await page.text()).slice(0,1500000);
+         const pageCandidateStart=imageCandidates.length;
          const patterns=[/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["']/ig,/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["']/ig];
          for(const pattern of patterns){let match;while((match=pattern.exec(html))!==null){try{const u=new URL(match[1],item.source_url);if(["http:","https:"].includes(u.protocol)&&!imageCandidates.includes(u.href))imageCandidates.push(u.href)}catch{}}}
-         if(imageCandidates.length===0){const match=html.match(/<img[^>]+(?:src|data-src)=["']([^"']+)["']/i);if(match){try{const u=new URL(match[1],item.source_url);if(["http:","https:"].includes(u.protocol))imageCandidates.push(u.href)}catch{}}}
+         if(economicPoster){
+           const decodeAttr=(value:string)=>value.replace(/&amp;/gi,"&").replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n)));
+           const tags=html.match(/<img\b[^>]*>/ig)||[];
+           for(const tag of tags.slice(0,3)){
+             const srcset=tag.match(/\b(?:srcset|data-srcset)\s*=\s*(["'])(.*?)\1/i);
+             if(srcset){for(const part of srcset[2].split(",")){const entry=part.trim().match(/^(\S+)(?:\s+(\d+(?:\.\d+)?)(w|x))?$/i);if(entry){const descriptor=Number(entry[2]||0);responsiveImageCandidates.push({url:decodeAttr(entry[1]),width:entry[3]?.toLowerCase()==="x"?descriptor*1080:descriptor});}}}
+           }
+           responsiveImageCandidates.sort((a,b)=>b.width-a.width);
+           for(const candidate of responsiveImageCandidates){try{const u=new URL(candidate.url,item.source_url);if(["http:","https:"].includes(u.protocol)&&!imageCandidates.includes(u.href))imageCandidates.push(u.href);}catch{}}
+         }
+         if(economicPoster?imageCandidates.length===pageCandidateStart:imageCandidates.length===0){const match=html.match(/<img[^>]+(?:src|data-src)=["']([^"']+)["']/i);if(match){try{const raw=match[1].replace(/&amp;/gi,"&");const u=new URL(raw,item.source_url);if(["http:","https:"].includes(u.protocol)&&!imageCandidates.includes(u.href))imageCandidates.push(u.href)}catch{}}}
        }
      }catch{}
    }
-   for(const candidate of imageCandidates.slice(0,5)){
-     try{
-       const res=await publicSourceFetch(candidate,{signal:AbortSignal.timeout(10000),headers:{"User-Agent":"Mozilla/5.0 RadinNewsBot/1.0","Accept":"image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}});
-       const ct=res.headers.get("content-type")||"";
-       if(!res.ok || (!ct.startsWith("image/")&&!ct.includes("octet-stream")))continue;
-       const bytes=await limitedBody(res,5*1024*1024);
-       if(bytes.length<100 || bytes.length>=5*1024*1024)continue;
-       let bin="";for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-       imageData="data:"+(ct.includes("octet-stream")?"image/jpeg":ct)+";base64,"+btoa(bin);
-       sourceImageUrl=candidate;break;
-     }catch{}
+   if(economicPoster){
+     let bestRaster:{bytes:Uint8Array;mime:string;url:string;score:number;pixels:number}|null=null;
+     const maxImageBytes=12*1024*1024;
+     for(const candidate of imageCandidates.slice(0,8)){
+       try{
+         const res=await publicSourceFetch(candidate,{signal:AbortSignal.timeout(8000),headers:{"User-Agent":"Mozilla/5.0 RadinNewsBot/1.0","Accept":"image/webp,image/png,image/jpeg,image/*;q=0.8"}});
+         const ct=res.headers.get("content-type")||"";
+         if(!res.ok||(!ct.startsWith("image/")&&!ct.includes("octet-stream")))continue;
+         const bytes=await limitedBody(res,maxImageBytes);
+         if(bytes.length<100||bytes.length>maxImageBytes)continue;
+         const info=posterRasterInfo(bytes);if(!info)continue;
+         const scale=Math.min(1,1080/info.width,740/info.height),score=info.width*info.height*scale*scale,pixels=info.width*info.height;
+         if(!bestRaster||score>bestRaster.score||(score===bestRaster.score&&pixels>bestRaster.pixels))bestRaster={bytes,mime:info.mime,url:candidate,score,pixels};
+         if(score>=1080*740*0.97)break;
+       }catch{}
+     }
+     if(bestRaster){let bin="";for(let i=0;i<bestRaster.bytes.length;i+=0x8000)bin+=String.fromCharCode(...bestRaster.bytes.subarray(i,i+0x8000));imageData="data:"+bestRaster.mime+";base64,"+btoa(bin);sourceImageUrl=bestRaster.url;}
+   }else{
+     for(const candidate of imageCandidates.slice(0,5)){
+       try{
+         const res=await publicSourceFetch(candidate,{signal:AbortSignal.timeout(10000),headers:{"User-Agent":"Mozilla/5.0 RadinNewsBot/1.0","Accept":"image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}});
+         const ct=res.headers.get("content-type")||"";
+         if(!res.ok || (!ct.startsWith("image/")&&!ct.includes("octet-stream")))continue;
+         const bytes=await limitedBody(res,5*1024*1024);
+         if(bytes.length<100 || bytes.length>=5*1024*1024)continue;
+         let bin="";for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+         imageData="data:"+(ct.includes("octet-stream")?"image/jpeg":ct)+";base64,"+btoa(bin);
+         sourceImageUrl=candidate;break;
+       }catch{}
+     }
    }
    if(economicPoster&&!imageData)throw new PipelineError("economic_source_image_required",422);
    const allowTemplate=!economicPoster&&item.graphic_mode==="template_approved";
