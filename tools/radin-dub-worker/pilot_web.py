@@ -254,8 +254,19 @@ class Handler(BaseHTTPRequestHandler):
                         target.write(chunk)
                         length-=len(chunk)
                 result=logo_gate.scan(path,kind)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            self.reply(422,b'{"decision":"review","reason":"scan_timeout"}')
+        except ValueError as err:
+            reason={
+                "unscannable dimensions":"unsupported_dimensions",
+                "duration outside scan limits":"duration_limit",
+                "frame count outside scan limits":"duration_limit",
+                "incomplete scan":"decode_failed",
+                "truncated media":"download_failed",
+            }.get(str(err),"decode_failed")
+            self.reply(422,json.dumps({"decision":"review","reason":reason}).encode("ascii"))
         except Exception:
-            self.reply(422,b'{"decision":"review"}')
+            self.reply(422,b'{"decision":"review","reason":"decode_failed"}')
         else:
             self.reply(200,json.dumps(result).encode("ascii"))
         finally:

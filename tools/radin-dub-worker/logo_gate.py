@@ -54,7 +54,7 @@ def scan(path, kind):
     args=["-v","error","-protocol_whitelist","file"]
     # Preserve the whole visible frame rather than scanning only the corners.
     info=json.loads(subprocess.run(["ffprobe",*args,"-select_streams","v:0","-show_entries",
-        "stream=width,height,avg_frame_rate:format=duration","-of","json",str(path)],
+        "stream=width,height:stream_side_data=rotation:format=duration","-of","json",str(path)],
         check=True,capture_output=True,timeout=10).stdout)
     s=info["streams"][0]
     w,h=int(s["width"]),int(s["height"])
@@ -66,13 +66,22 @@ def scan(path, kind):
             raise ValueError("duration outside scan limits")
     # Fixed filter geometry, with orientation applied by ffmpeg. Never skip
     # video frames; unsupported, interrupted or oversized files stay in review.
-    vf="scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2"
+    rotation=next((x.get("rotation",0) for x in s.get("side_data_list",[]) if "rotation" in x),0)
+    if rotation % 90:
+        raise ValueError("unscannable dimensions")
+    if rotation % 180:
+        w,h=h,w
+    # Match the previous 512-pixel long edge without pushing black padding
+    # through the pipe or scanning those pixels on portrait/landscape files.
+    scale=512/max(w,h)
+    width,height=max(1,round(w*scale)),max(1,round(h*scale))
+    vf=f"scale={width}:{height}"
     read=subprocess.Popen(["ffmpeg",*args,"-xerror","-threads","1","-i",str(path),"-map","0:v:0","-an","-sn","-dn","-filter_threads","1","-vf",vf,
         "-frames:v",str(1 if kind=="photo" else MAX_FRAMES+1),"-fps_mode","passthrough","-pix_fmt","bgr24","-f","rawvideo","pipe:1"],
         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     import time, select, os
     end=time.monotonic()+80
-    size=512*512*3
+    size=width*height*3
     uncertain=None
     count=0
     data=bytearray()
@@ -90,7 +99,7 @@ def scan(path, kind):
             count+=1
             if count>MAX_FRAMES:
                 raise ValueError("frame count outside scan limits")
-            mark=inspect_frame(np.frombuffer(data,dtype=np.uint8).reshape((512,512,3)))
+            mark=inspect_frame(np.frombuffer(data,dtype=np.uint8).reshape((height,width,3)))
             # Frame number is exact; time is intentionally not guessed
             # from average frame rate on variable-frame-rate videos.
             if mark=="blocked":
