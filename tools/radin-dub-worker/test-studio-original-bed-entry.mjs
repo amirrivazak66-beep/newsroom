@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 const source=readFileSync(new URL('../../supabase/deployments/current/radin-video-studio-private/index.ts',import.meta.url),'utf8').replace(/^import .*;$/gm,'');
 const id='11111111-2222-4333-8444-555555555555',actor='123456';
 const sourcePath='ig/'+actor+'/clip.mp4', service='test-role',secret='test-webhook',render='r'.repeat(32),bed='b'.repeat(32);
-const cfg={SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:service,TELEGRAM_WEBHOOK_SECRET:secret,RADIN_ELEVENLABS_TEST_API_KEY:'fake',BOT_TOKEN:'fake',RADIN_RENDER_TOKEN:render,RADIN_STUDIO_ORIGINAL_BED_ENABLED:'1',RADIN_ORIGINAL_BED_WORKER_TOKEN:bed};
+const cfg={SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:service,TELEGRAM_WEBHOOK_SECRET:secret,RADIN_ELEVENLABS_TEST_API_KEY:'fake',BOT_TOKEN:'fake',RADIN_RENDER_TOKEN:render,RADIN_CANARY_RENDER_TOKEN:bed,RADIN_STUDIO_ORIGINAL_BED_ENABLED:'1'};
 function harness(workerStatus,workerError,override={}){
  const rows=new Map(),fetches=[],pending=[];let handler,bedReady=false;
  const client={storage:{from(bucket){return {list:async()=>({data:bedReady&&bucket==='radin-studio-original-beds'?[{name:'original-bed.wav',id:'artifact',metadata:{size:100}}]:[]}),createSignedUrl:async()=>({data:{signedUrl:'source-signed'}}),createSignedUploadUrl:async()=>({data:{signedUrl:'bed-signed'}})};}},from(table){let key,details,patch;return {
@@ -35,5 +35,5 @@ test('definite rejection stops before synthesis; shared worker credential is ref
  await h.call('run',{token:q.token});await h.call('resume');await h.flush();
  assert.equal(h.state().state,'studio_original_bed_failed');
  assert.equal(h.fetches.length,2);
- assert.equal((await harness(202,null,{RADIN_ORIGINAL_BED_WORKER_TOKEN:render}).call('offer')).status,503);
+ assert.equal((await harness(202,null,{RADIN_CANARY_RENDER_TOKEN:render}).call('offer')).status,503);
 });

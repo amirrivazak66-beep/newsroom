@@ -357,7 +357,7 @@ Deno.serve(async req=>{
    if(["studio_synthesis_unconfirmed","studio_render_already_pending","studio_delivery_unconfirmed","studio_async_enqueued"].includes(code))return;
    await audit(code);
    const resumable=code==="studio_render_waiting"||code==="studio_renderer_not_ready";
-   const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
+   const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":code==="free_voice_quota_unconfirmed"?"سهمیهٔ رایگان قابل تأیید نبود؛ دوبله شروع نشد و هیچ تلاش پولی انجام ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
    await notify(message,{reply_markup:{inline_keyboard:[[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]]}}).catch(()=>{});
   }
  };

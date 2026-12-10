@@ -116,8 +116,29 @@ export async function synthesizeApprovedFreeVoice({
     fail("free_voice_approval_invalid");
   if(typeof claim!=="function"||typeof save!=="function"||typeof fetchImpl!=="function")
     fail("free_voice_worker_not_ready");
-  // claim must atomically recheck asset revision and reserve verified available free credits.
+  // The caller's job lock prevents duplicate work; provider quota is verified below.
   if(await claim(approval,{characters})!==true)fail("free_voice_claim_denied");
+  // Fail closed before TTS if this key is not on the free tier, has no remaining
+  // included quota, or can incur usage-based overages. The provider-side quota
+  // check below is a second guard; the local approval alone is not quota evidence.
+  let subscription;
+  try{
+    const response=await fetchImpl("https://api.elevenlabs.io/v1/user/subscription",{
+      method:"GET",redirect:"error",signal:AbortSignal.timeout(15000),
+      headers:{"xi-api-key":apiKey,Accept:"application/json"}
+    });
+    if(!response?.ok)fail(response?.status===402?"free_voice_plan_or_quota_blocked":"free_voice_quota_unconfirmed");
+    subscription=await response.json();
+  }catch(error){
+    if(error instanceof Error&&/^free_voice_(?:plan_or_quota_blocked|quota_unconfirmed)$/u.test(error.message))throw error;
+    fail("free_voice_quota_unconfirmed");
+  }
+  const used=subscription?.character_count,limit=subscription?.character_limit;
+  const overageValue=subscription?.current_overage?.amount,overage=Number(overageValue);
+  if(subscription?.tier!=="free"||!Number.isSafeInteger(used)||!Number.isSafeInteger(limit)||
+     limit-used<characters||subscription?.max_credit_limit_extension!==0||
+     overageValue===null||overageValue===undefined||!Number.isFinite(overage)||overage!==0)
+    fail("free_voice_plan_or_quota_blocked");
   let reply, body;
   try{
     reply=await fetchImpl("https://api.elevenlabs.io/v1/text-to-speech/"+voice+"/with-timestamps?output_format=mp3_44100_128",{
