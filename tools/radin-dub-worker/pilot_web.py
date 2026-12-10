@@ -17,6 +17,7 @@ from pathlib import Path
 import subtitle_pilot
 import studio_words
 import studio_async
+import studio_bed_job
 import studio_subtitle_preview
 import logo_gate
 
@@ -228,6 +229,39 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(202,b'{"queued":true}')
 
+    def prepare_studio_bed(self):
+        import json
+        if studio_bed_job.settings() is None:
+            self.reply(503,b'{"error":"original_bed_unavailable"}')
+            return
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=studio_async.MAX_JSON or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":
+                raise ValueError("length")
+            data=studio_bed_job.validate(json.loads(studio_words.read_exact(self.rfile,n)))
+        except (ValueError,TypeError,KeyError,UnicodeError):
+            self.reply(400,b'{"error":"invalid_request"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503,b'{"error":"busy"}')
+            return
+        def perform():
+            try:
+                studio_bed_job.run(data)
+                print("studio original bed committed",flush=True)
+            except studio_async.RenderStageError as exc:
+                print(f"studio original bed {exc}",flush=True)
+            except Exception:
+                print("studio original bed failed",flush=True)
+            finally: SLOT.release()
+        try:
+            threading.Thread(target=perform,daemon=True).start()
+        except RuntimeError:
+            SLOT.release()
+            self.reply(503,b'{"error":"worker_unavailable"}')
+            return
+        self.reply(202,b'{"queued":true}')
+
     def scan_logo(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -273,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
@@ -283,6 +317,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/logo-check":
             self.scan_logo()
+            return
+        if self.path == "/v1/studio-bed":
+            self.prepare_studio_bed()
             return
         if self.path == "/v1/studio-async":
             self.render_studio_async()

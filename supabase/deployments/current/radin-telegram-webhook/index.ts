@@ -1,3 +1,4 @@
+import {inspectTelegramPublicationLogo,logoGateMessage} from "./telegram_logo_gate.ts";
 // Presentation only: never rewrite callback_data, provider amounts, or editorial media captions.
 async function readTomanRate(db){
  try{const r=await db.from('ai_cost_settings').select('fx_toman').eq('id',true).maybeSingle();const n=Number(r.data?.fx_toman);return !r.error&&Number.isFinite(n)&&n>0?n:null;}catch{return null;}
@@ -109,7 +110,7 @@ async function handlePlainVideoWatermark({db,telegram,answerCallback,update,owne
   const actors=[actor,...a.data.map(r=>String(r.telegram_user_id)).filter(id=>id!==actor)],states=new Map(p.data.map(r=>[String(r.actor_id),r.enabled===true]));
   if(persian&&!states.has(actor))states.set(actor,true);
  const rows=actors.map(id=>[{text:(id===actor?'مدیر — حساب من': 'دستیار '+id)+' | '+(states.get(id)?'روشن ✅ — خاموش شود':'خاموش ⏸ — روشن شود'),callback_data:prefix+':set:'+id+':'+(states.get(id)?'0':'1')}]);rows.push([{text:'🔄 تازه‌سازی',callback_data:prefix+':open'}],[{text:persian?'🏷 تنظیم لوگوی ویدیوهای تلگرام':'📝 تنظیم مجوز زیرنویس فارسی',callback_data:persian?'wmv:open':'psv:open'}]);
-  await telegram('sendMessage',{chat_id:chat.id,text:persian?'📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی\nاین دکمه فقط اجازهٔ ساخت زیرنویس برای گفتار فارسی را کنترل می‌کند؛ لوگو را روشن نمی‌کند و دسترسی ترجمهٔ ویدیوهای انگلیسی اینستاگرام را تغییر نمی‌دهد.\nپیش‌فرض: مدیر روشن، دستیارها خاموش. مدیر می‌تواند هر حساب را مستقل روشن یا خاموش کند.\nپس از فعال‌سازی، کاربر باید ویدیو را از مسیر زیرنویس و تأیید هزینه شروع کند؛ این دکمه خودش ویدیو نمی‌سازد. هزینهٔ رونویسی/پردازش و سهمیهٔ مشترک روزانه برقرار است.\nدسترسی برای پردازش‌های بعدی بررسی می‌شود؛ خروجی‌های قبلی حذف نمی‌شوند.':'🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام\nپیش‌فرض همهٔ حساب‌ها: خاموش. هر دکمه فقط تنظیم همان حساب را تغییر می‌دهد؛ دستیار اجازهٔ تغییر ندارد.\nاین تنظیم مربوط به ویدیوهای تلگرامیِ بدون زیرنویس است. لوگوی ویدیوهای زیرنویس‌دار و قوانین کاور تغییر نمی‌کند.\nروشن‌کردن برای پردازش‌های بعدی از سهمیهٔ Cloudinary مصرف می‌کند؛ فایل‌های قبلی خودکار تغییر نمی‌کنند.',reply_markup:{inline_keyboard:rows}});return true;
+  await telegram('sendMessage',{chat_id:chat.id,text:persian?'📝 فعال‌سازی زیرنویس ویدیوهای زبان فارسی\nاین دکمه فقط اجازهٔ ساخت زیرنویس برای گفتار فارسی را کنترل می‌کند؛ لوگو را روشن نمی‌کند و دسترسی ترجمهٔ ویدیوهای انگلیسی اینستاگرام را تغییر نمی‌دهد.\nپیش‌فرض: مدیر روشن، دستیارها خاموش. مدیر می‌تواند هر حساب را مستقل روشن یا خاموش کند.\nپس از فعال‌سازی، کاربر باید ویدیو را از مسیر زیرنویس و تأیید هزینه شروع کند؛ این دکمه خودش ویدیو نمی‌سازد. هزینهٔ رونویسی/پردازش و سهمیهٔ مشترک روزانه برقرار است.\nدسترسی برای پردازش‌های بعدی بررسی می‌شود؛ خروجی‌های قبلی حذف نمی‌شوند.':'🏷 لوگو و واترمارک ویدیوهای فورواردی تلگرام\nپیش‌فرض همهٔ حساب‌ها: خاموش. هر دکمه فقط تنظیم همان حساب را تغییر می‌دهد؛ دستیار اجازهٔ تغییر ندارد.\nاین تنظیم مربوط به ویدیوهای تلگرامیِ بدون زیرنویس است. لوگوی ویدیوهای زیرنویس‌دار و قوانین کاور تغییر نمی‌کند.\nروشن‌کردن برای پردازش‌های بعدی از سهمیهٔ پردازش ویدیو مصرف می‌کند؛ فایل‌های قبلی خودکار تغییر نمی‌کنند.',reply_markup:{inline_keyboard:rows}});return true;
  }catch{await send('خواندن یا ذخیرهٔ تنظیم انجام نشد؛ تغییر را موفق فرض نکنید. دوباره تلاش کنید.');return true;}
 }
 
@@ -142,7 +143,14 @@ async function handleManualNewsSchedule({db,telegram,answerCallback,update,staff
   if(offset>0||r.data?.length===15)rows.push([...(offset>0?[{text:'⬅️ صفحهٔ قبل',callback_data:'ns:list:'+Math.max(0,offset-15)}]:[]),...(r.data?.length===15?[{text:'صفحهٔ بعد ➡️',callback_data:'ns:list:'+(offset+15)}]:[])]);await send('📅 جدول زمان‌بندی خبرها — وقت ایران\n'+(r.data||[]).map((n,i)=>(offset+i+1)+'. '+String(n.rewritten_title||n.title).slice(0,65)+'\n'+(n.scheduled_at?newsScheduleLabel(n.scheduled_at)+(n.manual_schedule?' (دستی)':' (خودکار)'):'بدون زمان')).join('\n\n')+(!rows.length?'خبر دارای پیش‌نمایش آماده پیدا نشد.':'\n\nخبر را برای تنظیم یا تغییر تاریخ و ساعت انتخاب کنید.'),rows);return true;
  }
  if(action==='commit'){
-  if(!uuid(id))throw Error('invalid');const r=await db.rpc('commit_manual_news_schedule',{p_actor:Number(actor),p_owner:owner,p_prompt:id});if(r.error||r.data?.error)throw Error(r.data?.error||'save_failed');const v=r.data;
+  if(!uuid(id))throw Error('invalid');
+  const prompt=await db.from('manual_schedule_prompts').select('item_id,revision,operation').eq('id',id).eq('actor_id',actor).maybeSingle();
+  if(prompt.error||!prompt.data)throw Error('prompt_unavailable');
+  if(prompt.data.operation==='set'){
+    const logo=await inspectTelegramPublicationLogo(db,prompt.data.item_id,{actor:owner?undefined:actor,revision:prompt.data.revision});
+    if(logo.decision!=='clear'){await send(logoGateMessage(logo),[back]);return true;}
+  }
+  const r=await db.rpc('commit_manual_news_schedule',{p_actor:Number(actor),p_owner:owner,p_prompt:id});if(r.error||r.data?.error)throw Error(r.data?.error||'save_failed');const v=r.data;
   await send((v.already?'این تأیید قبلاً ثبت شده است.\n':'')+(v.cancelled?'زمان دستی لغو شد؛ خبر خودکار دوباره وارد صف نمی‌شود.':'✅ زمان انتشار ثبت شد:\n'+(v.title||'')+'\n'+newsScheduleLabel(v.scheduled_at))+(v.enabled===false&&!v.cancelled?'\n⚠️ ارسال زمان‌بندی در تنظیمات مدیر خاموش است؛ تا روشن‌شدن آن ارسال انجام نمی‌شود.':'' )+(v.cancelled?'':'\nپردازشگر در نوبت نزدیک به این دقیقه و پس از کنترل‌های انتشار اقدام می‌کند.'),[back]);return true;
  }
  if(!['open','cancel'].includes(action)||!uuid(id))throw Error('invalid');const r=await db.from('news_items').select('id,title,rewritten_title,telegram_chat_id,editorial_revision,manual_schedule_revision,published,publication_state,review_status,scheduled_at').eq('id',id).maybeSingle(),n=r.data;
@@ -195,7 +203,7 @@ async function handleBotSupportCenter({db,telegram,answerCallback,update,staffId
  if(action!=='report'&&!owner)throw Error('manager_required');
  const r=checked(await rpc(action==='run'?'recover':action,null,null,id));
  if(action==='quote'){
-  await send('💳 تأیید هزینه\n'+(SUPPORT_GUIDES[r.result_code]||SUPPORT_GUIDES.technical_review_required)+'\n\n'+(r.can_recover?(r.operation==='translate'?'سقف هزینهٔ جدید ترجمه: $0.011؛ این مبلغ افزون بر مصرف قبلی است و از بودجهٔ صاحب خبر کسر می‌شود. رزرو نامشخص قبلی آزاد نمی‌شود. سقف بودجه و اعتبار هنگام اجرا دوباره بررسی می‌شود. این تأیید یک‌بارمصرف و تا ۱۵ دقیقه معتبر است؛ انتشار انجام نمی‌شود.':'مصرف جدید OpenAI برای این بازیابی: $0؛ از گفتار/ترجمه یا درخواست دریافت موجود استفاده می‌شود. سهمیهٔ پردازش/انتقال سرویس ممکن است مصرف شود؛ مبلغ آن در این مرکز قابل قیمت‌گذاری نیست.\nاین تأیید فقط برای همین درخواست و حداکثر ۱۵ دقیقه معتبر است. انتشار انجام نمی‌شود.'):'بازیابی مستقیم در دسترس نیست یا تأیید منقضی/مصرف شده است؛ دوباره بررسی کنید.'),[...(r.can_recover?[[{text:'✅ تأیید و ثبت بازیابی',callback_data:'rpr:run:'+id}]]:[]),[{text:'📋 گزارش نتیجه',callback_data:'rpr:report:'+id}],home]);return true;
+  await send('💳 تأیید هزینه\n'+(SUPPORT_GUIDES[r.result_code]||SUPPORT_GUIDES.technical_review_required)+'\n\n'+(r.can_recover?(r.operation==='translate'?'سقف هزینهٔ جدید ترجمه: $0.011؛ این مبلغ افزون بر مصرف قبلی است و از بودجهٔ صاحب خبر کسر می‌شود. رزرو نامشخص قبلی آزاد نمی‌شود. سقف بودجه و اعتبار هنگام اجرا دوباره بررسی می‌شود. این تأیید یک‌بارمصرف و تا ۱۵ دقیقه معتبر است؛ انتشار انجام نمی‌شود.':'هزینهٔ جدید برای این بازیابی: $0؛ از گفتار/ترجمه یا درخواست دریافت موجود استفاده می‌شود. سهمیهٔ پردازش/انتقال سرویس ممکن است مصرف شود؛ مبلغ آن در این مرکز قابل قیمت‌گذاری نیست.\nاین تأیید فقط برای همین درخواست و حداکثر ۱۵ دقیقه معتبر است. انتشار انجام نمی‌شود.'):'بازیابی مستقیم در دسترس نیست یا تأیید منقضی/مصرف شده است؛ دوباره بررسی کنید.'),[...(r.can_recover?[[{text:'✅ تأیید و ثبت بازیابی',callback_data:'rpr:run:'+id}]]:[]),[{text:'📋 گزارش نتیجه',callback_data:'rpr:report:'+id}],home]);return true;
  }
  if(action==='run'){await send('🛠 بازیابی امن\n'+(r.already_processed?'این تأیید قبلاً مصرف شده؛ کار دوباره ثبت نشد.':SUPPORT_GUIDES.recovery_queued),[[{text:'📋 گزارش نتیجه',callback_data:'rpr:report:'+id}],home]);return true;}
  await send('📋 گزارش نتیجه\nبخش: '+SUPPORT_SECTIONS[r.section]+'\nکد گزارش: '+r.ticket+'\nوضعیت اقدام: '+r.state+'\nوضعیت فعلی کار: '+r.current_state+'\nکد خطای فعلی: '+(r.error_code||'بدون کد')+'\n'+(SUPPORT_GUIDES[r.result_code]||SUPPORT_GUIDES.technical_review_required)+'\n\nفقط review/complete یا رسید ثبت‌شده نشان‌دهندهٔ تکمیل مرحله است؛ ثبت در صف، موفقیت نهایی نیست.',[[{text:'🔄 بررسی نتیجهٔ تازه',callback_data:'rpr:report:'+id}],...(r.section==='instagram'&&uuid(r.source_id)&&(r.current_state!=='complete'||String(r.target_actor)===actor)?[[{text:r.current_state==='complete'?'📥 ادامهٔ دریافت — حساب صاحب خبر':'🔎 بررسی و بازیابی همین درخواست',callback_data:r.current_state==='complete'?'ig:refresh:'+r.source_id:'rpr:check:instagram:'+r.source_id}]]:[]),home]);return true;
@@ -213,7 +221,7 @@ function formatActorAiCosts(report,actor){
 function telegramSubtitleOffer(itemId){return {text:'🎬 ویدیوی تلگرام ذخیره شد؛ آیا ترجمه و زیرنویس فارسی روی خود ویدیو می‌خواهید؟\nزیرنویس تا ۱۸۰ ثانیه؛ گفتار فارسی برای مدیر و حساب‌های مجازشده توسط مدیر قابل پردازش است. ویدیوهای بیشتر از ۹۰ ثانیه، روزانه مجموعاً ۳ مورد برای مدیر و دستیارها سهمیهٔ مشترک دارند. فرمت فایل MP4 و حجم آن حداکثر ۲۰ مگابایت است. پیش از شروع، سقف هزینه به تومان برای تأیید نمایش داده می‌شود. بدون تأیید، زیرنویس ساخته نمی‌شود.',reply_markup:{inline_keyboard:[[{text:'🎬 ترجمه و زیرنویس فارسی ویدیو',callback_data:'ig:fa:start:'+itemId}],[{text:'📝 فقط ترجمهٔ کپشن انگلیسی',callback_data:'processnews:'+itemId+':en'}],[{text:'📝 فقط ترجمهٔ کپشن عربی',callback_data:'processnews:'+itemId+':ar'}],[{text:'بدون زیرنویس و ترجمه، ادامه',callback_data:'processnews:'+itemId+':none'}]]}};}
 
 const SUBTITLE_CHOICES=Object.freeze({
- q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن']]},
+ q:{key:'theme',title:'انتخاب قالب اختصاصی زیرنویس',values:[['plain','سادهٔ قبلی'],['gold','✨ طلایی'],['red','🔴 خبری قرمز'],['blue','🔵 شیشه‌ای آبی'],['light','⚪ مینیمال روشن'],['studio','استودیویی رادین (پیشنهادی)']]},
  a:{key:'motion',title:'حرکت زیرنویس',values:[['none','ثابت و خوانا — بدون محوشدن']]},
  c:{key:'color',title:'رنگ متن',values:[['#FFFFFF','⚪ سفید'],['#FFE600','🟡 زرد'],['#00FFFF','🔵 فیروزه‌ای'],['#000000','⚫ سیاه']]},
  b:{key:'background',title:'رنگ زمینه',values:[['#000000','⚫ سیاه'],['#101C35','🔵 سرمه‌ای'],['#FFFFFF','⚪ سفید']]},
@@ -222,11 +230,11 @@ const SUBTITLE_CHOICES=Object.freeze({
  f:{key:'font',title:'فونت',values:[['regular','وزیرمتن معمولی'],['bold','وزیرمتن ضخیم']]},
  p:{key:'position',title:'جای زیرنویس',values:[['bottom','پایین تصویر'],['middle','وسط تصویر']]}
 });
-function subtitleChoiceLabel(category,style){const c=SUBTITLE_CHOICES[category];if(!c)throw Error('subtitle_choice_invalid');const s=subtitleStyle(style),v=s[c.key]??(category==='q'?'plain':'none'),found=c.values.find(([value])=>value===v);return found?found[1]:(category==='c'||category==='b'?'دلخواه '+String(v).toUpperCase():String(v));}
+function subtitleChoiceLabel(category,style){const c=SUBTITLE_CHOICES[category];if(!c)throw Error('subtitle_choice_invalid');const s=subtitleStyle(style),v=s[c.key]??(category==='q'?'studio':'none'),found=c.values.find(([value])=>value===v);return found?found[1]:(category==='c'||category==='b'?'دلخواه '+String(v).toUpperCase():String(v));}
 function subtitleChoiceValue(category,index){const c=SUBTITLE_CHOICES[category];if(!c||!/^\d{1,2}$/.test(String(index))||!c.values[Number(index)])throw Error('subtitle_choice_invalid');const value=c.values[Number(index)][0];return {key:c.key,value,...(category==='q'?{patch:SUBTITLE_PRESETS[value]}:{})};}
 function subtitleChoicesMenu(category,style,scope,revision){
  const c=SUBTITLE_CHOICES[category],s=subtitleStyle(style);if(!c)throw Error('subtitle_choice_invalid');
- const rows=c.values.map(([value,label],i)=>[{text:(value===(s[c.key]??(category==='q'?'plain':'none'))?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
+ const rows=c.values.map(([value,label],i)=>[{text:(value===(s[c.key]??(category==='q'?'studio':'none'))?'✓ ':'')+label+((category==='c'||category==='b')?' '+value:''),callback_data:'ig:ss:set:'+scope+':'+revision+':'+category+':'+i}]);
  if(category==='c'||category==='b')rows.push([{text:'✏️ واردکردن رنگ دلخواه',callback_data:'ig:ss:'+(category==='c'?'hex':'bg')+':'+scope+':'+revision}]);
  rows.push([{text:'↩️ همهٔ تنظیمات زیرنویس',callback_data:'ig:ss:open:'+scope}]);
  const help=category==='q'?'انتخاب قالب، رنگ‌ها، اندازه، زمینه و حرکت را با هم تنظیم می‌کند؛ سپس می‌توانید آن‌ها را جدا تغییر دهید. پیش‌نمایش ویدیو قبل از تأیید لازم است.':category==='a'?'حرکت فقط روی نمایش زیرنویس اعمال می‌شود؛ صدای اصلی و متن ترجمه عوض نمی‌شوند.':category==='f'?'فونت انتخابی روی خروجی ویدیو اعمال می‌شود؛ نوشتهٔ دکمه‌ها از فونت خود تلگرام استفاده می‌کند.':category==='z'?'اندازه‌ها روی خروجی اعمال می‌شوند؛ در صورت طولانی‌بودن متن، اندازه برای جاگرفتن در دو خط کاهش می‌یابد.':category==='o'?'زمینه همیشه کاملاً مات است تا نوشتهٔ زیر آن دیده نشود.':'یک گزینه را انتخاب کنید؛ بازکردن این فهرست چیزی را تغییر نمی‌دهد.';
@@ -237,7 +245,7 @@ function subtitleSettingsSummary(style){return Object.keys(SUBTITLE_CHOICES).map
 const SUBTITLE_STYLE_DEFAULT=Object.freeze({color:'#FFFFFF',background:'#000000',opacity:100,size:32,font:'bold',position:'bottom'});
 function subtitleStyle(input={}){
  const s={...SUBTITLE_STYLE_DEFAULT,...input};
- if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85,100].includes(s.opacity)||![24,32,40,56,64,80].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');s.opacity=100;if(s.motion!==undefined)s.motion='none';return s;
+ if(Object.keys(s).some(k=>!Object.hasOwn(SUBTITLE_STYLE_DEFAULT,k)&&!['theme','motion'].includes(k))||!/^#[0-9A-F]{6}$/i.test(s.color)||!/^#[0-9A-F]{6}$/i.test(s.background)||![0,35,65,85,100].includes(s.opacity)||![24,32,40,56,64,80].includes(s.size)||!['bold','regular'].includes(s.font)||!['bottom','middle'].includes(s.position))throw Error('subtitle_style_invalid');if(s.theme!==undefined&&!['plain','gold','red','blue','light','studio'].includes(s.theme)||s.motion!==undefined&&!['none','fade'].includes(s.motion))throw Error('subtitle_style_invalid');s.opacity=100;if(s.motion!==undefined)s.motion='none';return s;
 }
 function subtitleEditedContent(job){
  const lines=job.subtitle_edits?.lines||job.translation?.lines_fa,segments=job.subtitle_edits?.segments||job.transcript?.segments;
@@ -247,6 +255,7 @@ function subtitleEditedContent(job){
 function subtitleStyledPath(job){return Number(job.style_revision)>0?'subtitles/'+job.id+'/style-'+Number(job.style_revision)+'.mp4':subtitleOutputPath(job.id);}
 
 const SUBTITLE_PRESETS=Object.freeze({
+ studio:{...SUBTITLE_STYLE_DEFAULT,motion:'none'},
  plain:{...SUBTITLE_STYLE_DEFAULT,theme:'plain',motion:'none'},
  gold:{color:'#FFFFFF',background:'#181D25',opacity:100,size:80,font:'bold',position:'bottom',theme:'gold',motion:'none'},
  red:{color:'#FFFFFF',background:'#171A20',opacity:100,size:80,font:'bold',position:'bottom',theme:'red',motion:'none'},
@@ -281,13 +290,14 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
   if(scope!=='g')rows.push(job.state==='confirm'?[{text:'✅ شروع ترجمه با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]:[button('🎬 ساخت پیش‌نمایش تغییرات','preview')]);
   if(scope!=='g'&&job.state==='review'&&revision===job.rendered_style_revision)rows.push([{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+scope}]);
   rows.push([{text:'📋 ویدیوها و تنظیمات',callback_data:'ig:ss:list:g'}]);
-  await send((note?note+'\n\n':'')+'🎨 ظاهر زیرنویس'+(scope==='g'?' — پیش‌فرض مشترک':' — همین ویدیو')+'\n\n'+subtitleSettingsSummary(style)+'\n\nبرای دیدن گزینه‌ها، دکمهٔ مربوط را بزنید؛ سپس گزینهٔ دلخواه را انتخاب کنید. علامت ✓ انتخاب فعلی را نشان می‌دهد.\nدو خط با فاصلهٔ امن از لوگوی بالا حفظ می‌شود. تغییرات پیش از تأیید نهایی اعمال می‌شوند؛ پیش‌نمایش مجدد سهمیهٔ Cloudinary مصرف می‌کند و گفتار/ترجمه دوباره با AI تولید نمی‌شود.',{reply_markup:{inline_keyboard:rows}});
+  await send((note?note+'\n\n':'')+'🎨 ظاهر زیرنویس'+(scope==='g'?' — پیش‌فرض مشترک':' — همین ویدیو')+'\n\n'+subtitleSettingsSummary(style)+'\n\nبرای دیدن گزینه‌ها، دکمهٔ مربوط را بزنید؛ سپس گزینهٔ دلخواه را انتخاب کنید. علامت ✓ انتخاب فعلی را نشان می‌دهد.\nدو خط با فاصلهٔ امن از لوگوی بالا حفظ می‌شود. تغییرات پیش از تأیید نهایی اعمال می‌شوند؛ پیش‌نمایش مجدد سهمیهٔ پردازش ویدیو مصرف می‌کند و گفتار/ترجمه دوباره با AI تولید نمی‌شود.',{reply_markup:{inline_keyboard:rows}});
  };
  const nextRows=()=>scope==='g'?[]:job.state==='confirm'?[[{text:'✅ تأیید و شروع ترجمه — سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+scope}]]:[[{text:'🎬 ساخت پیش‌نمایش جدید با این تنظیمات',callback_data:'ig:ss:preview:'+scope+':'+revision}],...(revision===job.rendered_style_revision?[[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+scope}]]:[])];
  const showChoices=async(category,note='',selected=false)=>{
   const panel=subtitleChoicesMenu(category,style,scope,revision);panel.reply_markup.inline_keyboard.splice(-1,0,...nextRows());
-  const samples=SUBTITLE_CHOICES.q.values.map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-reference-v3/'+key+'.jpg',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
+  const samples=SUBTITLE_CHOICES.q.values.filter(([key])=>key!=='studio').map(([key,label])=>({type:'photo',media:'https://amirrivazak66-beep.github.io/newsroom/assets/subtitle-presets-reference-v3/'+key+'.jpg',caption:'نمونهٔ قالب '+label+' — زمینهٔ کاملاً مات؛ نمایش ثابت و خوانا بدون محوشدن.'}));
   if(category==='q'){
+   if(selected&&(!style.theme||style.theme==='studio')){await send((note?note+'\n\n':'')+'استودیویی رادین: فونت درشت، دورخط و سایه، کلمهٔ برجسته و خط طلایی، بدون کادر مشکی.\n\n'+panel.text,{reply_markup:panel.reply_markup});return;}
    try{
     const r=selected?await telegram('sendPhoto',{chat_id:chat.id,photo:samples.find(x=>x.media.endsWith('/'+(style.theme||'plain')+'.jpg')).media,caption:(note+'\n\n'+panel.text).slice(0,1000),reply_markup:panel.reply_markup}):await telegram('sendMediaGroup',{chat_id:chat.id,media:samples.filter(x=>!x.media.endsWith('/plain.jpg'))});
     if(r?.result?.ok!==true||r?.response?.ok===false)throw Error('sample_unavailable');
@@ -311,9 +321,9 @@ async function handleSubtitleSettings({db,telegram,answerCallback,update,actor,c
  }
  try{
   if(action==='reply'){
-   if(['color','background'].includes(prompt.kind)){if(!/^#[0-9a-f]{6}$/i.test(text))throw Error();style[prompt.kind]=text.toUpperCase();}
+   if(['color','background'].includes(prompt.kind)){if(!/^#[0-9a-f]{6}$/i.test(text))throw Error();style[prompt.kind]=text.toUpperCase();if(!style.theme||style.theme==='studio')style.theme='plain';}
    else{const c=subtitleEditedContent(job),parts=text.split('|').map(s=>s.trim()),i=Number(parts[0])-1;if(!Number.isInteger(i)||i<0||i>=c.lines.length)throw Error();edits={lines:[...c.lines],segments:c.segments.map(s=>({start:s.start,end:s.end}))};if(prompt.kind==='line'){if(parts.length!==2)throw Error();edits.lines[i]=parts[1];}else{if(parts.length!==3||!parts[1]||!parts[2])throw Error();edits.segments[i]={start:Number(parts[1]),end:Number(parts[2])};}subtitleEditedContent({...job,subtitle_edits:edits});}
-  }else if(action==='set'){const choice=subtitleChoiceValue(token[5],token[6]);if(choice.patch)style={...choice.patch};else style[choice.key]=choice.value;}else if(action==='reset'){const d=await db.from('subtitle_style_defaults').select('style').eq('id',true).maybeSingle();if(d.error)throw Error();style=scope==='g'?{...SUBTITLE_STYLE_DEFAULT}:subtitleStyle(d.data?.style||{});edits={};}else if(action!=='preview')throw Error();
+  }else if(action==='set'){const choice=subtitleChoiceValue(token[5],token[6]);if(choice.patch)style={...choice.patch};else {style[choice.key]=choice.value;if(!style.theme||style.theme==='studio')style.theme='plain';}}else if(action==='reset'){const d=await db.from('subtitle_style_defaults').select('style').eq('id',true).maybeSingle();if(d.error)throw Error();style=scope==='g'?{...SUBTITLE_STYLE_DEFAULT}:subtitleStyle(d.data?.style||{});edits={};}else if(action!=='preview')throw Error();
   style=subtitleStyle(style);if(scope!=='g'&&job.translation)subtitleEditedContent({...job,subtitle_edits:edits});
  }catch{await show('مقدار معتبر نیست؛ کد رنگ، شماره خط یا زمان را بررسی کنید.');return true;}
  const result=await db.rpc('set_subtitle_draft',{p_actor:Number(actor),p_job:scope==='g'?null:scope,p_revision:revision,p_style:style,p_edits:edits,p_preview:action==='preview',p_owner:owner});
@@ -341,6 +351,69 @@ function videoPersianState(state){return ({confirm:'منتظر تأیید هزی
 async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,ownerIds,offerPosterChoice}){
  telegram=withTomanDisplay(db,telegram);
  const cb=update.callback_query,data=String(cb?.data||'');if(!data.startsWith('ig:fa:'))return false;
+ const adopt=/^ig:fa:dpub:([a-f0-9-]{36})$/i.exec(data);
+ if(adopt){
+   await answerCallback(String(cb.id));
+   if(!ownerIds.map(String).includes(String(actor))||chat?.type!=='private'||String(chat.id)!==String(actor))return true;
+   const msg=Number(cb.message?.message_id);
+   if(!Number.isSafeInteger(msg)||msg<=0)return true;
+   const send=(text)=>telegram('sendMessage',{chat_id:chat.id,text});
+   const result=await db.rpc('adopt_radin_studio_preview',{p_actor:Number(actor),p_job:adopt[1],p_message:msg});
+   if(result.error||result.data?.ok!==true){
+     await send('این پیش‌نمایش به پیش‌نویس وصل نشد. وضعیت درخواست را بررسی کن؛ تولید دوباره یا انتشار انجام نشد.');
+     return true;
+   }
+   if(!result.data.token){
+     await send('این نسخه قبلاً ثبت شده. از پیش‌نمایش کاور برای تأیید صف استفاده کن.');
+     return true;
+   }
+   await offerPosterChoice(result.data.item_id,chat.id,result.data.token);
+   return true;
+ }
+ const dub=data.match(/^ig:fa:(dubo|dgoo|dub|dgo):([a-f0-9-]{36})(?::([a-f0-9]{10}))?$/i);
+ if(dub){
+   const [,op,jobId,token]=dub;
+   const original=op==="dubo"||op==="dgoo",run=op==="dgo"||op==="dgoo";
+   const statusOp=original?"dubo":"dub",confirmOp=original?"dgoo":"dgo";
+   const say=(text,rows=[])=>telegram('sendMessage',{chat_id:chat.id,text,reply_markup:{inline_keyboard:rows}});
+   await answerCallback(String(cb.id));
+   if(!ownerIds.map(String).includes(String(actor))||chat?.type!=='private'||String(chat.id)!==String(actor)){
+     await say('پیش‌نمایش دوبله فقط در گفت‌وگوی خصوصی مدیر فعال است.');return true;
+   }
+   const back=[[{text:'🔄 وضعیت دوبله',callback_data:'ig:fa:'+statusOp+':'+jobId}]];
+   try{
+     if(run&&!token){await say('تأیید دوبله معتبر نیست.',back);return true;}
+     const res=await fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-video-studio-private',{
+       method:'POST',headers:{authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+       'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET'),'content-type':'application/json'},
+       body:JSON.stringify({action:run?'run':'offer',id:jobId,actor:Number(actor),...(token?{token}:{}),...(original?{music:"original"}:{})}),
+       redirect:'error',signal:AbortSignal.timeout(8000)});
+     const r=await res.json();
+     if(!res.ok){
+       const note={studio_duration:'تست خصوصی فعلاً برای ویدیوهای حداکثر ۶۰ ثانیه است.',
+          studio_text_too_long:'متن برای حد آزمایشی بلند است. زیرنویس کوتاه‌تر را ذخیره و بازبینی کن؛ هیچ اعتباری برای دوبله مصرف نشد.',
+          studio_stale_or_unreviewed:'اول پیش‌نمایش زیرنویس همین نسخه را آماده کن.',
+          studio_not_configured:'اتصال دوبله هنوز آماده نیست.',
+          studio_original_bed_disabled:'حفظ موسیقی اصلی هنوز فعال نیست. دوبله شروع نشد.',
+          studio_original_bed_failed:'جداسازی موسیقی اصلی کامل نشد. موسیقی جایگزین استفاده نشد.',
+          studio_music_mode_locked:'ساخت همین نسخه با حالت دیگری شروع شده است. دوبله دوباره ساخته نشد.',
+          studio_private_owner_only:'این آزمایش فقط برای حساب مدیرِ آزمایش فعال است.'}[r.error];
+       await say(note||'استعلام دوبله آماده نشد؛ تولید تازه شروع نشده است.',back);return true;
+     }
+     if(run){await say(original?'درخواست ثبت شد. اول موسیقی اصلی جدا می‌شود؛ اگر آماده نشود، دوبله شروع نمی‌شود.':'درخواست پیش‌نمایش خصوصی ثبت شد. فایل در همین گفت‌وگو می‌رسد؛ چیزی منتشر نمی‌شود.',back);return true;}
+     if(r.state==='delivered'){await say('پیش‌نمایش دوبله قبلاً در همین چت تحویل شد. دوباره ساخته نمی‌شود.',back);return true;}
+     if(['studio_bed_queued','studio_bed_waiting','studio_bed_verified'].includes(r.state)){await say('جداسازی موسیقی اصلی در صف یا در حال پردازش است. درخواست دیگری لازم نیست.',back);return true;}
+     if(r.state==='studio_original_bed_failed'){await say('جداسازی موسیقی اصلی کامل نشد؛ دوبله و موسیقی جایگزین انجام نشد.',back);return true;}
+     if(['synthesizing','rendering','studio_async_queued','studio_async_waiting','studio_async_dispatching'].includes(r.state)){await say('همین دوبله در حال ساخت است. درخواست دیگری لازم نیست.',back);return true;}
+     if(!['ready','studio_render_waiting','studio_renderer_not_ready'].includes(r.state)){
+       await say(r.state==='free_voice_plan_or_quota_blocked'?'اعتبار یا سقف رایگان کافی نبود؛ دوباره تولید نمی‌شود.':'پیش‌نمایش کامل نشد. برای جلوگیری از تولید یا ارسال تکراری، این تلاش خودکار تکرار نمی‌شود.',back);return true;
+     }
+     const fresh=r.state==='ready';
+     await say(fresh?(original?'🎙 دوبله با موسیقی اصلی ویدیو\nابتدا موسیقی از گفتار جدا می‌شود. در صورت شکست، موسیقی جایگزین نمی‌شود. ساخت دوبله فقط از اعتبار رایگان و بدون انتشار است.\n\n':'🎙 پیش‌نمایش دوبلهٔ رادین\nصدای انتخابی، زیرنویس طلایی و موسیقی متناسب. فقط از اعتبار رایگان استفاده می‌شود؛ بدون انتشار.\n\n')+r.text:'صدای ذخیره‌شده دوباره ساخته نمی‌شود. ادامهٔ رندر از همان نسخه انجام می‌شود.',
+       [[{text:fresh?'✅ ساخت پیش‌نمایش با اعتبار رایگان':'⏩ ادامهٔ رندر بدون ساخت صدا',callback_data:'ig:fa:'+confirmOp+':'+jobId+':'+r.token}],...back]);
+   }catch{await say('ارتباط با بخش دوبله نامشخص است. فعلاً روی ساخت دوباره نزن؛ وضعیت همین درخواست را ببین.',back);}
+   return true;
+ }
  const match=data.match(/^ig:fa:(start|pick|confirm|status|caption|apply|extend|help):([a-f0-9-]{36})(?::(\d{1,2}))?$/i);
  if(!match){await answerCallback(String(cb.id),'گزینه معتبر نیست.');return true;}
  const [_,action,id,indexText]=match,send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra}),owner=ownerIds.includes(actor);
@@ -353,9 +426,9 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   const index=action==='pick'?Number(indexText):videos[0].index;if(!videos.some(m=>m.index===index)){await send('اسلاید معتبر نیست.');return true;}
   const result=await db.rpc('enqueue_video_persian',{p_actor:Number(actor),p_item:id,p_index:index,p_owner:owner}),job=result.data;
   if(result.error||job?.error||!job?.id){await send('ثبت ترجمه انجام نشد؛ خبر در حال انتشار، تغییرکرده یا خارج از دسترسی است.');return true;}
-  if(job.state==='confirm'){const limits=await db.from('video_persian_jobs').select('max_duration_seconds').eq('id',job.id).eq('actor_id',actor).maybeSingle();if(limits.error||!limits.data){await send('دریافت سقف درخواست انجام نشد.');return true;}job.max_duration_seconds=limits.data.max_duration_seconds;}
+  if(job.state==='confirm'){const limits=await db.from('video_persian_jobs').select('max_duration_seconds,subtitle_style,style_revision').eq('id',job.id).eq('actor_id',actor).maybeSingle();if(limits.error||!limits.data){await send('دریافت سقف درخواست انجام نشد.');return true;}job.max_duration_seconds=limits.data.max_duration_seconds;job.subtitle_style=limits.data.subtitle_style;job.style_revision=limits.data.style_revision;}
   if(job.state!=='confirm'){await send('وضعیت همان درخواست: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+job.id}],...(['failed','unknown','cancelled'].includes(job.state)?[[videoSupportButton(job.id)]]:[])]}});return true;}
-  await send('🎬 ترجمه و زیرنویس فارسی\nگفتار فارسی فقط با دسترسی فعال مدیر قابل پردازش است؛ سایر کاربران ویدیوی انگلیسی بفرستند. تشخیص زبان در رونویسی انجام می‌شود و ممکن است هزینه داشته باشد.\nسهمیهٔ بیشتر از ۹۰ ثانیه: روزانه ۳ ویدیو مشترک، بدون اولویت مدیر یا دستیار.\nحداکثر '+(job.max_duration_seconds===180?'۱۸۰':'۹۰')+' ثانیه؛ صدای اصلی حفظ می‌شود.\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف مصرف OpenAI این مرحله: $'+(job.max_duration_seconds===180?'0.03':'0.02')+'؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ Gemini و پردازش Cloudinary نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'✅ شروع با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
+  await send('🎬 ترجمه و زیرنویس فارسی\nگفتار فارسی فقط با دسترسی فعال مدیر قابل پردازش است؛ سایر کاربران ویدیوی انگلیسی بفرستند. تشخیص زبان در رونویسی انجام می‌شود و ممکن است هزینه داشته باشد.\nسهمیهٔ بیشتر از ۹۰ ثانیه: روزانه ۳ ویدیو مشترک، بدون اولویت مدیر یا دستیار.\nحداکثر '+(job.max_duration_seconds===180?'۱۸۰':'۹۰')+' ثانیه؛ صدای اصلی حفظ می‌شود.\nقالب انتخاب‌شده: '+subtitleChoiceLabel('q',job.subtitle_style||{})+'\nخروجی: زیرنویس فارسی + ترجمهٔ کپشن + تیتر فارسی بر اساس گفتار.\nسقف هزینهٔ ترجمه و زیرنویس: $'+(job.max_duration_seconds===180?'0.03':'0.02')+'؛ مبلغ مصرف واقعی در هزینه‌های AI ثبت می‌شود. سهمیهٔ پردازش ترجمه و ویدیو نیز بررسی می‌شود؛ کاور خلاقانه هزینهٔ جدا دارد.\nپس از آماده‌شدن، پیش‌نمایش برای تأیید شما می‌آید؛ انتشار خودکار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🎨 انتخاب قالب زیرنویس',callback_data:'ig:ss:q:'+job.id+':'+job.style_revision}],[{text:'⚙️ تنظیمات زیرنویس',callback_data:'ig:ss:open:'+job.id}],[{text:'✅ شروع با سقف $'+(job.max_duration_seconds===180?'0.03':'0.02'),callback_data:'ig:fa:confirm:'+job.id}]]}});return true;
  }
  const lookup=await db.from('video_persian_jobs').select('id,state,translation,error_code,item_id,style_revision,rendered_style_revision,max_duration_seconds').eq('id',id).eq('actor_id',actor).maybeSingle(),job=lookup.data;
  if(lookup.error||!job){await send('درخواست متعلق به این حساب پیدا نشد.');return true;}
@@ -367,7 +440,7 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   rows.push([{text:'🛠 خطاهای زیرنویس من',callback_data:'ig:errors'}],[{text:'🛠 پشتیبانی و تعمیر همه بخش‌ها',callback_data:'rpr:home'}]);
   await send('🛠 پشتیبانی خطای زیرنویس\nوضعیت: '+videoPersianState(job.state)+'\nکد پیگیری: '+(/^[a-z0-9_]{1,120}$/.test(job.error_code||'')?job.error_code:'بدون کد')+'\nشناسه درخواست: '+id+'\n\n'+videoErrorHelp(job)+'\n\nهیچ تولید یا انتشاری با بازکردن پشتیبانی انجام نشده است.',{reply_markup:{inline_keyboard:rows}});return true;
  }
- if(action==='extend'){const r=await db.rpc('extend_video_persian_duration',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||!r.data){await send('ثبت مجدد ممکن نیست؛ خبر تغییر کرده یا درخواست قابل تمدید نیست.');return true;}await send('سقف این درخواست به ۱۸۰ ثانیه افزایش یافت. سقف مصرف OpenAI: $0.03؛ سهمیهٔ پردازش و هزینهٔ کاور جداست. فقط پس از تأیید شما پردازش شروع می‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.03',callback_data:'ig:fa:confirm:'+id}]]}});return true;}
+ if(action==='extend'){const r=await db.rpc('extend_video_persian_duration',{p_actor:Number(actor),p_job:id,p_owner:owner});if(r.error||!r.data){await send('ثبت مجدد ممکن نیست؛ خبر تغییر کرده یا درخواست قابل تمدید نیست.');return true;}await send('سقف این درخواست به ۱۸۰ ثانیه افزایش یافت. سقف هزینهٔ ترجمه و زیرنویس: $0.03؛ سهمیهٔ پردازش و هزینهٔ کاور جداست. فقط پس از تأیید شما پردازش شروع می‌شود.',{reply_markup:{inline_keyboard:[[{text:'✅ شروع با سقف $0.03',callback_data:'ig:fa:confirm:'+id}]]}});return true;}
  if(action==='confirm'){
   const r=await db.rpc('confirm_video_persian',{p_actor:Number(actor),p_job:id,p_owner:owner});await send(r.error?'ثبت تأیید انجام نشد.':r.data===true?'ترجمه در صف قرار گرفت؛ پیش‌نمایش پس از آماده‌شدن ارسال می‌شود.':'همان درخواست قبلاً ثبت شده: '+videoPersianState(job.state),{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]]}});return true;
  }
@@ -380,6 +453,10 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
   await send('ویدیو و کپشن فارسی ثبت شد. تیتر کاور از گفتار همین ویدیو گرفته شده است؛ روش ساخت کاور را انتخاب کنید.');await offerPosterChoice(r.data.item_id,chat.id,r.data.token);return true;
  }
  const keyboard=job.state==='review'?[[{text:'🎨 تنظیمات زیرنویس',callback_data:'ig:ss:open:'+id}],[{text:'✅ تأیید ترجمه و انتخاب کاور',callback_data:'ig:fa:apply:'+id}],[{text:'📝 کپشن کامل فارسی',callback_data:'ig:fa:caption:'+id}]]:[[{text:'🔄 وضعیت ترجمه',callback_data:'ig:fa:status:'+id}]];
+ if(owner&&job.state==='review'){
+  keyboard.unshift([{text:'🎙 دوبله و نریشن',callback_data:'ig:fa:dub:'+id}]);
+  if(Deno.env.get('RADIN_STUDIO_ORIGINAL_BED_ENABLED')==='1')keyboard.splice(1,0,[{text:'🎵 دوبله با حفظ موسیقی اصلی',callback_data:'ig:fa:dubo:'+id}]);
+ }
  if(job.state==='failed'&&job.error_code==='video_persian_manager_only')keyboard.push([{text:'✅ شروع پس از فعال‌سازی مجوز فارسی',callback_data:'ig:fa:confirm:'+id}]);
  if(job.state==='failed'&&job.error_code==='video_long_shared_daily_limit')keyboard.push([{text:'✅ تلاش پس از آزادشدن سهمیهٔ مشترک',callback_data:'ig:fa:confirm:'+id}]);
  if(job.state==='failed'&&job.error_code==='video_duration_limit_90_seconds')keyboard.push([{text:'🎬 ثبت مجدد تا ۱۸۰ ثانیه (سقف $0.03)',callback_data:'ig:fa:extend:'+id}]);
@@ -397,7 +474,7 @@ function validateAssistantAiStatus(status,actor){
 function formatAssistantAiStatus(status){
  validateAssistantAiStatus(status,status.actor_id);const b=status.budget,p=status.posters;
  const date=new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(status.day_start));
- return ['💳 هزینه کارهای AI — حساب شما','📅 روز ایران: '+date,'','💵 بودجهٔ روزانهٔ شما','مصرف/رزرو: '+assistantUsd(b.used_usd),'سقف روزانه: '+assistantUsd(b.daily_usd),'باقی‌مانده: '+assistantUsd(b.remaining_usd),'','🎨 پوستر خلاقانهٔ شما','تولید/رزرو: '+assistantFa(p.used)+' مورد','سقف روزانه: '+assistantFa(p.daily_limit)+' مورد','باقی‌مانده: '+assistantFa(p.remaining)+' مورد','','🔔 هشدار بودجه و تعداد پوستر: ۲۵٪، ۵۰٪، ۷۵٪ و ۹۵٪','روز جدید از ساعت ۰۰:۰۰ ایران محاسبه می‌شود. محدودیت‌های کل ربات هم اعمال می‌شوند.','مبالغ برآورد سامانه شامل رزروها هستند؛ موجودی رسمی OpenAI نیستند.'].join('\n');
+ return ['💳 هزینه کارهای AI — حساب شما','📅 روز ایران: '+date,'','💵 بودجهٔ روزانهٔ شما','مصرف/رزرو: '+assistantUsd(b.used_usd),'سقف روزانه: '+assistantUsd(b.daily_usd),'باقی‌مانده: '+assistantUsd(b.remaining_usd),'','🎨 پوستر خلاقانهٔ شما','تولید/رزرو: '+assistantFa(p.used)+' مورد','سقف روزانه: '+assistantFa(p.daily_limit)+' مورد','باقی‌مانده: '+assistantFa(p.remaining)+' مورد','','🔔 هشدار بودجه و تعداد پوستر: ۲۵٪، ۵۰٪، ۷۵٪ و ۹۵٪','روز جدید از ساعت ۰۰:۰۰ ایران محاسبه می‌شود. محدودیت‌های کل ربات هم اعمال می‌شوند.','مبالغ شامل رزروها هستند و ماندهٔ حساب سرویس نیستند.'].join('\n');
 }
 async function handleAssistantAiDashboard({db,telegram,answerCallback,update,ownerIds=[],isAssistant=false}){
  const cb=update.callback_query,m=update.message??update.edited_message,actor=String(cb?.from?.id??m?.from?.id??''),chat=cb?.message?.chat??m?.chat,text=String(m?.text||'').trim(),data=String(cb?.data||'');
@@ -440,8 +517,8 @@ async function handleEconomicTemplateAccess({db,telegram,answerCallback,update,o
 
 function isVideoCoverItem(item){return Boolean(item.video_file_id)||(item.instagram_mode==='original'&&Array.isArray(item.instagram_media)&&item.instagram_media.some(m=>m.type==='video'));}
 function posterChoiceText(item){
- if(isVideoCoverItem(item))return '🎬 ویدئو ذخیره شد. روش طراحی کاور همین ویدئو را انتخاب کنید:\n\n🎬 کاور اقتصادی: تصویر بندانگشتی خود ویدئو و تیتر Gemini؛ بدون تصویرسازی پولی AI. سهمیهٔ Gemini به حساب شما وابسته است.\n✨ کاور خلاقانه AI (پولی): طراحی کاور با مصرف اعتبار و رعایت بودجهٔ حساب.\n\nکاور همراه ویدئوی واترمارک‌شده در پیش‌نمایش و انتشار استفاده می‌شود. تا انتخاب شما طراحی شروع نمی‌شود.'+(item.image_url||item.original_image_url?'':'\n⚠️ برای کاور اقتصادی تصویر ویدئو لازم است؛ ویدئو را همراه تصویر بندانگشتی ارسال کنید.');
- return 'خبر ذخیره شد. روش ساخت پوستر همین خبر را انتخاب کنید:\n\n🖼 اقتصادی: عکس خود خبر و تیتر Gemini؛ بدون تصویرسازی پولی. سهمیهٔ رایگان Gemini به حساب شما وابسته است.\n✨ خلاقانه AI: طراحی تصویر با مصرف اعتبار.\n\nتا انتخاب شما هیچ تولیدی شروع نمی‌شود.';
+ if(isVideoCoverItem(item))return '🎬 ویدئو ذخیره شد. روش طراحی کاور همین ویدئو را انتخاب کنید:\n\n🎬 کاور اقتصادی: تصویر بندانگشتی خود ویدئو و تیتر خودکار؛ بدون تصویرسازی پولی AI. سهمیهٔ ساخت تیتر به حساب شما وابسته است.\n✨ کاور خلاقانه AI (پولی): طراحی کاور با مصرف اعتبار و رعایت بودجهٔ حساب.\n\nکاور همراه ویدئوی واترمارک‌شده در پیش‌نمایش و انتشار استفاده می‌شود. تا انتخاب شما طراحی شروع نمی‌شود.'+(item.image_url||item.original_image_url?'':'\n⚠️ برای کاور اقتصادی تصویر ویدئو لازم است؛ ویدئو را همراه تصویر بندانگشتی ارسال کنید.');
+ return 'خبر ذخیره شد. روش ساخت پوستر همین خبر را انتخاب کنید:\n\n🖼 اقتصادی: عکس خود خبر و تیتر خودکار؛ بدون تصویرسازی پولی. سهمیهٔ رایگان ساخت تیتر به حساب شما وابسته است.\n✨ خلاقانه AI: طراحی تصویر با مصرف اعتبار.\n\nتا انتخاب شما هیچ تولیدی شروع نمی‌شود.';
 }
 
 const WATERMARK_VERSION='radin-v1';
@@ -466,10 +543,22 @@ function watermarkMagic(bytes,type){
  if(type==='video')return String.fromCharCode(...bytes.slice(4,8))==='ftyp';
  return png||(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||(String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP');
 }
+function watermarkRecoveryText(code){
+ switch(code){
+  case 'watermark_pending':return 'پردازش قبلی در حال بررسی است؛ دوباره تولید نکنید.';
+  case 'watermark_duration_limit':return 'ویدیو از سقف ۳ دقیقه برای واترمارک طولانی‌تر است. یک نسخهٔ کوتاه‌تر بفرستید.';
+  case 'watermark_telegram_download_limit':return 'تلگرام فایل را به‌دلیل حجم بالا برای پردازش تحویل نداد. نسخهٔ حداکثر ۲۰ مگابایتی را بفرستید.';
+  case 'watermark_file_too_large':return 'حجم فایل از سقف پردازش بالاتر است. نسخهٔ سبک‌تر را بفرستید.';
+  case 'watermark_telegram_file_unavailable':case 'watermark_source_invalid':return 'فایل اصلی در دسترس نیست. آن را دوباره مستقیم به ربات بفرستید.';
+  case 'watermark_telegram_download_busy':return 'دریافت فایل از تلگرام موقتاً مشکل دارد. اصل فایل را نگه دارید.';
+  case 'watermark_media_invalid':return 'فرمت فایل خوانده نشد. برای ویدیو نسخهٔ MP4 بفرستید.';
+  default:return 'کد: '+(/^watermark_[a-z_]+$/.test(String(code))?code:'watermark_failed');
+ }
+}
 async function ensureMediaWatermark(db,itemId){
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),secret=Deno.env.get('TELEGRAM_WEBHOOK_SECRET');
  const r=await fetch(url+'/functions/v1/radin-media-watermark',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key,'x-radin-telegram-secret':secret},body:JSON.stringify({item_id:itemId}),signal:AbortSignal.timeout(115000)});
- const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error('واترمارک کامل نشد؛ خبر منتشر نشده است. '+(result.error==='watermark_pending'?'پردازش قبلی در حال بررسی است؛ دوباره تولید نکنید.':'کد: '+(result.error||'watermark_failed')));
+ const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error('واترمارک کامل نشد؛ خبر منتشر نشده است. '+watermarkRecoveryText(result.error));
  return result;
 }
 async function watermarkAsset(itemId,url){
@@ -552,7 +641,8 @@ async function instagramSignedImage(db,item){
 async function offerInstagramMode(db,telegram,itemId,chatId){
  const {data:item,error}=await db.from('news_items').select('id,title,telegram_chat_id,published,review_status,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected'){await telegram('sendMessage',{chat_id:chatId,text:'این خبر دیگر قابل آماده‌سازی نیست، قبلاً منتشر شده یا خواندن آن انجام نشد.'});return false;}
- await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید AI یا انتشار انجام نمی‌شود.',reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard,...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
+ const hasImage=item.instagram_media.some(m=>m.type==='photo'||m.thumbnail_path);
+ await telegram('sendMessage',{chat_id:chatId,text:'📥 دریافت اینستاگرام کامل شد\n'+item.title+'\nتعداد رسانه: '+item.instagram_media.length+'\nروش ادامه را انتخاب کنید. تا انتخاب شما تولید یا انتشار انجام نمی‌شود.'+(!hasImage?'\nاین ویدیو عکسِ کاور ندارد؛ اصل ویدیو و مسیر زیرنویس در دسترس‌اند.':''),reply_markup:{inline_keyboard:[...igMode(itemId).inline_keyboard.filter(row=>hasImage||!row.some(button=>button.callback_data?.startsWith('igp:design:'))),...(item.instagram_media.some(m=>m.type==='video')?[[videoPersianMarkup(itemId)]]:[])]}});
 }
 async function igStoreMedia(db,job,media,index,telegram,botToken,remaining){
  const download=async(url,limit)=>{const checked=instagramCdnUrl(url);const response=await publicSourceFetch(checked,{redirect:'error',signal:AbortSignal.timeout(20000)});
@@ -617,6 +707,24 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
  const privateStaff=staffIds.map(String).includes(actor)&&chat?.type==='private'&&String(chat.id)===actor;
  if(!privateStaff){if(request){if(cb)await answerCallback(String(cb.id),'دریافت اینستاگرام فعلاً فقط برای مدیر و دستیار، در گفت‌وگوی خصوصی فعال است.');else if(chat)await telegram('sendMessage',{chat_id:chat.id,text:'دریافت اینستاگرام فعلاً برای مدیر و دستیار فعال است.'});return true;}return false;}
  const send=(text,extra={})=>telegram('sendMessage',{chat_id:chat.id,text,...extra});
+ const repeat=data.match(/^ig:again:(yes|no):([a-f0-9-]{36})$/i);
+ if(repeat&&cb){
+  if(!cb.message?.from?.is_bot||String(cb.message.from.id)!==String(botToken??"").split(":")[0]){await answerCallback(String(cb.id),'درخواست معتبر نیست.');return true;}
+  await answerCallback(String(cb.id));
+  const result=await db.rpc('decide_instagram_repeat',{p_actor:Number(actor),p_prompt:cb.message.message_id,p_source:repeat[2],p_choice:repeat[1]});
+  const r=result.data;
+  if(result.error||r?.error){await send('ثبت انتخاب انجام نشد. هیچ تولید یا انتشاری شروع نشد.');return true;}
+  if(r?.status==='already_decided'){await send('انتخاب این پیام از قبل ثبت شده است.');return true;}
+  // The DB records the first click even if Telegram cannot remove the keyboard.
+  try{await telegram('editMessageReplyMarkup',{chat_id:chat.id,message_id:cb.message.message_id,reply_markup:{inline_keyboard:[]}});}catch{}
+  if(r?.status==='cancelled'){if(!r.replayed)await send('تولید دوباره لغو شد؛ چیزی تغییر نکرد.');return true;}
+  if(r?.status==='draft'&&r.item_id){
+   await send(r.poster_id?'پیش‌نویس تازه آماده است؛ ترجمهٔ ذخیره‌شده دوباره خوانده نمی‌شود.':'پیش‌نویس تازه از رسانهٔ قبلی آماده است. هنوز هزینه‌ای برای تولید و انتشار ثبت نشده.',r.poster_id?{reply_markup:{inline_keyboard:[[{text:'ادامه با ترجمهٔ ذخیره‌شده',callback_data:'igp:status:'+r.poster_id}]]}}:{});
+   await offerInstagramMode(db,telegram,r.item_id,actor);return true;
+  }
+  await send('رسانهٔ کاملِ درخواست قبلی هنوز در دسترس نیست. از وضعیت دریافت همان درخواست بررسی کن؛ تولید پولی خودکار شروع نشد.',{reply_markup:{inline_keyboard:[[{text:'وضعیت دریافت قبلی',callback_data:'ig:refresh:'+repeat[2]}]]}});
+  return true;
+ }
  if(command==='/support_errors'||data==='ig:errors'){
   if(cb)await answerCallback(String(cb.id));
   const r=await db.from('video_persian_jobs').select('id,state,error_code').eq('actor_id',actor).in('state',['failed','unknown','cancelled']).order('updated_at',{ascending:false}).limit(10);
@@ -630,7 +738,7 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
   const item=items?.find(i=>i.video_file_id||(i.instagram_mode==='original'&&Array.isArray(i.instagram_media)&&i.instagram_media.some(m=>m.type==='video')));
   if(error||!item){await send('ویدئوی منتشرنشده‌ای برای انتخاب کاور پیدا نشد.');return true;}
   const token=crypto.randomUUID().replace(/-/g,'').slice(0,12),videoIndex=item.instagram_mode==='original'?item.instagram_media.findIndex(m=>m.type==='video'):item.instagram_selected_index;
-  const changed=await db.from('news_items').update({poster_style:'pending',poster_choice_token:token,telegram_generate_graphic:true,graphic_image_url:null,telegram_preview_message_id:null,pending_graphic_prompt:null,...(videoIndex>=0?{instagram_selected_index:videoIndex}:{})}).eq('id',item.id).eq('telegram_chat_id',actor).eq('published',false).not('publication_state','in','(claimed,sending,unknown,sent)').select('id').maybeSingle();
+  const changed=await db.from('news_items').update({poster_style:'pending',economic_image_layout:'standard',poster_choice_token:token,telegram_generate_graphic:true,graphic_image_url:null,telegram_preview_message_id:null,pending_graphic_prompt:null,...(videoIndex>=0?{instagram_selected_index:videoIndex}:{})}).eq('id',item.id).eq('telegram_chat_id',actor).eq('published',false).not('publication_state','in','(claimed,sending,unknown,sent)').select('id').maybeSingle();
   if(changed.error||!changed.data){await send('خبر در حال انتشار یا بررسی است؛ انتخاب کاور تغییر نکرد.');return true;}
   await offerPosterChoice(item.id,chat.id,token);return true;
  }
@@ -643,7 +751,7 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
   }
   const {data:config,error}=await db.from('instagram_import_settings').select('enabled,max_charge_usd,daily_provider_usd,daily_per_actor').eq('id',true).single();
   const {data:costs}=await db.rpc('instagram_import_report',{p_actor:ownerIds.includes(actor)?null:Number(actor)});
-  await send(error?'خواندن تنظیمات اینستاگرام انجام نشد.':'📥 دریافت پست و ریلز عمومی اینستاگرام\nوضعیت: '+(config.enabled&&providerKey?'فعال':'غیرفعال / سرویس متصل نیست')+'\nپست چنداسلایدی تا ۲۰ رسانه؛ حساب خصوصی و استوری پشتیبانی نمی‌شود.\nلینک پست را بفرستید؛ سپس بازنشر اصل یا ساخت پوستر را انتخاب کنید. محتوای ناقص منتشر نمی‌شود.\nهزینهٔ دریافت از Apify جدا از اعتبار OpenAI است. سقف هر دریافت $'+config.max_charge_usd+' و سقف روزانهٔ این سرویس $'+config.daily_provider_usd+' است.\n'+(costs?'مصرف ثبت‌شدهٔ امروز: $'+Number(costs.known_usd).toFixed(4)+'؛ '+costs.unknown+' هزینهٔ نامشخص.\n':'')+(ownerIds.includes(actor)?'فعال/غیرفعال: /instagram enable یا /instagram disable':''));return true;
+  await send(error?'خواندن تنظیمات اینستاگرام انجام نشد.':'📥 دریافت پست و ریلز عمومی اینستاگرام\nوضعیت: '+(config.enabled&&providerKey?'فعال':'غیرفعال / سرویس متصل نیست')+'\nپست چنداسلایدی تا ۲۰ رسانه؛ حساب خصوصی و استوری پشتیبانی نمی‌شود.\nلینک پست را بفرستید؛ سپس بازنشر اصل یا ساخت پوستر را انتخاب کنید. محتوای ناقص منتشر نمی‌شود.\nهزینهٔ دریافت اینستاگرام جدا از هزینهٔ پردازش محتواست. سقف هر دریافت $'+config.max_charge_usd+' و سقف روزانهٔ این سرویس $'+config.daily_provider_usd+' است.\n'+(costs?'مصرف ثبت‌شدهٔ امروز: $'+Number(costs.known_usd).toFixed(4)+'؛ '+costs.unknown+' هزینهٔ نامشخص.\n':'')+(ownerIds.includes(actor)?'فعال/غیرفعال: /instagram enable یا /instagram disable':''));return true;
  }
  if(cb&&data.startsWith('ig:')){
   const refresh=data.match(/^ig:refresh:([a-f0-9-]{36})$/i);
@@ -670,7 +778,11 @@ async function handleInstagramBot({db,telegram,answerCallback,update,staffIds,ow
   if(!providerKey){await send('سرویس دریافت اینستاگرام هنوز متصل نیست. مدیر باید APIFY_API_TOKEN را در Secrets سرور ثبت و /instagram enable را اجرا کند. لینک وارد مسیر تولید نشده است.');return true;}
   let canonical;try{canonical=instagramUrl(link);}catch{await send('فقط لینک مستقیم پست یا ریلز عمومی پذیرفته می‌شود؛ لینک پروفایل، استوری و حساب خصوصی پشتیبانی نمی‌شود.');return true;}
   const {data:job,error}=await db.rpc('enqueue_instagram_import',{p_actor:Number(actor),p_shortcode:canonical.shortcode,p_url:canonical.url,p_caption:cleanInstagramCaption(text.replace(link,''))||null});
-  if(error||job?.error){await send(job?.error==='instagram_provider_daily_budget'?'سقف بودجهٔ روزانهٔ دریافت اینستاگرام رسیده است؛ این اعتبار جدا از OpenAI است.':job?.error==='instagram_import_daily_limit'?'سقف روزانهٔ دریافت اینستاگرام رسیده است.':'دریافت اینستاگرام فعال نیست یا ثبت درخواست انجام نشد.');return true;}
+  if(error||job?.error){await send(job?.error==='instagram_provider_daily_budget'?'سقف بودجهٔ روزانهٔ دریافت اینستاگرام رسیده است؛ این هزینه جدا از بودجهٔ پردازش محتواست.':job?.error==='instagram_import_daily_limit'?'سقف روزانهٔ دریافت اینستاگرام رسیده است.':'دریافت اینستاگرام فعال نیست یا ثبت درخواست انجام نشد.');return true;}
+  if(job.existing===true){
+   await send('این لینک قبلاً ارسال شده. دوباره محتوا تولید شود؟',{reply_markup:{inline_keyboard:[[{text:'بله',callback_data:'ig:again:yes:'+job.id},{text:'خیر',callback_data:'ig:again:no:'+job.id}]]}});
+   return true;
+  }
   await send('لینک ثبت شد. تا دریافت کامل رسانه‌ها و انتخاب شما، هیچ تولید AI یا انتشار انجام نمی‌شود.',{reply_markup:{inline_keyboard:[[{text:'🔄 وضعیت دریافت',callback_data:'ig:refresh:'+job.id}]]}});
   if(job.state==='complete'){const {data:existing}=await db.from('instagram_import_jobs').select('item_id').eq('id',job.id).eq('actor_id',actor).maybeSingle();if(existing?.item_id)await offerInstagramMode(db,telegram,existing.item_id,actor);}else if(['queued','submitted','ready'].includes(job.state))wake(job.id);else await send('این لینک قبلاً ثبت شده و دریافت آن متوقف یا در حال بررسی است؛ از دکمهٔ وضعیت استفاده کنید.');return true;
  }
@@ -729,7 +841,7 @@ async function handleEconomicTemplate({db,telegram,answerCallback,update,staffId
   const token=crypto.randomUUID().replace(/-/g,'').slice(0,12);
   const {error}=await db.from('economic_template_drafts').upsert({actor_id:Number(actor),token,state:'awaiting',base_revision:active?.revision||0,spec:null,prompt_message_id:null,expires_at:new Date(Date.now()+30*60000).toISOString()},{onConflict:'actor_id'});
   if(error){await send('شروع ثبت قالب انجام نشد.');return true;}
-  const sent=await send('🎨 ثبت نمونهٔ قالب اقتصادی مشترک\nیک پوستر نمونه را به‌صورت عکس یا فایل PNG/JPEG/WebP تا ۱ مگابایت، در پاسخ به همین پیام بفرستید.\nرنگ‌ها، جای عکس و تیتر با Gemini تحلیل می‌شود؛ بازسازی عین‌به‌عین نیست. نوشته و عکس قدیمی نمونه وارد خبرهای جدید نمی‌شود.\nتحلیل تابع سهمیهٔ Gemini است و جایگزین پولی ندارد. قالب فقط پس از تأیید شما برای همهٔ مدیران و دستیارها فعال می‌شود. اعتبار این درخواست: ۳۰ دقیقه.',{reply_markup:{force_reply:true,selective:true}});
+  const sent=await send('🎨 ثبت نمونهٔ قالب اقتصادی مشترک\nیک پوستر نمونه را به‌صورت عکس یا فایل PNG/JPEG/WebP تا ۱ مگابایت، در پاسخ به همین پیام بفرستید.\nرنگ‌ها، جای عکس و تیتر به‌صورت خودکار تحلیل می‌شود؛ بازسازی عین‌به‌عین نیست. نوشته و عکس قدیمی نمونه وارد خبرهای جدید نمی‌شود.\nتحلیل تابع سهمیهٔ پردازش قالب است و جایگزین پولی ندارد. قالب فقط پس از تأیید شما برای همهٔ مدیران و دستیارها فعال می‌شود. اعتبار این درخواست: ۳۰ دقیقه.',{reply_markup:{force_reply:true,selective:true}});
   if(sent.result?.ok)await db.from('economic_template_drafts').update({prompt_message_id:sent.result.result.message_id}).eq('actor_id',actor).eq('token',token);
   return true;
  }
@@ -739,10 +851,10 @@ async function handleEconomicTemplate({db,telegram,answerCallback,update,staffId
  if(draft.state!=='awaiting'||Date.parse(draft.expires_at)<Date.now()){await send('این درخواست قالب تمام شده یا در حال بررسی است؛ برای درخواست جدید /economic_template را بزنید.');return true;}
  const media=m.document||m.photo?.at(-1);
  if(!media?.file_id||Number(media.file_size||0)>1048576){await send('نمونه را به‌صورت عکس یا PNG/JPEG/WebP تا ۱ مگابایت، در پاسخ به پیام ثبت قالب بفرستید.');return true;}
- if(!geminiKey){await send('کلید Gemini تنظیم نیست؛ قالب فعال تغییر نکرد.');return true;}
+ if(!geminiKey){await send('سرویس تحلیل قالب فعال نیست؛ قالب فعلی تغییر نکرد.');return true;}
  const {data:claimed,error:claimError}=await db.from('economic_template_drafts').update({state:'processing'}).eq('actor_id',actor).eq('token',draft.token).eq('state','awaiting').select('actor_id').maybeSingle();
  if(claimError||!claimed){await send('این نمونه قبلاً دریافت شده است.');return true;}
- await send('نمونه دریافت شد؛ در حال تحلیل قالب با Gemini. تولید خبر یا انتشار انجام نمی‌شود.');
+ await send('نمونه دریافت شد؛ در حال تحلیل قالب. تولید خبر یا انتشار انجام نمی‌شود.');
  waitUntil((async()=>{
   let usage=null,recorded=false;
   const record=async status=>{if(recorded)return;recorded=true;await db.from('ai_usage_events').insert({item_id:null,provider:'gemini',model:'gemini-3.1-flash-lite',task:'economic_template_analysis',status,cost_known:false,raw_usage:usage||{}});};
@@ -795,11 +907,11 @@ async function guardedAiRequest(db,itemId,url,options,{fetcher=fetch,makeError=m
  return new Response(JSON.stringify(result),{status:response.status,headers});
 }
 
-function posterChoiceMarkup(itemId,token,video=false){
+function posterChoiceMarkup(itemId,token,video=false,tablePhoto=false){
  if(!/^[a-f0-9-]{36}$/i.test(itemId)||!/^\w{12}$/.test(token)||!/^[a-f0-9]+$/i.test(token))throw new Error('invalid_poster_choice');
- return {inline_keyboard:[[{text:video?'🎬 کاور اقتصادی':'🖼 پوستر اقتصادی',callback_data:'pstyle:'+itemId+':e:'+token}],[{text:video?'✨ کاور خلاقانه AI (پولی)':'✨ پوستر خلاقانه AI (پولی)',callback_data:'pstyle:'+itemId+':c:'+token}]]};
+ return {inline_keyboard:[[{text:video?'🎬 کاور اقتصادی':'🖼 پوستر اقتصادی',callback_data:'pstyle:'+itemId+':e:'+token}],...(!video&&tablePhoto?[[{text:'🧾 عکس متنی / جدول',callback_data:'pstyle:'+itemId+':t:'+token}]]:[]),[{text:video?'✨ کاور خلاقانه AI (پولی)':'✨ پوستر خلاقانه AI (پولی)',callback_data:'pstyle:'+itemId+':c:'+token}]]};
 }
-function parsePosterChoice(data){const m=String(data).match(/^pstyle:([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([ec]):([a-f0-9]{12})$/i);return m?{itemId:m[1],style:m[2].toLowerCase()==='e'?'economic':'creative',token:m[3]}:null;}
+function parsePosterChoice(data){const m=String(data).match(/^pstyle:([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([ect]):([a-f0-9]{12})$/i);return m?{itemId:m[1],style:m[2].toLowerCase()==='c'?'creative':'economic',textTable:m[2].toLowerCase()==='t',token:m[3]}:null;}
 
 function budgetPolicyText(status){
  const p=status.policy, money=n=>'$'+Number(n||0).toFixed(4);
@@ -880,7 +992,7 @@ function formatAiCostReport(report){
   lines.push(row.label+' — '+fa(row.requests)+' درخواست'+(row.failed?'؛ '+fa(row.failed)+' ناموفق':''),'کل: '+fa(row.toman)+' تومان',row.unit_usd==null?'هر درخواست: نامشخص':'میانگین هر درخواست قیمت‌گذاری‌شده: '+fa(row.unit_toman)+' تومان',...(row.unpriced?['⚠️ '+fa(row.unpriced)+' مورد با هزینهٔ نامشخص']:[]),'');
  }
  const credit=report.credit;
- lines.push('شروع حافظهٔ شارژ: '+(credit.since?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(credit.since)):'—'),'شارژ اعلام‌شده: '+fa(credit.reported_topups_toman)+' تومان','مصرف از شارژ: '+fa(credit.estimated_spend_toman)+' تومان','ماندهٔ محاسباتی پس از شارژ: '+fa(credit.estimated_remaining_toman)+' تومان',credit.unpriced_events?'⚠️ هزینه‌های نامشخص در مانده کسر نشده‌اند.':'','این موجودی رسمی OpenAI نیست. نرخ‌های مرجع تخمینی‌اند؛ هزینهٔ ثبت‌شدهٔ usage، در صورت وجود، جایگزین نرخ مرجع می‌شود. نرخ جدید فقط برای کارهای بعدی است.');
+ lines.push('شروع حافظهٔ شارژ: '+(credit.since?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(credit.since)):'—'),'شارژ اعلام‌شده: '+fa(credit.reported_topups_toman)+' تومان','مصرف از شارژ: '+fa(credit.estimated_spend_toman)+' تومان','ماندهٔ محاسباتی پس از شارژ: '+fa(credit.estimated_remaining_toman)+' تومان',credit.unpriced_events?'⚠️ هزینه‌های نامشخص در مانده کسر نشده‌اند.':'','این مانده برآورد سامانه است. نرخ‌های مرجع تخمینی‌اند؛ هزینهٔ ثبت‌شدهٔ usage، در صورت وجود، جایگزین نرخ مرجع می‌شود. نرخ جدید فقط برای کارهای بعدی است.');
  return lines.filter(x=>x!==undefined).join('\n');
 }
 
@@ -1044,7 +1156,7 @@ async function activeAssistantIds(db){
  return (data||[]).map(row=>assistantId(row.telegram_user_id)).filter(Boolean);
 }
 function assistantCallbackAllowed(data){
- return /^(?:ig:|igp:|ect:|pstyle:|processnews:|designposter:|insta:export:|regenerate:|edit:|publish:|reject:|approve:|botqueue:|botactivity:|infopub:)/.test(data);
+ return /^(?:ig:|igp:|ect:|pstyle:|tcover:|processnews:|designposter:|ecoheadline:|insta:export:|regenerate:|edit:|publish:|reject:|approve:|botqueue:|botactivity:|infopub:)/.test(data);
 }
 async function assistantDigest(secret,value){
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -1233,6 +1345,13 @@ export function editorialPlainPreview(payload: EditorialPayload): string {
 }
 export function editorialPublishError(payload: EditorialPayload, channel: string): string | null {
   if(!payload.title||!payload.body)return 'editorial_text_missing';
+  // Original Instagram media publish by validated Telegram file IDs, not generated cover URLs.
+  if(payload.source_type==='instagram'&&payload.instagram_mode==='original'){
+    try{instagramPublicationPlan(payload,channel);return null;}
+    catch(e){const code=e instanceof Error?e.message:'';
+     return ['blocked_source_policy','instagram_manifest_invalid','instagram_cover_invalid','instagram_text_invalid'].includes(code)?code:'instagram_manifest_invalid';
+    }
+  }
   if(!/^https:\/\//i.test(payload.graphic_url)||!/^https?:\/\//i.test(payload.original_image_url))return 'editorial_graphic_missing';
   if(editorialCaption(payload,channel).replace(/<[^>]+>/g,'').replace(/&(?:amp|lt|gt|quot|#39);/g,'x').length>1024)return 'caption_too_long';
   return null;
@@ -1249,7 +1368,7 @@ export function editorialPreviewKeyboard(itemId:string,revision:number,canPublis
  rows.push([{text:'📊 اینفوگرافیک خلاقانه AI',callback_data:'insta:export:'+itemId+':i'}]);rows.push([{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+itemId}]);return {inline_keyboard:rows};
 }
 async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string,botToken:string,canPublish:boolean,existingMessageId:number|null=null){
- const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_processing_choice').eq('id',itemId).maybeSingle();
+ const {data:item,error}=await db.from('news_items').select('id,published,review_status,graphic_quality_status,poster_style,telegram_preview_message_id,telegram_generate_graphic,instagram_processing_choice,instagram_import_id,economic_image_layout').eq('id',itemId).maybeSingle();
  if(error||!item||item.published||item.review_status==='rejected')throw new Error('preview_story_unavailable');
  await ensureMediaWatermark(db,itemId);
  const sealed=await db.rpc('seal_editorial_version',{p_item_id:itemId});
@@ -1262,6 +1381,17 @@ async function deliverEditorialPreview(db:any,itemId:string,chatId:number|string
  const content=editorialPlainPreview(payload);const photo=!originalAlbum&&!!payload.graphic_url;
  const limit=photo?950:3900;const text=(content.length>limit?content.slice(0,limit-45)+'\n… پیش‌نمایش کوتاه شده؛ متن را ویرایش کنید.':content)+footer;
  const markup=editorialPreviewKeyboard(itemId,revision,canPublish&&!invalid,item.graphic_quality_status);
+ if(canPublish&&!hasVideoCover&&!originalAlbum&&!item.instagram_import_id&&payload.original_image_url&&payload.graphic_url){
+   const table=item.poster_style==='economic'&&item.economic_image_layout==='text_table';
+   if(table){
+     for(const row of markup.inline_keyboard)for(const button of row)if(button.callback_data==='regenerate:'+itemId+':economic'){
+       button.text='🖼 برگشت به پوستر اقتصادی معمولی';button.callback_data='tcover:'+itemId+':s:'+revision;
+     }
+   }else markup.inline_keyboard.splice(3,0,[{text:'🧾 عکس متنی / جدول',callback_data:'tcover:'+itemId+':t:'+revision}]);
+   if(table&&/^https:\/\/gtbrkufbsllbosdyogfx\.supabase\.co\/storage\/v1\/object\/public\/(?:news-media|radin-graphics)\/[a-zA-Z0-9._/-]+$/.test(payload.original_image_url)){
+     markup.inline_keyboard.splice(3,0,[{text:'🔎 باز کردن عکس اصلی',url:payload.original_image_url}]);
+   }
+ }
  if(hasVideoCover)for(const row of markup.inline_keyboard)for(const button of row){if(button.callback_data==='regenerate:'+itemId+':economic')button.text='🎬 کاور اقتصادی';if(button.callback_data==='regenerate:'+itemId+':creative')button.text='✨ کاور خلاقانه AI (پولی)';if(button.callback_data==='edit:graphic:'+itemId)button.text='🎨 ویرایش کاور AI (پولی)';}
  if(originalAlbum&&!hasVideoCover){markup.inline_keyboard=markup.inline_keyboard.filter((row:any[])=>!row.some(button=>/^(?:regenerate:|edit:graphic:)/.test(button.callback_data||'')));markup.inline_keyboard.push([{text:'🎨 ساخت پوستر از همین خبر',callback_data:'ig:mode:'+itemId+':poster'}]);}
  if(originalAlbum&&['direct','watermark','poster'].includes(item.instagram_processing_choice)){markup.inline_keyboard=markup.inline_keyboard.map((row:any[])=>row.filter(b=>!/^edit:headline:/.test(b.callback_data||''))).filter((row:any[])=>row.length);markup.inline_keyboard.push([{text:'↩️ اصل رسانه، واترمارک یا طراحی پوستر',callback_data:'igp:menu:'+itemId}]);}
@@ -1439,9 +1569,10 @@ Deno.serve(async (req: Request) => {
     return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
   const offerPosterChoice = async (itemId:string,chatId:number|string,token:string) => {
-    const {data:item,error}=await db.from('news_items').select('video_file_id,image_url,original_image_url,instagram_mode,instagram_media').eq('id',itemId).eq('telegram_chat_id',chatId).eq('published',false).neq('review_status','rejected').maybeSingle();
+    const {data:item,error}=await db.from('news_items').select('video_file_id,image_url,original_image_url,instagram_mode,instagram_media,instagram_import_id').eq('id',itemId).eq('telegram_chat_id',chatId).eq('published',false).neq('review_status','rejected').maybeSingle();
     if(error||!item)throw new Error('poster_choice_story_unavailable');
-    return telegram('sendMessage',{chat_id:chatId,text:posterChoiceText(item),reply_markup:posterChoiceMarkup(itemId,token,isVideoCoverItem(item))});
+    const tablePhoto=adminIds.includes(String(chatId))&&!isVideoCoverItem(item)&&!item.instagram_import_id&&Boolean(item.original_image_url||item.image_url);
+    return telegram('sendMessage',{chat_id:chatId,text:posterChoiceText(item)+(tablePhoto?'\n\n🧾 عکس متنی / جدول: نمایش کامل عکس بدون برش یا پوشاندن نوشته.':''),reply_markup:posterChoiceMarkup(itemId,token,isVideoCoverItem(item),tablePhoto)});
   };
   const processStoryPreview = async (itemId: string, chatId: number | string) => {
     const {data:choiceItem,error:choiceReadError}=await db.from("news_items").select("poster_style,poster_choice_token").eq("id",itemId).maybeSingle();
@@ -1625,71 +1756,30 @@ Deno.serve(async (req: Request) => {
   };
 
   const showScheduledQueue = async (chatId: number | string, messageId?: number) => {
-    const [{data:items,error},{data:waiting,error:waitingError},{data:readyWaiting,error:readyError},{data:uncertain,error:uncertainError}] = await Promise.all([
-db.from("news_items")
-      .select("id,title,rewritten_title,scheduled_at,review_status,editorial_revision,publication_state,manual_schedule")
-      .eq("published", false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).is("telegram_message_id", null).not("scheduled_at", "is", null).not("publication_state", "in", "(sent,blocked)")
-      .order("scheduled_at", { ascending: true }).limit(8),
-db.from("radin_preview_jobs")
-      .select("item_id,state,news_items!inner(title,rewritten_title,published,publication_state)").in("state", ["queued", "processing", "failed"])
-      .in("news_items.telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).eq("news_items.published", false).neq("news_items.review_status", "rejected").is("news_items.telegram_message_id", null).eq("news_items.publication_state", "idle")
-      .order("requested_at", { ascending: false }).limit(8),
-db.from("news_items")
-      .select("id,title,rewritten_title,editorial_revision").eq("published", false).is("telegram_message_id", null).eq("review_status", "pending").is("scheduled_at", null)
-      .eq("publication_state", "idle")
-      .in("source_type", ["telegram", "website", "instagram"]).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)])
-      .not("graphic_image_url", "is", null).not("telegram_preview_message_id", "is", null)
-      .order("created_at", { ascending: false }).limit(5),
-db.from("news_items").select("id,title,rewritten_title,publication_state").eq("published",false).eq("publication_state","unknown").in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)]).order("updated_at",{ascending:false}).limit(5)
-    ]);
-    if (error||waitingError||readyError||uncertainError) {
-      await telegram("sendMessage", { chat_id: chatId, text: "خواندن صف زمان‌بندی ناموفق بود." });
-      return;
-    }
-    const list = items || [];
-    const lines = ["📋 صف ارسال زمان‌بندی‌شده", "به‌روزرسانی: " + new Intl.DateTimeFormat("fa-IR",{timeStyle:"medium",timeZone:"Asia/Tehran"}).format(new Date()), ""];
-    const keyboard: any[] = [];
-    list.forEach((item: any, index: number) => {
-      const title = String(item.rewritten_title || item.title || "خبر بدون عنوان").replace(/\s+/g, " ").slice(0, 95);
-      const when = new Intl.DateTimeFormat("fa-IR", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tehran" }).format(new Date(item.scheduled_at));
-      lines.push((index + 1) + ") " + when + " — " + title);
-      const actions: any[] = [];
-      const shortTitle=title.slice(0,42);
-      actions.push({ text: "⚡ انتشار: " + shortTitle, callback_data: "botqueue:publish:" + item.id + ":" + Number(item.editorial_revision || 1) });
-      actions.push({ text: "لغو: " + shortTitle, callback_data: (item.manual_schedule?"ns:cancel:":"botqueue:cancel:") + item.id + (item.manual_schedule?":"+Number(item.editorial_revision||1):"") });
-      keyboard.push(actions);
-      keyboard.push([{text:"📅 تاریخ و ساعت: "+shortTitle,callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
+    const {data:items,error}=await db.from("news_items")
+      .select("id,title,rewritten_title,scheduled_at,editorial_revision")
+      .eq("published",false).in("telegram_chat_id",requestIsOwner?adminIds:[String(chatId)])
+      .is("telegram_message_id",null).eq("publication_state","idle").neq("review_status","rejected")
+      .eq("manual_schedule",true).not("scheduled_at","is",null)
+      .order("scheduled_at",{ascending:true}).limit(15);
+    if(error){await telegram("sendMessage",{chat_id:chatId,text:"خواندن صف زمان‌بندی ناموفق بود."});return;}
+    const list=items||[];
+    const lines=["📋 صف انتشار با زمان‌بندی دستی", "زمان‌ها به وقت ایران است.", ""];
+    const keyboard:any[]=[];
+    list.forEach((item:any,index:number)=>{
+      const title=String(item.rewritten_title||item.title||"خبر بدون عنوان").replace(/\s+/g," ").slice(0,95);
+      const when=new Intl.DateTimeFormat("fa-IR",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(item.scheduled_at));
+      lines.push((index+1)+") "+when+" • "+title);
+      const key=item.id+":"+Number(item.editorial_revision||1);
+      keyboard.push([{text:"تغییر زمان: "+title.slice(0,40),callback_data:"ns:open:"+key},{text:"لغو زمان",callback_data:"ns:cancel:"+key}]);
     });
-    if (!list.length) lines.push("صف زمان‌بندی‌شده خالی است.");
-
-    if (waiting?.length) {
-      lines.push("", "⏳ صف آماده‌سازی — جدیدترین خبر اول:");
-      for (const job of waiting) {
-        const status = job.state === "processing" ? "در حال ساخت" : job.state === "failed" ? "نیاز به تلاش مجدد" : "در انتظار ساخت";
-        lines.push(status + " — " + String(job.news_items?.title || "خبر دریافتی").slice(0, 70));
-        if (job.state === "failed") { const retryLabel=String(job.news_items?.rewritten_title || job.news_items?.title || "خبر").replace(/\s+/g," ").slice(0,42); keyboard.push([{ text: "🔄 تلاش دوباره: " + retryLabel, callback_data: "designposter:" + job.item_id }, { text: "لغو: " + retryLabel, callback_data: "botqueue:discard:" + job.item_id }]); }
-      }
-    }
-
-    if (readyWaiting?.length) {
-      lines.push("", "✅ آماده و منتظر روشن‌شدن صف یا ظرفیت:");
-      for (const item of readyWaiting) {
-        const title=String(item.rewritten_title||item.title||"خبر دریافتی").replace(/\s+/g," ").slice(0,70);
-        lines.push("• "+title);
-        keyboard.push([{text:"📅 تاریخ و ساعت: "+title.slice(0,38),callback_data:"ns:open:"+item.id+":"+Number(item.editorial_revision||1)}]);
-        keyboard.push([{text:"⚡ انتشار فوری: "+title.slice(0,38),callback_data:"botqueue:publish:"+item.id+":"+Number(item.editorial_revision||1)},{text:"لغو: "+title.slice(0,38),callback_data:"botqueue:discard:"+item.id}]);
-      }
-    }
-    if(uncertain?.length){lines.push("","⚠️ نیازمند بررسی نتیجهٔ ارسال در کانال — خودکار تکرار نمی‌شود:");for(const item of uncertain)lines.push("• "+String(item.rewritten_title||item.title||"خبر").slice(0,100));}
-    lines.push("", "ترتیب خودکار بر اساس جدیدترین دریافت است؛ خبرهای نزدیک زمان انتشار جابه‌جا نمی‌شوند.");
-    keyboard.push([{text:"📊 صف انتشار اینفوگرافیک‌ها",callback_data:"igf:queuehome"}]);
-    keyboard.push([{ text: "🔄 تازه‌سازی", callback_data: "botqueue:refresh" }, { text: "↩️ تنظیمات ربات", callback_data: "botsettings:refresh" }]);
-    const params: any = { chat_id: chatId, text: lines.join("\n").slice(0, 3900), reply_markup: { inline_keyboard: keyboard }, disable_web_page_preview: true };
-    if (messageId) {
-      const sent=await telegram("editMessageText", { ...params, message_id: messageId });if(sent?.result?.ok===false&&!String(sent.result.description||"").includes("message is not modified"))await telegram("sendMessage",params);
-    } else {
-      await telegram("sendMessage", params);
-    }
+    if(!list.length)lines.push("هیچ خبر زمان‌بندی‌شدهٔ دستی در صف نیست.");
+    keyboard.push([{text:"📅 جدول زمان‌بندی",callback_data:"ns:list"},{text:"🔄 تازه‌سازی",callback_data:"botqueue:refresh"}]);
+    const params:any={chat_id:chatId,text:lines.join("\n").slice(0,3900),reply_markup:{inline_keyboard:keyboard},disable_web_page_preview:true};
+    if(messageId){
+      const sent=await telegram("editMessageText",{...params,message_id:messageId});
+      if(sent?.result?.ok===false&&!String(sent.result.description||"").includes("message is not modified"))await telegram("sendMessage",params);
+    }else await telegram("sendMessage",params);
   };
 
   const fillBotQueue = async (_userId: string) => {
@@ -1724,7 +1814,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     await answerCallback(String(update.callback_query.id),"این بخش فقط برای ادمین اصلی فعال است.");return json({ok:true});
   }
   if(await handleEconomicTemplate({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,geminiKey:Deno.env.get("GEMINI_API_KEY")||"",aiFetch:guardedAiRequest,waitUntil:p=>EdgeRuntime.waitUntil(p)}))return json({ok:true});
-  if(await handleInstagramProduction({db,telegram,answerCallback,update,staffIds:adminIds,botToken,waitUntil:p=>EdgeRuntime.waitUntil(p),deliverPreview:deliverEditorialPreview}))return json({ok:true});
+  if(await handleInstagramProduction({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,waitUntil:p=>EdgeRuntime.waitUntil(p),deliverPreview:deliverEditorialPreview}))return json({ok:true});
   if(await handleInstagramBot({db,telegram,answerCallback,update,staffIds:adminIds,ownerIds,botToken,providerKey:Deno.env.get("APIFY_API_TOKEN")||"",waitUntil:p=>EdgeRuntime.waitUntil(p),offerPosterChoice,deliverPreview:deliverEditorialPreview}))return json({ok:true});
   const callback = update.callback_query;
   if (callback) {
@@ -1791,7 +1881,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const callbackTrialActive = trialIsActive(callbackAccount, callback.message?.chat?.id);
     if (!isAdminCallback) {
       const chat = callback.message?.chat;
-      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|pstyle:([0-9a-f-]{36}):[ec]:[a-f0-9]{12}|designposter:([0-9a-f-]{36})|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
+      const itemMatch = data.match(/^(?:processnews:([0-9a-f-]{36}):(ar|en|none)|pstyle:([0-9a-f-]{36}):[ect]:[a-f0-9]{12}|tcover:([0-9a-f-]{36}):[st]:\d+|designposter:([0-9a-f-]{36})|ecoheadline:([0-9a-f-]{36}):\d+|insta:export:([0-9a-f-]{36})(?::[012ci])?|regenerate:([0-9a-f-]{36})(?::(?:economic|creative))?|edit:(?:headline|caption|graphic):([0-9a-f-]{36}))$/i);
       const itemId = itemMatch?.slice(1).find(Boolean);
       if (!callbackTrialActive || chat?.type !== "private" || String(chat?.id || "") !== userId || !itemId) {
         await answerCallback(String(callback.id), "این عملیات فقط برای کاربر ثبت‌نام‌شده و در دورهٔ آزمایشی فعال است.");
@@ -1805,15 +1895,38 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         return json({ ok: true });
       }
     }
+    const textTableChange=data.match(/^tcover:([0-9a-f-]{36}):([st]):(\d{1,9})$/i);
+    if(textTableChange){
+      const chat=callback.message?.chat;
+      if(!isAdminCallback||chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"این گزینه فقط در پیش‌نمایش خصوصی خبر خودتان در دسترس است.");return json({ok:true});}
+      const {data:chosen,error}=await db.rpc("choose_radin_text_table",{p_item_id:textTableChange[1],p_actor:Number(userId),p_token:null,p_revision:Number(textTableChange[3]),p_layout:textTableChange[2]==="t"?"text_table":"standard"});
+      if(error||chosen!==true){await answerCallback(String(callback.id),"این کارت قدیمی است یا خبر در حال پردازش است.");return json({ok:true});}
+      await answerCallback(String(callback.id),"پیش‌نمایش جدید در صف ساخت قرار گرفت.");
+      EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Table poster wake-up failed; cron will process it")));
+      return json({ok:true});
+    }
     const posterChoice=parsePosterChoice(data);
     if(posterChoice){
       const chat=callback.message?.chat;
       if(chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"انتخاب پوستر فقط در گفت‌وگوی خصوصی خودتان مجاز است.");return json({ok:true});}
-      const {data:chosen,error:choiceError}=await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
-      if(choiceError||chosen?.selected!==true){await answerCallback(String(callback.id),"این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return json({ok:true});}
-      await answerCallback(String(callback.id),posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
+      if(posterChoice.textTable&&!isAdminCallback){await answerCallback(String(callback.id),"این گزینه برای این حساب فعال نیست.");return json({ok:true});}
+      // Economic preview is private; only queueing/publishing requires a
+      // complete scan. Continue checking before a paid creative job.
+      await answerCallback(String(callback.id),posterChoice.style==="economic"?"در حال آماده‌سازی کاور اقتصادی...":"در حال بررسی لوگوی رسانه...");
+      EdgeRuntime.waitUntil((async()=>{
+      const reply=async(text:string)=>telegram("sendMessage",{chat_id:chat.id,text});
+      if(posterChoice.style!=="economic"){
+        const logo=await inspectTelegramPublicationLogo(db,posterChoice.itemId,{actor:userId,includeOutput:false});
+        if(logo.decision!=="clear"){await reply(logoGateMessage(logo));return;}
+      }
+      const {data:chosen,error:choiceError}=posterChoice.textTable
+        ?await db.rpc("choose_radin_text_table",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_revision:null,p_layout:"text_table"})
+        :await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
+      if(choiceError||(posterChoice.textTable?chosen!==true:chosen?.selected!==true)){await reply("این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return;}
+      await reply(posterChoice.textTable?"پوستر عکس متنی / جدول در صف ساخت قرار گرفت.":posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
       await telegram("editMessageReplyMarkup",{chat_id:chat.id,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
       EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Selected poster wake-up failed; cron will process it")));
+      })().catch(()=>console.error("poster_logo_check_failed")));
       return json({ok:true});
     }
     const processChoice=data.match(/^processnews:([0-9a-f-]{36}):(ar|en|none)$/i);
@@ -1827,21 +1940,68 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       await processStoryPreview(itemId,chatId);
       return json({ok:true});
     }
+
+    const economicTitleFailure=(error:unknown)=>["economic_gemini_busy","economic_gemini_timeout","economic_gemini_unavailable"].includes(String(error));
+    const savedNewsHeadline=(title:unknown)=>{
+      const t=String(title||"").split(/\r?\n|\\n/u)[0].replace(/^https?:\/\/\S+|\s*https?:\/\/\S+/giu,"").replace(/^[^\p{L}\p{N}]+|[:؛،.!\s]+$/gu,"").replace(/\s+/gu," ").trim();
+      return t.length>=8&&t.length<=52&&/[\p{L}]/u.test(t)&&!/(?:^|\s)(?:و|یا|که|از|به|در|درباره|برای)$/u.test(t)?t:"";
+    };
+    const econRecovery=async (id:string)=>{
+      const chat=callback.message?.chat;
+      if(chat?.type!=="private"||String(chat.id)!==String(userId))return null;
+      const [story,job]=await Promise.all([
+        db.from("news_items").select("id,title,summary,editorial_revision,poster_style,telegram_headline_edited,graphic_image_url").eq("id",id).eq("telegram_chat_id",Number(chat.id)).eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null).maybeSingle(),
+        db.from("radin_preview_jobs").select("state,last_error").eq("item_id",id).eq("chat_id",Number(chat.id)).maybeSingle(),
+      ]);
+      const n=story.data;
+      if(story.error||job.error||!n||n.poster_style!=="economic"||n.telegram_headline_edited||n.graphic_image_url||job.data?.state!=="failed"||!economicTitleFailure(job.data?.last_error))return null;
+      return n;
+    };
+    const savedHeadlineClick=data.match(/^ecoheadline:([0-9a-f-]{36}):(\d+)$/i);
+    if(savedHeadlineClick){
+      const chat=callback.message?.chat;
+      const n=await econRecovery(savedHeadlineClick[1]);
+      const title=savedNewsHeadline(n?.title);
+      if(!n||!title||String(n.editorial_revision)!==savedHeadlineClick[2]){
+        await answerCallback(String(callback.id),"این انتخاب دیگر معتبر نیست؛ گزینه‌های خبر را دوباره باز کنید.");return json({ok:true});
+      }
+      const updated=await db.from("news_items").update({rewritten_title:title,telegram_headline_edited:true,telegram_generate_graphic:true,updated_at:new Date().toISOString()})
+        .eq("id",n.id).eq("telegram_chat_id",Number(chat.id)).eq("editorial_revision",n.editorial_revision).eq("title",n.title)
+        .eq("poster_style","economic").eq("published",false).eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null)
+        .is("graphic_image_url",null).or("telegram_headline_edited.is.null,telegram_headline_edited.eq.false").select("id").maybeSingle();
+      if(updated.error||!updated.data){await answerCallback(String(callback.id),"نسخهٔ خبر تغییر کرده؛ چیزی ساخته نشد.");return json({ok:true});}
+      await answerCallback(String(callback.id),"کاور با تیتر همین خبر در حال آماده‌سازی است.");
+      await processStoryPreview(n.id,chat.id);
+      return json({ok:true});
+    }
     const designChoice=data.match(/^designposter:([0-9a-f-]{36})$/i);
     if(designChoice){
       const itemId=designChoice[1],chatId=callback.message?.chat?.id,messageId=callback.message?.message_id;
       const {data:item,error}=await db.from("news_items").select("id,published,review_status,telegram_chat_id").eq("id",itemId).maybeSingle();
       if(error||!item||item.published||item.review_status==="rejected"){await answerCallback(String(callback.id),"این خبر دیگر قابل طراحی نیست.");return json({ok:true});}
+
+      const recover=await econRecovery(itemId);
+      if(recover){
+        const title=savedNewsHeadline(recover.title);
+        const keyboard=[
+          ...(title?[[{text:"استفاده از تیتر فعلی خبر",callback_data:"ecoheadline:"+itemId+":"+recover.editorial_revision}]]:[]),
+          [{text:"وارد کردن تیتر",callback_data:"edit:headline:"+itemId}],
+          [{text:"تلاش دوبارهٔ تیتر خودکار",callback_data:"regenerate:"+itemId+":economic"}],
+        ];
+        await answerCallback(String(callback.id),"راه ادامه را انتخاب کنید.");
+        await telegram("sendMessage",{chat_id:chatId,text:"تیتر خودکار آماده نشد.\n\n"+headlineStoryLabel(recover)+"\n\nیکی از راه‌های زیر را برای همین خبر انتخاب کنید. تا تأیید شما چیزی منتشر نمی‌شود.",disable_web_page_preview:true,...(messageId?{reply_parameters:{message_id:messageId,allow_sending_without_reply:true}}:{}),reply_markup:{inline_keyboard:keyboard}});
+        return json({ok:true});
+      }
       await answerCallback(String(callback.id),"روش طراحی را انتخاب کنید.");
       const choiceToken=crypto.randomUUID().replace(/-/g,"").slice(0,12);
       await telegram("editMessageReplyMarkup",{chat_id:chatId,message_id:messageId,reply_markup:{inline_keyboard:[]}});
-      const {error:resetChoiceError}=await db.from("news_items").update({poster_style:"pending",poster_choice_token:choiceToken,telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
+      const {error:resetChoiceError}=await db.from("news_items").update({poster_style:"pending",economic_image_layout:"standard",poster_choice_token:choiceToken,telegram_generate_graphic:true,telegram_preview_message_id:null,graphic_image_url:null,graphic_quality_status:null,graphic_quality_score:null,graphic_quality_notes:null,updated_at:new Date().toISOString()}).eq("id",itemId).eq("published",false);
       if(resetChoiceError){await telegram("sendMessage",{chat_id:chatId,text:"ثبت انتخاب طراحی انجام نشد؛ دوباره تلاش کنید."});return json({ok:true});}
       await offerPosterChoice(itemId,chatId,choiceToken);
       return json({ok:true});
     }
     if (data.startsWith("insta:export:")) {
-      const itemMatch = data.match(/^insta:export:([0-9a-f-]{36})(?::([012ci]))?$/i);
+      const itemMatch = data.match(/^insta:export:([0-9a-f-]{36})(?::([012cis]))?$/i);
       const chatId = callback.message?.chat?.id;
       if (!itemMatch || !chatId) {
         await answerCallback(String(callback.id), "درخواست بسته اینستاگرام معتبر نیست.");
@@ -1851,10 +2011,27 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const itemId = itemMatch[1];
       if(requestIsAssistant){const own=await db.from("news_items").select("id").eq("id",itemId).eq("telegram_chat_id",userId).maybeSingle();if(own.error||!own.data){await answerCallback(String(callback.id),"این بسته فقط برای خبرهای خودتان در دسترس است.");return json({ok:true});}}
       if(!itemMatch[2]) {
-        await answerCallback(String(callback.id), "روش طراحی کاور را انتخاب کنید.");
-        await telegram("sendMessage",{chat_id:chatId,
-          text:"کاور ریلز را چطور طراحی کنیم؟\n\nکاور قالبی: عکس خبر و تیتر در چیدمان آماده؛ بدون تولید تصویر پولی AI.\nکاور خلاقانه AI: طراحی کامل تصویر و تایپوگرافی با OpenAI؛ مصرف اعتبار طراحی دارد. تا انتخاب شما طراحی شروع نمی‌شود.",
-          reply_markup:{inline_keyboard:[[{text:"کاور قالبی",callback_data:"insta:export:"+itemId+":0"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"}]]}});
+        const packageChat=callback.message?.chat;
+        if(packageChat?.type!=="private"||String(packageChat.id)!==String(userId)) {
+          await answerCallback(String(callback.id),"بسته فقط در گفت‌وگوی خصوصی خودتان در دسترس است.");
+          return json({ok:true});
+        }
+        await answerCallback(String(callback.id),"گزینهٔ استوری آمادهٔ انتخاب است.");
+        await telegram("sendMessage",{chat_id:chatId,...nativeStoryPackageMenu(itemId)});
+        return json({ok:true});
+      }
+      if(itemMatch[2]==="s") {
+        await handleNativeStoryPackageClick({
+          callback, db, answerCallback, telegram,
+          callStoryPackage: async body => {
+            const response = await fetch(supabaseUrl+"/functions/v1/radin-instagram-production", {
+              method:"POST", headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},
+              body:JSON.stringify(body),signal:AbortSignal.timeout(115000)
+            });
+            return response.json();
+          },
+          waitUntil: typeof EdgeRuntime!=="undefined"&&typeof EdgeRuntime.waitUntil==="function" ? task=>EdgeRuntime.waitUntil(task) : undefined
+        });
         return json({ok:true});
       }
       const infographic = itemMatch[2] === "i";
@@ -1935,7 +2112,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
             {text:"قالب ادیتوریال",callback_data:"insta:export:"+itemId+":0"},
             {text:"قاب طلایی",callback_data:"insta:export:"+itemId+":1"},
             {text:"تأکید تیتر",callback_data:"insta:export:"+itemId+":2"},
-          ],[{text:"📊 اینفوگرافیک خلاقانه AI",callback_data:"insta:export:"+itemId+":i"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"},{text:"انتخاب روش طراحی",callback_data:"insta:export:"+itemId}]] },
+          ],[{text:"📊 اینفوگرافیک خلاقانه AI",callback_data:"insta:export:"+itemId+":i"}],[{text:"کاور خلاقانه AI",callback_data:"insta:export:"+itemId+":c"},{text:"📥 بسته اینستاگرام",callback_data:"insta:export:"+itemId}]] },
         });
         if (!captionSent.response.ok || !captionSent.result.ok) {
           throw new Error("ارسال کپشن به تلگرام ناموفق بود.");
@@ -2017,7 +2194,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         const itemId=parts[2]||"", expectedRevision=Number(parts[3]||0), chat=callback.message?.chat?.id;
         const response=await fetch(supabaseUrl+"/functions/v1/radin-publish-news",{method:"POST",headers:{"content-type":"application/json",apikey:serviceKey,authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:JSON.stringify({id:itemId,action:"publish",expected_revision:expectedRevision,immediate:true})});
         let result:any={};try{result=await response.json();}catch{}
-        if(!response.ok||!result.ok){await answerCallback(String(callback.id),String(result.error||"انتشار فوری انجام نشد").slice(0,180));await showScheduledQueue(chat,messageId);return json({ok:true});}
+        if(!response.ok||!result.ok){await answerCallback(String(callback.id),String(result.message||result.error||"انتشار فوری انجام نشد").slice(0,180));await showScheduledQueue(chat,messageId);return json({ok:true});}
         await answerCallback(String(callback.id),"خبر بلافاصله منتشر شد.");
         await showScheduledQueue(chat,messageId);return json({ok:true});
       }
@@ -2191,10 +2368,14 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       const editType = editMatch[1];
       const itemId = editMatch[2];
       const chatId = callback.message?.chat?.id;
-      const { data: item } = await db.from("news_items").select("id,telegram_chat_id,published,review_status,graphic_image_url").eq("id", itemId).maybeSingle();
+      const { data: item } = await db.from("news_items").select("id,title,summary,rewritten_title,telegram_chat_id,published,review_status,publication_state,scheduled_at,graphic_image_url").eq("id", itemId).maybeSingle();
       if (!item || item.published || item.review_status === "rejected" ||
           (item.telegram_chat_id && String(item.telegram_chat_id) !== String(chatId))) {
         await answerCallback(String(callback.id), "این خبر دیگر قابل ویرایش نیست.");
+        return json({ ok: true });
+      }
+      if (editType === "headline" && (item.publication_state !== "idle" || item.scheduled_at)) {
+        await answerCallback(String(callback.id), "این خبر در صف یا در حال انتشار است؛ تیتر تغییر نکرد.");
         return json({ ok: true });
       }
       if (editType === "graphic" && !item.graphic_image_url) {
@@ -2202,12 +2383,13 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         return json({ ok: true });
       }
       const prompt = editType === "headline"
-        ? "تیتر جایگزین را در پاسخ به همین پیام بفرستید (حداکثر ۵۲ نویسه). پوستر با تیتر تازه دوباره ساخته می‌شود."
+        ? "✏️ ویرایش تیتر\n"+headlineStoryLabel(item)+"\n\nتیتر جایگزین را فقط در پاسخ به همین پیام بفرستید (۸ تا ۵۲ نویسه). پیش‌نمایش همین خبر دوباره ساخته می‌شود."
         : editType === "caption"
         ? "متن کپشن خبر را در پاسخ به همین پیام بفرستید. متن جدید هنگام انتشار جایگزین متن فعلی می‌شود."
         : "این ویرایش با AI پولی انجام می‌شود؛ با ارسال توضیح، طراحی پولی را انتخاب می‌کنید. تغییرات تصویری موردنظر را دقیق و کوتاه بنویسید؛ مثلاً سوژه را بزرگ‌تر کن، نور را گرم‌تر کن یا پس‌زمینه را عوض کن. تیتر و کپشن خبر حفظ می‌شوند و نسخهٔ تازه برای بازبینی می‌آید.";
       const sentPrompt = await telegram("sendMessage", {
         chat_id: chatId, text: prompt,
+        ...(editType==="headline"?{disable_web_page_preview:true,...(callback.message?.message_id?{reply_parameters:{message_id:callback.message.message_id,allow_sending_without_reply:true}}:{})}:{}),
         reply_markup: { force_reply: true, selective: true, input_field_placeholder: editType === "headline" ? "تیتر جدید..." : editType === "caption" ? "کپشن جدید..." : "تغییر تصویری..." },
       });
       if (!sentPrompt.response.ok || !sentPrompt.result.ok) {
@@ -2248,9 +2430,27 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const itemId = match[2];
     const expectedRevision=Number(match[3]);
     if(action==="approve"){
-      const approved=await db.rpc("approve_editorial_revision",{p_item_id:itemId,p_revision:expectedRevision,p_actor:"telegram:"+userId});
-      await answerCallback(String(callback.id),approved.data===true?"این نسخه برای صف تأیید شد.":"نسخه تغییر کرده یا آماده نیست؛ پیش‌نمایش تازه را بررسی کنید.");
-      if(approved.data===true)await fillBotQueue(userId);return json({ok:true});
+      const chat=callback.message?.chat,actor=Number(userId);
+      if(chat?.type!=="private"||String(chat.id)!==userId||!adminIds.includes(userId)||!Number.isSafeInteger(actor)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1){
+        await answerCallback(String(callback.id),"ثبت صف فقط در گفت‌وگوی خصوصی مدیر یا دستیار فعال است.");
+        return json({ok:true});
+      }
+      await answerCallback(String(callback.id),"در حال بررسی لوگوی رسانه...");
+      EdgeRuntime.waitUntil((async()=>{
+      const tell=async(text:string)=>telegram("sendMessage",{chat_id:chat.id,text});
+      const logo=await inspectTelegramPublicationLogo(db,itemId,{actor:ownerIds.includes(userId)?undefined:userId,revision:expectedRevision});
+      if(logo.decision!=="clear"){await tell(logoGateMessage(logo));return;}
+      const result=await db.rpc("queue_confirmed_editorial_revision",{p_item_id:itemId,p_revision:expectedRevision,p_actor:actor,p_owner:ownerIds.includes(userId)});
+      const value=result.data;
+      if(result.error||value?.ok!==true||!value.scheduled_at||!Number.isFinite(Date.parse(value.scheduled_at))){
+        const messages={publication_queue_full:"ظرفیت صف فعلاً پر است؛ این خبر زمان‌بندی نشد.",stale_editorial_revision:"نسخهٔ خبر تغییر کرده؛ پیش‌نمایش تازه را باز کنید.",publication_locked:"خبر منتشر شده یا درگیر ارسال است؛ دوباره وارد صف نشد.",schedule_conflict:"برای خبر زمان دیگری ثبت شده؛ زمان موجود تغییر نکرد.",preview_required:"اول پیش‌نمایش همین خبر را باز کنید، بعد برای صف تأیید کنید.",story_expires_before_schedule:"این خبر پیش از نزدیک‌ترین نوبت منقضی می‌شود.",editorial_policy_blocked:"این نسخه شرایط انتشار را ندارد؛ وارد صف نشد."};
+        const note=messages[value?.error]??"ثبت زمان تأیید نشد؛ این خبر را وارد صف فرض نکنید.";
+        await tell(note);
+        return;
+      }
+      await telegram("sendMessage",{chat_id:chat.id,text:(value.already?"زمان ثبت‌شدهٔ همین خبر:":"✅ خبر وارد صف شد.\nزمان انتشار:")+"\n"+newsScheduleLabel(value.scheduled_at)+(value.enabled===false?"\nانتشار زمان‌بندی فعلاً خاموش است؛ تا روشن نشود ارسال نمی‌شود.":"")});
+      })().catch(()=>console.error("queue_logo_check_failed")));
+      return json({ok:true});
     }
     if (action === "reject") {
       const { data: changed, error } = await db.from("news_items")
@@ -2282,7 +2482,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     let publishResult: any = {};
     try { publishResult = await publishResponse.json(); } catch {}
     if (!publishResponse.ok || !publishResult.ok) {
-      const reason = String(publishResult.error || "انتشار انجام نشد");
+      const reason = String(publishResult.message || publishResult.error || "انتشار انجام نشد");
       await answerCallback(String(callback.id), reason.slice(0, 180));
       return json({ ok: true });
     }
@@ -2426,7 +2626,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   }
 
   if (message.reply_to_message?.message_id && messageText && (isAdmin || trialActive)) {
-    const {data:editing}=await db.from("news_items").select("id,telegram_edit_type,telegram_edit_requested_at,telegram_preview_message_id")
+    const {data:editing}=await db.from("news_items").select("id,title,summary,rewritten_title,telegram_edit_type,telegram_edit_requested_at,telegram_preview_message_id")
       .eq("telegram_chat_id",chatId).eq("telegram_edit_user_id",Number(userId))
       .eq("telegram_edit_prompt_message_id",Number(message.reply_to_message.message_id)).not("telegram_edit_type","is",null).maybeSingle();
     if(editing){
@@ -2438,12 +2638,20 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
       }
       const clear={telegram_edit_type:null,telegram_edit_user_id:null,telegram_edit_prompt_message_id:null,telegram_edit_requested_at:null,updated_at:new Date().toISOString()};
       const patch=type==="caption"?{...clear,rewritten_text:value,telegram_caption_edited:true}:type==="headline"?{...clear,rewritten_title:value,telegram_headline_edited:true,graphic_image_url:null}:{...clear,poster_style:"creative",pending_graphic_prompt:value,graphic_image_url:null};
-      const saved=await db.from("news_items").update(patch).eq("id",editing.id).eq("published",false);
-      if(saved.error){await telegram("sendMessage",{chat_id:chatId,text:"خبر در حال انتشار یا نیازمند بررسی نتیجهٔ ارسال است؛ ویرایش ذخیره نشد."});return json({ok:true});}
+      let write=db.from("news_items").update(patch).eq("id",editing.id).eq("published",false);
+      if(type==="headline")write=write.eq("telegram_chat_id",chatId).eq("telegram_edit_user_id",Number(userId))
+        .eq("telegram_edit_prompt_message_id",Number(message.reply_to_message.message_id)).eq("telegram_edit_type","headline")
+        .eq("publication_state","idle").neq("review_status","rejected").is("scheduled_at",null);
+      const saved=await write.select("id").maybeSingle();
+      if(saved.error||!saved.data){await telegram("sendMessage",{chat_id:chatId,text:"خبر در حال انتشار یا نیازمند بررسی نتیجهٔ ارسال است؛ ویرایش ذخیره نشد."});return json({ok:true});}
       if(type==="caption")await deliverEditorialPreview(db,editing.id,chatId,botToken,isAdmin,editing.telegram_preview_message_id||null);
       else await processStoryPreview(editing.id,chatId);
       await db.from("bot_activity").insert({event_type:type+"_edited",item_id:editing.id,actor:"telegram:"+userId,details:{length:value.length}});
-      await telegram("sendMessage",{chat_id:chatId,text:"ویرایش ذخیره شد؛ نسخهٔ جدید دوباره نیاز به تأیید دارد."});return json({ok:true});
+      await telegram("sendMessage",{chat_id:chatId,text:type==="headline"?"تیتر برای این خبر ذخیره شد:\n"+headlineStoryLabel(editing)+"\n\nپیش‌نمایش جدید نیاز به تأیید دارد.":"ویرایش ذخیره شد؛ نسخهٔ جدید دوباره نیاز به تأیید دارد."});return json({ok:true});
+    }
+    const replied=message.reply_to_message;
+    if(String(replied?.from?.id)===botToken.split(":")[0]&&/^(?:✏️ ویرایش تیتر\n|تیتر جایگزین را در پاسخ به همین پیام)/u.test(String(replied?.text||""))){
+      await telegram("sendMessage",{chat_id:chatId,text:"این درخواست تیتر دیگر فعال نیست. از کارت همان خبر دوباره «وارد کردن تیتر» را بزنید."});return json({ok:true});
     }
   }
 
@@ -2965,7 +3173,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
   if (!itemId) {
     const { data: inserted, error } = await db.from("news_items").insert({
       category: "عمومی",
-      poster_style:"pending",poster_choice_token:posterChoiceToken,
+      poster_style:"pending",economic_image_layout:"standard",poster_choice_token:posterChoiceToken,
       title,
       summary: summary || null,
       original_title: title,
@@ -2989,7 +3197,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     itemId = inserted.id;
   } else {
     const { error } = await db.from("news_items").update({
-      poster_style:"pending",poster_choice_token:posterChoiceToken,telegram_preview_message_id:null,
+      poster_style:"pending",economic_image_layout:"standard",poster_choice_token:posterChoiceToken,telegram_preview_message_id:null,
       title, summary: summary || null, image_url: imageUrl || null, telegram_chat_id: Number(chatId), video_file_id: videoFileId || null, source_name: sourceName,
       original_title: title, original_summary: summary || null, source_type: forwardedFromTelegram ? "telegram" : (sourceUrl ? "website" : "telegram"),
       pub_date: publishedAt, review_status: "pending", graphic_image_url: null, original_image_url: null, updated_at: new Date().toISOString(),
@@ -3054,9 +3262,71 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
 
 
 
+function nativeStoryPackageMenu(itemId) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(itemId??"")) throw Error("story_package_invalid_item");
+  return {
+    text:"بستهٔ اینستاگرام\nاستوری ۹:۱۶ از متن تأییدشدهٔ همین مطلب ساخته می‌شود؛ بدون خواندن پولی دوباره و بدون انتشار خودکار.",
+    reply_markup:{inline_keyboard:[[{text:"🖼 ساخت استوری ۹:۱۶",callback_data:"insta:export:"+itemId+":s"}]]},
+  };
+}
+async function handleNativeStoryPackageClick({
+  callback, db, answerCallback, telegram, callStoryPackage, waitUntil,
+}) {
+  const match=String(callback?.data??"").match(/^insta:export:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):s$/iu);
+  if (!match) return false;
+  const itemId=match[1], actor=callback?.from?.id, chat=callback?.message?.chat;
+  if (!Number.isSafeInteger(actor)||actor<1||chat?.type!=="private"||chat.id!==actor||!/^[A-Za-z0-9_-]{1,128}$/u.test(String(callback?.id??""))) {
+    await answerCallback(String(callback?.id??""),"استوری فقط در گفت‌وگوی خصوصی خودتان آماده می‌شود.");
+    return true;
+  }
+  const bytes=new TextEncoder().encode("instagram-story/"+actor+"/"+callback.id+"/"+itemId);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+  const id=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join("-");
+  const claim=await db.from("bot_activity").insert({id,event_type:"instagram_story_package_requested",item_id:itemId,actor:"telegram:"+actor,details:{destination:"private_story_document"}});
+  if (claim.error) {
+    await answerCallback(String(callback.id),claim.error.code==="23505"?"این کلیک قبلاً پردازش شده.":"درخواست استوری ثبت نشد.");
+    return true;
+  }
+  await answerCallback(String(callback.id),"در حال بررسی متن و ساخت استوری بستهٔ اینستاگرام…");
+  const task=(async()=>{
+    let result;
+    try{result=await callStoryPackage({action:"story_package",actor,id:itemId});}
+    catch {result={error:"story_package_delivery_uncertain"};}
+    const missing=["story_package_not_ready","source_changed"].includes(result?.error);
+    const awaitingReference=["reference_visual_rebuild_needs_review","reference_visual_inventory_incomplete","reference_map_needs_review"].includes(result?.error);
+    const reflow=["story_reflow_required","poster_source_design_requires_rebuild","poster_slide_unreadable"].includes(result?.error);
+    const awaitingManual=result?.error==="story_approved_asset_missing";
+    const invalidManual=result?.error==="story_approved_asset_invalid";
+    const storyMessage=result?.ok?"استوری در فایل بالا آمادهٔ دانلود است.":awaitingManual?
+      "پوستر آماده است، اما برای این خروجی قدیمی نسخهٔ استوری هم‌نسخه ثبت نشده. تا وقتی نسخهٔ ۹:۱۶ تأیید نشود فایلی ارسال نمی‌شود.":invalidManual?
+      "فایل استوری با نسخهٔ تأییدشدهٔ این مطلب تطبیق ندارد و برای جلوگیری از ارسال فایل اشتباه فرستاده نشد.":missing?
+      "برای ساخت استوری این مطلب، اول یک خروجی بازتولیدشدهٔ تأییدشده برای همین نسخه از محتوا لازم است.":awaitingReference?
+      "استوری آمادهٔ بازطراحی نیست. ساختار رفرنس نیاز به بازبینی دارد و با قالب عمومی جایگزین نشده است.":reflow?
+      "این متن و داده در قالب خوانای استوری جا نشد. استوری ناقص ارسال نشد و محتوای خبر نیاز به بازبینی دارد.":
+      "ارسال استوری تأیید نشد. قبل از تلاش دوباره، پیام‌های همین گفت‌وگو را بررسی کنید.";
+    await telegram("sendMessage",{chat_id:chat.id,text:storyMessage,disable_web_page_preview:true});
+  })();
+  if (typeof waitUntil==="function") waitUntil(task);
+  else await task;
+  return true;
+}
+
 // Explicit Instagram production choices.
 const instagramProductionMarkup=id=>({inline_keyboard:[[{text:'📤 اصل رسانه و کپشن — بدون تغییر گرافیکی',callback_data:'igp:direct:'+id}],[{text:'🏷 واترمارک با تأیید جانمایی',callback_data:'igp:watermark:'+id}],[{text:'🎨 بازتولید پوستر از تصویر و کپشن',callback_data:'igp:design:'+id}]]});
-async function handleInstagramProduction({db,telegram,answerCallback,update,staffIds,botToken,waitUntil,deliverPreview,request}){
+async function handleInstagramProduction({db,telegram,answerCallback,update,staffIds,ownerIds=[],botToken,waitUntil,deliverPreview,request}){
+ const msg=update.message, reply=msg?.reply_to_message;
+ const editJob=reply?.from?.is_bot&&String(reply.from.id)===String(botToken??"").split(":")[0]?
+   String(reply.text??"").match(/^درخواست بازطراحی رادین\n([a-f0-9-]{36})\n/u)?.[1]:null;
+ if(editJob&&msg.chat?.type==="private"&&String(msg.chat.id)===String(msg.from?.id)&&ownerIds.map(String).includes(String(msg.from?.id))){
+  const direction=String(msg.text??"").trim(), actor=Number(msg.from.id), chat_id=msg.chat.id;
+  if(!direction||direction.length>800){await telegram("sendMessage",{chat_id,text:"برای بازطراحی، یک توضیح متنی حداکثر ۸۰۰ کاراکتر در پاسخ به همان پیام بفرست."});return true;}
+  const sendReq=request|| (async body=>{const r=await fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-production',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});return r.json();});
+  const result=await sendReq({actor,id:editJob,action:"ai_art_revise_quote",event:msg.message_id,direction}).catch(()=>null);
+  if(!result?.quote||!result.id){await telegram("sendMessage",{chat_id,text:"استعلام بازطراحی آماده نشد؛ هیچ هزینه‌ای کسر نشده است. "+(result?.error??"")});return true;}
+  const amount=n=>new Intl.NumberFormat("fa-IR").format(n);
+  await telegram("sendMessage",{chat_id,text:"دستور بازطراحی ثبت شد. برآورد: "+amount(result.quote.estimatedToman)+" تومان؛ رزرو داخلی: "+amount(result.quote.authorizedToman)+" تومان. تا تأیید شما طراحی جدید شروع نمی‌شود و خبر منتشر نمی‌شود.",reply_markup:{inline_keyboard:[[{text:"تأیید هزینه و بازطراحی",callback_data:"igp:ai_go:"+result.id+":"+result.quote.token}]]}});
+  return true;
+ }
  const cb=update.callback_query,data=String(cb?.data||''),legacy=data.match(/^ig:mode:([a-f0-9-]{36}):(original|poster)$/i)||((m)=>m?[m[0],m[1],'poster']:null)(data.match(/^ig:photo:([a-f0-9-]{36}):[0-9]{1,2}$/i));
  if(!data.startsWith('igp:')&&!legacy)return false;
  const actor=String(cb?.from?.id||''),chat=cb?.message?.chat;
@@ -3067,18 +3337,73 @@ async function handleInstagramProduction({db,telegram,answerCallback,update,staf
  const send=(text,rows=[])=>telegram('sendMessage',{chat_id:chat.id,text,reply_markup:{inline_keyboard:rows},disable_web_page_preview:true});
  const call=request|| (async body=>{const r=await fetch(Deno.env.get('SUPABASE_URL')+'/functions/v1/radin-instagram-production',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),'x-radin-telegram-secret':Deno.env.get('TELEGRAM_WEBHOOK_SECRET')},body:JSON.stringify(body),signal:AbortSignal.timeout(115000)});return r.json();});
  const rpc=async(action,id,count=1)=>{const r=await call({actor:Number(actor),action,id,count});if(!r||r.error)throw Error(r.error||'production_unavailable');return r;};
- const errors={source_changed:'محتوا یا نسخه تغییر کرده است؛ روش آماده‌سازی را دوباره از همین خبر انتخاب کنید.',story_locked:'خبر منتشر، زمان‌بندی یا درگیر ارسال شده است؛ تغییر گرافیکی انجام نشد.',poster_max_10:'در این مسیر حداکثر ۱۰ اسلاید خوانده می‌شود؛ اصل آلبوم را می‌توانید بدون طراحی بفرستید.',poster_thumbnail_required:'برای طراحی از ویدئو، تصویر بندانگشتی لازم است. مسیر اصل رسانه همچنان در دسترس است.',quote_expired:'مهلت استعلام تمام شده است؛ استعلام تازه بگیرید.',job_unavailable:'درخواست متعلق به این حساب پیدا نشد.'};
- const report=async job=>{
+ const visualText={
+  reference_visual_rebuild_needs_review:'متن حفظ شده، اما گرافیک رفرنس باید از نو ساخته شود. قالب عمومی جایگزین نمی‌شود و خواندن پولی تکرار نمی‌شود.',
+  reference_visual_inventory_incomplete:'نوع گرافیک یکی از اسلایدها هنوز روشن نیست. متن حفظ شده؛ بررسی بصری لازم است و خواندن پولی تکرار نمی‌شود.',
+  reference_map_needs_review:'نقشه و داده‌های مکانی باید بازبینی شوند. ربات برای شهرها عدد حدسی نمی‌گذارد و خواندن پولی تکرار نمی‌شود.',
+ };
+ const errors={...visualText,source_changed:'محتوا یا نسخه تغییر کرده است؛ روش آماده‌سازی را دوباره از همین خبر انتخاب کنید.',story_locked:'خبر منتشر، زمان‌بندی یا درگیر ارسال شده است؛ تغییر گرافیکی انجام نشد.',poster_max_10:'در این مسیر حداکثر ۱۰ اسلاید خوانده می‌شود؛ اصل آلبوم را می‌توانید بدون طراحی بفرستید.',poster_thumbnail_required:'برای طراحی از ویدئو، تصویر بندانگشتی لازم است. مسیر اصل رسانه همچنان در دسترس است.',quote_expired:'مهلت استعلام تمام شده است؛ استعلام تازه بگیرید.',job_unavailable:'درخواست متعلق به این حساب پیدا نشد.'};
+ const imagePilotOwner=ownerIds.map(String).includes(actor);
+ const canOfferImage=job=>imagePilotOwner&&job?.state==='review'&&job.output_count===1&&job.input_snapshot?.media?.length===1&&job.input_snapshot.media[0]?.type==='photo'&&!!job.copy?.persian_localization?.slideText?.[0];
+ const imageRow=job=>canOfferImage(job)?[[{text:'🎨 طراحی تصویری با قواعد ثابت',callback_data:'igp:ai_quote:'+job.id}]]:[];
+ const report=async (job, statusId=job?.id)=>{
   if(!job)throw Error('production_unavailable');
-  const back=[{text:'↩️ انتخاب مسیر؛ اصل رسانه بدون هزینهٔ طراحی',callback_data:'igp:menu:'+job.item_id}],status=[{text:'🔄 وضعیت همین درخواست',callback_data:'igp:status:'+job.id}];
+  const back=[{text:'↩️ انتخاب مسیر؛ اصل رسانه بدون هزینهٔ طراحی',callback_data:'igp:menu:'+job.item_id}],status=[{text:'🔄 وضعیت همین درخواست',callback_data:'igp:status:'+statusId}];
   if(job.state==='quoted'){
-   await send('💳 استعلام بازتولید پوستر — جدا از اینفوگرافیک\n'+job.input_snapshot.title+'\n\nتصویر قابل خواندن: '+job.input_snapshot.media.length+'\nپوستر خروجی: '+job.output_count+'\nسقف برآورد خواندن همهٔ تصاویر، ترکیب با کپشن و بازنویسی: $'+Number(job.cap_usd).toFixed(3)+'\nطراحی قالب سرمه‌ای و طلایی با عکس موجود: بدون هزینهٔ تولید تصویر AI؛ هزینهٔ زیرساخت و انتقال جداست. مبلغ واقعی بر اساس مصرف ثبت می‌شود.\nویدئو فقط از تصویر بندانگشتی خوانده می‌شود؛ گفتار یا همهٔ فریم‌ها در این مرحله بررسی نمی‌شوند.\nپس از تأیید هزینه، متن پیشنهادی را پیش از ساخت می‌بینید. تا تأیید، خواندن پولی یا طراحی شروع نمی‌شود. اگر ارزش محتوا با هزینه نمی‌خواند، مسیر اصل رسانه را انتخاب کنید.',[[{text:'✅ تأیید هزینه و خواندن محتوا',callback_data:'igp:read:'+job.id}],back]);return;
+   if(Number.isInteger(job.album_repair_missing)){
+    const cap=new Intl.NumberFormat('fa-IR').format(Math.ceil(Number(job.cap_usd)*Number(job.fx_toman)));
+    await send('💳 استعلام تعمیر همین آلبوم\n'+job.album_repair_missing+' اسلاید باقی‌مانده خوانده می‌شود؛ متن قبلی حفظ می‌شود. خروجی: یک پوستر تلفیقی. سقف این مرحله: '+cap+' تومان. قبل از ساخت، متن را برای بازبینی می‌بینید. تا تأیید، هزینه‌ای ایجاد نمی‌شود.',[[{text:'✅ تأیید سقف و خواندن اسلایدهای باقی‌مانده',callback_data:'igp:read:'+job.id}],status,back]);return;
+   }
+   await send('💳 استعلام بازتولید پوستر — جدا از اینفوگرافیک\n'+job.input_snapshot.title+'\n\nتصویر قابل خواندن: '+job.input_snapshot.media.length+'\nپوستر خروجی: '+job.output_count+'\nسقف برآورد خواندن همهٔ تصاویر، ترکیب با کپشن و بازنویسی: $'+Number(job.cap_usd).toFixed(3)+'\nساخت قالب از دادهٔ تأییدشده: بدون هزینهٔ تولید تصویر AI؛ هزینهٔ زیرساخت و انتقال جداست. گرافیکِ تأییدنشده با قالب عمومی جایگزین نمی‌شود. مبلغ واقعی بر اساس مصرف ثبت می‌شود.\nویدئو فقط از تصویر بندانگشتی خوانده می‌شود؛ گفتار یا همهٔ فریم‌ها در این مرحله بررسی نمی‌شوند.\nپس از تأیید هزینه، متن پیشنهادی را پیش از ساخت می‌بینید. تا تأیید، خواندن پولی یا طراحی شروع نمی‌شود. اگر ارزش محتوا با هزینه نمی‌خواند، مسیر اصل رسانه را انتخاب کنید.',[[{text:'✅ تأیید هزینه و خواندن محتوا',callback_data:'igp:read:'+job.id}],back]);return;
+  }
+  const omissionCount=Array.isArray(job.copy?.editorial_omissions) ? job.copy.editorial_omissions.filter(m=>['number_not_supported','evidence_not_matched'].includes(m?.reason)).length : 0;
+  const decorativeCount=Array.isArray(job.copy?.editorial_omissions)&&job.copy.editorial_omissions.some(m=>m?.reason==='decorative_count_not_supported');
+  const omissionNote=(omissionCount?'\n\nیادداشت تحریریه: '+String(omissionCount).replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n])+' بخش فرعی به‌دلیل تطبیق‌نیافتن با شواهدِ منبع از پیش‌نویس حذف شد. اصل محتوا و بخش‌های قابل‌تطبیق باقی مانده‌اند.':'')+(decorativeCount?'\n\nیادداشت تحریریه: یک شمارش فرعی که در منبع نبود از خلاصه حذف شد؛ متن اصلی تغییر نکرد.':'');
+  if(job.visual_review&&visualText[job.visual_review]){
+   const copy=job.copy;
+   const preview=(copy?.caption?'📝 پیش‌نویس از متن ذخیره‌شده:\n'+copy.caption+'\n\n':'');
+   const route=copy?.foreign_reference_default?.mode;
+   const focused=job.visual_review!=='reference_map_needs_review'&&route==='visual-localization'
+     ? 'ترجمه ذخیره شده است. جای همهٔ نوشته‌ها روی تصویر اصلی هنوز برای جایگزینی مطمئن نیست و فایل فارسی‌شده آماده نشده. طرح اصلی عوض نمی‌شود و خواندن پولی تکرار نمی‌شود.'
+     : job.visual_review!=='reference_map_needs_review'&&route==='visual-synthesis'
+       ? 'ترجمه ذخیره شده است. ترکیب اجزای گرافیکی همهٔ اسلایدها در یک پوستر هنوز آماده نشده است. خواندن پولی تکرار نمی‌شود.'
+       : visualText[job.visual_review];
+   await send(preview+focused+'\nخبر منتشر نشده است.',[...imageRow(job),status,back]);return;
   }
   if(job.state==='review'){
-   const copy=job.copy;await send(('📝 متن پیشنهادی پوستر'+(job.outputs?.length?' — '+job.outputs.length+' از '+job.output_count+' ساخته شده است':'')+'\n'+copy.posters.map((p,i)=>(i+1)+' — '+p.headline+'\n'+p.body+(p.highlight?'\n'+p.highlight+' | '+p.highlight_label:'')).join('\n\n')+'\n\nکپشن پیشنهادی:\n'+copy.caption).slice(0,3650)+'\n\nاین متن از تصاویر و کپشن استخراج شده؛ بازبینی اعداد و ادعاها پیش از انتشار با شماست. ساخت قالب هزینهٔ تصویرسازی AI ندارد.',[[{text:'✅ تأیید متن و ساخت پوسترها',callback_data:'igp:render:'+job.id}],back]);return;
+   const copy=job.copy;await send(('📝 متن پیشنهادی پوستر'+(job.outputs?.length?' — '+job.outputs.length+' از '+job.output_count+' ساخته شده است':'')+'\n'+copy.posters.map((p,i)=>(i+1)+' — '+p.headline+'\n'+p.body+(p.highlight?'\n'+p.highlight+' | '+p.highlight_label:'')).join('\n\n')+'\n\nکپشن پیشنهادی:\n'+copy.caption).slice(0,3550)+omissionNote+'\n\nاین متن از تصاویر و کپشن استخراج شده؛ بازبینی اعداد و ادعاها پیش از انتشار با شماست. ساخت قالب هزینهٔ تصویرسازی AI ندارد.',[[{text:job.output_count===1?'✅ تأیید متن و ساخت یک پوستر':'✅ تأیید متن و ساخت پوسترها',callback_data:'igp:render:'+job.id}],...imageRow(job),back]);return;
   }
-  if(job.state==='ready'){await send('🎨 '+job.output_count+' پوستر آماده شد و پیش‌نمایش‌ها در همین گفت‌وگو قرار دارند.\nبرای نمایش کپشن و دکمهٔ تأیید صف، خروجی را انتخاب کنید. هنوز هیچ خبری منتشر نشده است.',[[{text:'✅ استفاده از خروجی و نمایش تأیید صف',callback_data:'igp:apply:'+job.id}],back]);return;}
+  if(job.state==='ready'){await send('🎨 '+job.output_count+' پوستر آماده شد و پیش‌نمایش‌ها در همین گفت‌وگو قرار دارند.\nبرای نمایش کپشن و دکمهٔ تأیید صف، خروجی را انتخاب کنید. هنوز هیچ خبری منتشر نشده است.'+omissionNote,[[{text:'✅ استفاده از خروجی و نمایش تأیید صف',callback_data:'igp:apply:'+job.id}],...((job.story_ready===true||job.outputs?.[0]?.render_version==='radin-native-editorial-v7'||job.outputs?.[0]?.render_version==='radin-reference-map-v1')?[[{text:'📥 بسته اینستاگرام',callback_data:'insta:export:'+job.item_id}]]:[]),back]);return;}
   if(job.state==='applied'){await deliverPreview(db,job.item_id,chat.id,botToken,true);return;}
+  const failureText = ({
+    poster_map_values_need_labels:'ترجمه انجام شد، اما بعضی عددهای نقشه برچسب شهر یا کشورِ قابل‌تطبیق ندارند. برای جلوگیری از نسبت دادن عدد اشتباه، پوستر آمادهٔ صف نشد.',
+    poster_translation_datetime_changed:'تاریخ یا ساعت در ترجمه با منبع تطبیق ندارد. پیش‌نویس به بازبینی نیاز دارد.',
+    poster_translation_numbers_changed:'عدد یا علامت در ترجمه با منبع تطبیق ندارد. پیش‌نویس به بازبینی نیاز دارد.',
+    poster_translation_unit_changed:'واحد در ترجمه با منبع تطبیق ندارد. پیش‌نویس به بازبینی نیاز دارد.',
+    poster_translation_untranslated_text:'بخشی از متن محتوا هنوز فارسی نشده است. پیش‌نویس به بازبینی نیاز دارد.',
+    poster_translation_caption_alignment:'ردیف‌های ترجمه با فهرست کپشن منبع تطبیق ندارند.',
+    poster_slide_coverage_incomplete:'تعداد اسلایدهای خوانده‌شده با آلبوم یکی نیست. متن موجود ذخیره شده است؛ خواندن پولی تکرار نمی‌شود.',
+    poster_translation_slide_alignment:'سطرهای ترجمه با متن خوانده‌شدهٔ اسلاید تطبیق ندارند.',
+    poster_translation_graphic_alignment:'ترجمهٔ برچسب‌ها با ردیف‌های جدول یا نمودار تطبیق ندارد.',
+    poster_reference_title_needs_review:'نام منبع یا توضیح روند تولید وارد تیتر شده است. این متن باید از تیتر حذف شود و نام تأییدشدهٔ منبع فقط پایین طرح بیاید.',
+    poster_translation_needs_review:'ترجمه برای عبور به طراحی نیاز به بازبینی دارد.',
+    poster_number_not_in_source:'یکی از عددهای اصلی با منبع تطبیق داده نشد. حذف آن می‌تواند معنی خبر را عوض کند؛ پیش‌نویس نیاز به بازبینی دارد.',
+    poster_primary_claim_needs_review:'بخش اصلیِ متن با شواهد منبع تطبیق داده نشد و حذف آن ممکن است اصل خبر را عوض کند. پیش‌نویس نیاز به بازبینی دارد.',
+    poster_source_design_requires_rebuild:'دادهٔ کافی برای بازطراحی خوانا پیدا نشد؛ تصویر منبع جایگزین پوستر نمی‌شود.',
+    ai_budget_minimum_balance:'خواندن محتوا از مرحلهٔ کنترل موجودی عبور نکرد.',
+  })[job.error_code];
+  if(['failed','unknown'].includes(job.state)&&failureText){
+    const support=[{text:'🛠 پشتیبانی ۲۴ساعته',callback_data:'rpr:home'}];
+    if(job.state==='failed'&&job.error_code==='poster_slide_coverage_incomplete'&&imagePilotOwner&&job.output_count===1){
+      await send(failureText+'\nبرای ادامه فقط اسلایدهای خوانده‌نشده استعلام می‌شوند. خبر منتشر نشده است.',[[{text:'🛠 تعمیر همین آلبوم؛ دیدن هزینه',callback_data:'igp:album_quote:'+job.id}],status,back]);return;
+    }
+    const repair=job.state==='failed'&&job.error_code==='poster_source_design_requires_rebuild'&&job.copy?[[{text:'🛠 رفع خطا؛ بررسی همین درخواست',callback_data:'igp:repair:'+job.id}]]:[];
+    if(job.state==='failed'&&job.saved_receipt_available===true&&['poster_number_not_in_source','poster_translation_numbers_changed','poster_translation_unit_changed','poster_translation_slide_alignment','poster_translation_needs_review','poster_primary_claim_needs_review'].includes(job.error_code)){
+      await send(failureText+'\n\nمتن خوانده‌شده ذخیره شده است. می‌توانی همان متن را بدون خواندن یا هزینهٔ دوباره بررسی کنی. اگر بخش لازم پیدا نشود، ربات آن را بی‌خبر حذف نمی‌کند و علت را نشان می‌دهد.\nکد پیگیری: '+job.error_code+'\nخبر منتشر نشده است.',[[{text:'📝 بررسی متن ذخیره‌شده، بدون خواندن دوباره',callback_data:'igp:status:'+statusId}],support,back]);return;
+    }
+    await send(failureText+'\nکد پیگیری: '+job.error_code+'\nخواندن پولی خودکار تکرار نمی‌شود. خبر منتشر نشده است.',[...repair,...(repair.length?[support]:[]),status,back]);
+    return;
+  }
   await send('🎨 وضعیت بازتولید پوستر: '+job.state+(job.error_code?'\nکد پیگیری: '+job.error_code:'')+'\n'+(['failed','unknown'].includes(job.state)?'این مرحله کامل نشده است؛ خواندن پولی خودکار تکرار نمی‌شود. می‌توانید اصل رسانه را برای صف انتخاب کنید.':'پردازش ثبت شده است؛ وضعیت را از همین دکمه بررسی کنید.')+'\nخبر منتشر نشده است.',[...(job.state==='failed'&&job.copy?[[{text:'🛠 ادامهٔ ساخت از متن ذخیره‌شده؛ بدون خواندن پولی مجدد',callback_data:'igp:render:'+job.id}]]:[]),status,back]);
  };
  try{
@@ -3088,14 +3413,89 @@ async function handleInstagramProduction({db,telegram,answerCallback,update,staf
    if(r.error||!item||item.published||item.review_status==='rejected'||item.publication_state!=='idle')throw Error('story_locked');
    if(action==='menu'){await send('📥 روش آماده‌سازی همین پست\n'+item.title+'\nهر مسیر فقط پیش‌نمایش می‌سازد؛ ورود به صف و انتشار به تأیید جدا نیاز دارد.',instagramProductionMarkup(id).inline_keyboard);return true;}
    if(action==='design'){let n=item.instagram_media?.length||1;if(item.instagram_import_id){const source=await db.from('instagram_import_jobs').select('media').eq('id',item.instagram_import_id).eq('actor_id',actor).maybeSingle();if(source.error||!source.data?.media)throw Error('source_unavailable');n=source.data.media.length;}await send('🎨 بازتولید پوستر از تصویرها + کپشن\nاین گزینه پوستر خبری می‌سازد و از اینفوگرافیک جداست.\nهمهٔ تصاویر منبع خوانده می‌شوند؛ تعداد خروجی را انتخاب کنید تا هزینه به تومان نمایش داده شود. هنوز هزینه‌ای ایجاد نشده است.',[[{text:'یک پوستر جمع‌بندی — استعلام هزینه',callback_data:'igp:quote:'+id+':1'}],...(n>1&&n<=10?[[{text:n+' پوستر اسلایدی — استعلام هزینه',callback_data:'igp:quote:'+id+':'+n}]]:[]),[{text:'↩️ انتخاب مسیر دیگر',callback_data:'igp:menu:'+id}]]);return true;}
-   await send('🏷 تأیید واترمارک و جانمایی\nلوگو در نوار جداگانه زیر کادر اصلی قرار می‌گیرد؛ تصویر و تیتر اصلی بریده یا پوشانده نمی‌شوند. برای ویدئو، این ناحیه در تمام فریم‌ها بیرون محتواست. این روش تشخیص هوشمند متن یا چهره نیست و به خواندن پولی تصویر نیاز ندارد.\nبدون طراحی پوستر و بدون مصرف جدید OpenAI؛ پردازش و انتقال Cloudinary سهمیه مصرف می‌کند و قیمت دقیق آن اینجا مشخص نیست.\nپس از تأیید، نسخهٔ واترمارک‌شده برای بازبینی آماده می‌شود؛ انتشار جداگانه تأیید می‌خواهد.',[[{text:'✅ تأیید نوار امن و ساخت پیش‌نمایش',callback_data:'igp:wmconfirm:'+id}],[{text:'📤 اصل رسانه؛ بدون واترمارک',callback_data:'igp:direct:'+id}],[{text:'↩️ انتخاب مسیر',callback_data:'igp:menu:'+id}]]);return true;
+   await send('🏷 تأیید واترمارک و جانمایی\nلوگو در نوار جداگانه زیر کادر اصلی قرار می‌گیرد؛ تصویر و تیتر اصلی بریده یا پوشانده نمی‌شوند. برای ویدئو، این ناحیه در تمام فریم‌ها بیرون محتواست. این روش تشخیص هوشمند متن یا چهره نیست و به خواندن پولی تصویر نیاز ندارد.\nبدون طراحی پوستر و بدون هزینهٔ تازه برای تولید محتوا؛ پردازش و انتقال رسانه سهمیه مصرف می‌کند و قیمت دقیق آن اینجا مشخص نیست.\nپس از تأیید، نسخهٔ واترمارک‌شده برای بازبینی آماده می‌شود؛ انتشار جداگانه تأیید می‌خواهد.',[[{text:'✅ تأیید نوار امن و ساخت پیش‌نمایش',callback_data:'igp:wmconfirm:'+id}],[{text:'📤 اصل رسانه؛ بدون واترمارک',callback_data:'igp:direct:'+id}],[{text:'↩️ انتخاب مسیر',callback_data:'igp:menu:'+id}]]);return true;
   }
   if(action==='quote'){const count=Number(parts[3]);if(!Number.isInteger(count)||count<1||count>10)throw Error('invalid_action');await report((await rpc('quote',id,count)).job);return true;}
-  if(action==='status'){await report((await rpc('status',id)).job);return true;}
+  if(action==='ai_edit'){
+   if(!imagePilotOwner)throw Error('owner_required');
+   const found=(await rpc('status',id)).job;
+   if(found?.state!=='ready'){await send('بازطراحی فقط از پیش‌نمایش آماده و قبل از انتخاب برای انتشار ممکن است.');return true;}
+   await telegram('sendMessage',{chat_id:chat.id,text:'درخواست بازطراحی رادین\n'+id+'\nدر پاسخ بنویس کدام بخش گرافیک یا کدام عبارت داخل تصویر عوض شود. تا استعلام و تأیید، هزینه‌ای ندارد.',reply_markup:{force_reply:true,input_field_placeholder:'تغییر مورد نظر در تصویر و نوشته'}});
+   return true;
+  }
+  if(action==='ai_quote'||action==='ai_go'){
+   if(!imagePilotOwner){await send('این آزمون تصویری فقط در گفت‌وگوی خصوصی مدیر فعال است.');return true;}
+   if(action==='ai_quote'){
+    const r=await call({actor:Number(actor),action:'ai_art_quote',id});
+    if(r?.resume){await send('تصویر از قبل ساخته شده است. می‌توانید تحویل همین فایل را بدون هزینه ادامه دهید.',[[{text:'ادامهٔ تحویل بدون هزینه',callback_data:'igp:ai_go:'+id+':'+r.resume.token}]]);return true;}
+    if(!r?.quote){await send('استعلام طراحی آماده نشد: '+(r?.error??'image_quote_unavailable')+'. هیچ ساخت پولی شروع نشده است.');return true;}
+    const amount=n=>new Intl.NumberFormat('fa-IR').format(n);
+    await send('برآورد یک طرح: '+amount(r.quote.estimatedToman)+' تومان. رزرو داخلی این درخواست: '+amount(r.quote.authorizedToman)+' تومان؛ هزینهٔ نهایی بر اساس مصرف سرویس است. قواعد ثابت روی تصویر مرجع اعمال می‌شوند. خروجی پیش‌نمایش خصوصی است و خبر منتشر نمی‌شود.',[[{text:'✅ تأیید هزینه و ساخت یک طرح',callback_data:'igp:ai_go:'+id+':'+r.quote.token}],[{text:'برگشت',callback_data:'igp:status:'+id}]]);return true;
+   }
+   if(!/^[a-f0-9]{12}$/u.test(parts[3]??'')){await send('استعلام معتبر نیست؛ دوباره هزینه را ببینید.');return true;}
+   await send('درخواست طراحی تصویری ثبت شد. در صورت آماده‌شدن، فایل در همین گفت‌وگو می‌رسد؛ انتشار جداست.');
+   waitUntil(call({actor:Number(actor),action:'ai_art_run',id,token:parts[3]}).then(r=>r?.delivered?(r.story_ready===false?send('پوستر تحویل شد. نسخهٔ استوری آماده نشد؛ برای خود پوستر دوباره هزینه نکنید.'):undefined):send('تحویل کامل نشد. ساخت پولی تکرار نمی‌شود. کد: '+(r?.error??'image_outcome_unknown_do_not_retry'),[[{text:'بررسی ادامهٔ تحویل',callback_data:'igp:ai_quote:'+id}]])).catch(()=>send('وضعیت ساخت نامشخص است؛ دوباره هزینه را تأیید نکنید تا نتیجه بررسی شود.')));
+   return true;
+  }
+  if(action==='status'){
+    const found=(await rpc('status',id)).job;
+    let parent=null;
+    if(imagePilotOwner&&found?.state==='failed'&&found.error_code==='poster_slide_coverage_incomplete'&&found.output_count===1)parent=id;
+    if(imagePilotOwner&&found?.state==='quoted'&&Number.isInteger(found.album_repair_missing)&&Date.parse(found.expires_at)<=Date.now()){
+      const seed=await db.from('instagram_poster_jobs').select('parent:provider_receipt->_radin_album_repair_seed->>parent').eq('id',id).eq('actor_id',Number(actor)).eq('state','quoted').maybeSingle();
+      if(!seed.error&&uuid(seed.data?.parent))parent=seed.data.parent;
+    }
+    if(parent){
+      try{await report((await rpc('album_repair_quote',parent)).job,parent);return true;}
+      catch(e){
+        if(found?.state==='quoted'){await send(errors[e.message]||'استعلام قبلی منقضی شده و استعلام تازه آماده نشد؛ خواندن پولی شروع نشده است.',[[{text:'🔄 وضعیت همین آلبوم',callback_data:'igp:status:'+parent}]]);return true;}
+      }
+    }
+    await report(found);return true;
+  }
+  if(action==='album_quote'){
+    if(!imagePilotOwner)throw Error('owner_required');
+    try{await report((await rpc('album_repair_quote',id)).job,id);}catch(e){await send(errors[e.message]||'استعلام تعمیر آماده نشد؛ هیچ خواندن پولی شروع نشده است.',[[{text:'🔄 وضعیت همین درخواست',callback_data:'igp:status:'+id}]]);}
+    return true;
+  }
+  if(action==='repair'){
+    const support=[{text:'🛠 پشتیبانی ۲۴ساعته',callback_data:'rpr:home'}];
+    const status=[{text:'🔄 وضعیت همین درخواست',callback_data:'igp:status:'+id}];
+    const found=await db.from('instagram_poster_jobs').select('id,item_id,source_revision,state,error_code').eq('id',id).eq('actor_id',Number(actor)).maybeSingle();
+    const j=found.data;
+    if(found.error||!j){await send('این درخواست در حساب شما پیدا نشد.',[support]);return true;}
+    if(j.state!=='failed'||j.error_code!=='poster_source_design_requires_rebuild'){
+      await send('وضعیت درخواست تغییر کرده؛ برای جلوگیری از پردازش تکراری، وضعیت فعلی را ببینید.',[status,support]);return true;
+    }
+    const current=await db.from('news_items').select('id,editorial_revision,published,review_status,publication_state,scheduled_at').eq('id',j.item_id).eq('telegram_chat_id',actor).maybeSingle();
+    const n=current.data;
+    if(current.error||!n||n.published||n.scheduled_at||n.review_status==='rejected'||n.publication_state!=='idle'||n.editorial_revision!==j.source_revision){
+      await send('نسخهٔ خبر تغییر کرده یا در صف انتشار است؛ درخواست جدیدی ثبت نشد.',[status,support]);return true;
+    }
+    const bits=new TextEncoder().encode(['poster-support',actor,id,j.source_revision,j.error_code].join('/'));
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bits)),v=>v.toString(16).padStart(2,'0')).join('');
+    const eventId=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
+    const saved=await db.from('bot_activity').insert({id:eventId,event_type:'instagram_poster_support_requested',item_id:j.item_id,actor:'telegram:'+actor,details:{job_id:id,source_revision:j.source_revision,error_code:j.error_code}});
+    if(saved.error && saved.error.code!=='23505'){
+      await send('ثبت پیگیری تأیید نشد؛ هیچ پردازش تازه‌ای شروع نشده.',[status,support]);return true;
+    }
+    await send((saved.error?'پیگیری این نسخه قبلاً ثبت شده.':'درخواست رفع خطای این نسخه ثبت شد.')+' متن ذخیره‌شده برای بررسی حفظ می‌شود. هیچ خواندن پولی یا انتشاری شروع نشده. ثبت پیگیری به معنی آماده‌بودن پوستر نیست.',[status,[{text:'📤 پیش‌نمایش اصل رسانه و کپشن',callback_data:'igp:direct:'+j.item_id}],support]);
+    return true;
+  }
   if(['read','render','direct','wmconfirm','apply'].includes(action)){
    await send(action==='read'?'خواندن تصاویر و کپشن پس از تأیید هزینه شروع شد؛ نتیجه در همین گفت‌وگو می‌آید.':action==='render'?'ساخت پوستر از متن تأییدشده شروع شد؛ پیش‌نمایش‌ها همین‌جا ارسال می‌شوند.':'آماده‌سازی پیش‌نمایش ثبت شد؛ تأیید صف بعد از آماده‌شدن نمایش داده می‌شود.');
    waitUntil((async()=>{try{const r=await rpc(action==='wmconfirm'?'watermark':action,id);if(['read','render'].includes(action))await report(r.job);else await deliverPreview(db,r.item_id,chat.id,botToken,true);}catch(e){await send(errors[e.message]||'آماده‌سازی کامل نشد؛ تغییری را موفق فرض نکنید. کد: '+e.message,[[{text:'🔄 بررسی درخواست',callback_data:(['read','render','apply'].includes(action)?'igp:status:':'igp:menu:')+id}]]);}})());return true;
   }
   throw Error('invalid_action');
  }catch(e){await send(errors[e.message]||'خواندن یا ثبت انتخاب انجام نشد؛ عملیات موفق فرض نشود. کد: '+e.message);return true;}
+}
+
+// Keep a recognizable, plain-text story label even if its title is not fit for a cover.
+function headlineStoryLabel(item:any):string {
+  const clean=(value:unknown)=>String(value??"").replace(/[\u202A-\u202E\u2066-\u2069]/gu,"").replace(/https?:\/\/\S+/giu,"").replace(/\s+/gu," ").trim();
+  const clip=(s:string,n:number)=>Array.from(s).length>n?Array.from(s).slice(0,n).join("")+"…":s;
+  const title=clean(item.title||item.rewritten_title);
+  const summary=clean(item.summary);
+  const lead=title&&summary.startsWith(title)?summary.slice(title.length).trim():summary;
+  return "خبر: "+clip(title||lead||"بدون تیتر",105)+(title&&lead&&lead!==title?"\nخلاصه: "+clip(lead,125):"")+"\nشناسه خبر: "+String(item.id).slice(0,8);
 }
