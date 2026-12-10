@@ -188,8 +188,20 @@ function withoutRepeatedCaptionHeading(body: string, title: string): string {
   }
   return matched?lines.slice(i).join('\n').trimStart():body;
 }
+// Remove these two known standalone promo lines, never ordinary mentions in the news.
+function stripForwardedTelegramPromoLines(value: string, sourceType: string): string {
+  if(sourceType!=='telegram')return value;
+  return String(value??'').split(/\r?\n/u).filter(line=>{
+    const key=line.normalize('NFKC').replace(/[\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069]/gu,'')
+      .replace(/ك/gu,'ک').replace(/ي/gu,'ی')
+      .replace(/(?:https?:\/\/|(?:www\.)?t\.me\/)[^\s<>]+/giu,'').trim();
+    return !/^پروکسی\s*[|¦]\s*پروکسی\s*[|¦]\s*پروکسی$/u.test(key)
+      && !/^✍[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]*\s*Cybex$/iu.test(key);
+  }).join('\n').trim();
+}
 export function editorialCaption(payload: EditorialPayload, channel: string, preview=false): string {
-  const title=payload.title?'<b>'+editorialEscape(payload.title)+'</b>':'';
+  const publicTitle=preview?payload.title:stripForwardedTelegramPromoLines(payload.title,payload.source_type);
+  const title=publicTitle?'<b>'+editorialEscape(publicTitle)+'</b>':'';
   const category=payload.category&&!(payload.source_type==='telegram'&&payload.category==='عمومی')?'🏷️ '+editorialEscape(payload.category):'';
   // Source URLs/names are intentionally omitted from the public caption.
   // The source remains stored internally for audit and traceability.
@@ -200,7 +212,7 @@ export function editorialCaption(payload: EditorialPayload, channel: string, pre
   const budget=preview?3900:980;
   const room=Math.max(0,budget-prefix.length-suffix.length-4);
   const sourceBody=cleanEditorialBody(payload.body,payload.source_type);
-  const cleanedBody=preview?sourceBody:withoutRepeatedCaptionHeading(sourceBody,payload.title);
+  const cleanedBody=preview?sourceBody:withoutRepeatedCaptionHeading(stripForwardedTelegramPromoLines(sourceBody,payload.source_type),publicTitle);
   const characters=Array.from(cleanedBody);
   let low=0,high=characters.length;
   while(low<high){const mid=Math.ceil((low+high)/2);if(editorialEscape(characters.slice(0,mid).join('')).length<=room)low=mid;else high=mid-1;}
@@ -213,6 +225,7 @@ export function editorialPlainPreview(payload: EditorialPayload): string {
 }
 export function editorialPublishError(payload: EditorialPayload, channel: string): string | null {
   if(!payload.title||!payload.body)return 'editorial_text_missing';
+  if(payload.source_type==='telegram'&&!stripForwardedTelegramPromoLines(payload.title,payload.source_type)&&!stripForwardedTelegramPromoLines(cleanEditorialBody(payload.body,payload.source_type),payload.source_type))return 'editorial_text_missing';
   if(!/^https:\/\//i.test(payload.graphic_url)||!/^https?:\/\//i.test(payload.original_image_url))return 'editorial_graphic_missing';
   if(editorialCaption(payload,channel).replace(/<[^>]+>/g,'').replace(/&(?:amp|lt|gt|quot|#39);/g,'x').length>1024)return 'caption_too_long';
   return null;
