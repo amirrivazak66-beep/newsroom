@@ -81,7 +81,7 @@ def upload(target, file):
             res.read(4096)
     finally: conn.close()
 
-def run(validated):
+def run(validated, *, original_bed_models=None):
     import io
     video,dest,parts,meta=validated
     with tempfile.TemporaryDirectory(prefix="radin-studio-async-") as path:
@@ -103,6 +103,6 @@ def run(validated):
             if not 1000<=len(voice)<=studio_words.MAX_VOICE: raise ValueError("voice bytes")
             (root/"voice.mp3").write_bytes(voice)
         with stage("media_render"):
-            output=studio_words.render(root,meta,encode_timeout=ASYNC_ENCODE_TIMEOUT)
+            output=studio_words.render(root,meta,encode_timeout=ASYNC_ENCODE_TIMEOUT,original_bed_models=original_bed_models)
         with stage("output_write"):
             upload(dest,output)

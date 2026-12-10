@@ -1,3 +1,4 @@
+from studio_original_bed import prepare_original_bed
 """Private studio renderer: accept timing data, never ASS or commands."""
 import json, math, re, struct, subprocess
 from pathlib import Path
@@ -149,7 +150,7 @@ def corner_protection(d,logo,w,h,placement):
                     break
     return collapse_conflicts(blocked,count)
 
-def render(d,meta,*,encode_timeout=100):
+def render(d,meta,*,encode_timeout=100,original_bed_models=None):
     end=validate(meta)
     v=probe(d,"video.mp4","mov"); a=probe(d,"voice.mp3","mp3")
     ds=float(v["format"]["duration"]); da=float(a["format"]["duration"])
@@ -164,7 +165,11 @@ def render(d,meta,*,encode_timeout=100):
     if tempo>1.55: raise ValueError("narration too long for picture")
     duration=ds
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
-    radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
+    if original_bed_models is None:
+        radin_score.write(d/"bed.wav",radin_score.score(meta["topic"],duration))
+    else:
+        prepare_original_bed(d,duration,models=original_bed_models)
+    bed_gain=0.42 if original_bed_models is None else 0.72
     logo=Path(__file__).with_name("radin-studio-watermark.png")
     placement=corner_geometry(w,h)
     logo_width,logo_height,right,top=placement
@@ -175,7 +180,7 @@ def render(d,meta,*,encode_timeout=100):
            f"[0:v][logo]overlay=x=main_w-overlay_w-{right}:y={top}:format=auto{protection},"
            "ass=captions.ass,format=yuv420p[v];"
            f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
-           "[2:a]aresample=48000,volume=0.42[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
+           f"[2:a]aresample=48000,volume={bed_gain}[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
