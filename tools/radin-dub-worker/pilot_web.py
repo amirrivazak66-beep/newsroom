@@ -29,9 +29,6 @@ LIMITS = {"video.mp4": 39*MIB, "voice.wav": 9*MIB, "anchors.json": 16384}
 PACKET_LIMIT = sum(LIMITS.values()) + 4096
 RENDER = Path(__file__).with_name("render_dub.py")
 SLOT = threading.BoundedSemaphore(1)
-STUDIO_TEST_JOBS = {}
-STUDIO_TEST_REQUESTS = {}
-STUDIO_TEST_LOCK = threading.Lock()
 TOPICS = {"general", "science", "economy", "culture", "sports"}
 
 
@@ -167,23 +164,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/healthz":
             self.reply(200, b'{"ok":true,"mode":"private-pilot"}')
-        elif self.path.startswith("/v1/studio-test-render/") and os.environ.get("RADIN_STUDIO_BED_ONLY") == "1":
-            expected = "Bearer " + self.server.render_token
-            provided = self.headers.get("Authorization", "")
-            if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
-                self.reply(401, b'{"error":"unauthorized"}')
-                return
-            test_id = self.path.removeprefix("/v1/studio-test-render/")
-            if not re.fullmatch(r"[0-9a-f]{32}", test_id):
-                self.reply(404, b'{"error":"not_found"}')
-                return
-            with STUDIO_TEST_LOCK:
-                job = STUDIO_TEST_JOBS.get(test_id)
-                response = dict(job) if job else None
-            if response is None:
-                self.reply(404, b'{"error":"not_found"}')
-            else:
-                self.reply(200, json.dumps(response, separators=(",", ":")).encode("ascii"))
         else:
             self.reply(404, b'{"error":"not_found"}')
 
@@ -254,145 +234,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(202,b'{"queued":true}')
 
-    def render_studio_test(self):
-        import base64, io, json, subprocess, tempfile, wave
-        from array import array
-        from pathlib import Path
-        import studio_bed_canary
-        try:
-            n=int(self.headers.get("Content-Length","0"))
-            if not 0<n<=2*1024*1024 or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":
-                raise ValueError("request")
-            data=json.loads(studio_words.read_exact(self.rfile,n))
-            if not isinstance(data,dict) or set(data)!={"key","original_bed","voice_wav","request_id"}:
-                raise ValueError("fields")
-            key=data["key"]
-            if not isinstance(key,str) or not studio_async.KEY.fullmatch(key):
-                raise ValueError("key")
-            request_id=data["request_id"]
-            if not isinstance(request_id,str) or not re.fullmatch(r"[0-9a-f]{32}",request_id):
-                raise ValueError("request id")
-            bed=studio_bed_job.mix_target(data["original_bed"],key)
-            encoded=data["voice_wav"]
-            if not isinstance(encoded,str) or len(encoded)>1500000:
-                raise ValueError("voice size")
-            raw=base64.b64decode(encoded,validate=True)
-            if not 44<=len(raw)<=1024*1024 or raw[:4]!=b"RIFF" or raw[8:12]!=b"WAVE":
-                raise ValueError("voice container")
-            with wave.open(io.BytesIO(raw),"rb") as source:
-                if source.getnchannels() not in {1,2} or source.getsampwidth()!=2 or not 8000<=source.getframerate()<=48000 or source.getnframes()>source.getframerate()*8:
-                    raise ValueError("voice format")
-        except (ValueError,TypeError,KeyError,UnicodeError,EOFError,base64.binascii.Error,wave.Error):
-            self.reply(400,b'{"error":"invalid_request"}')
-            return
-        with STUDIO_TEST_LOCK:
-            existing=STUDIO_TEST_REQUESTS.get(request_id)
-            if existing:
-                job=dict(STUDIO_TEST_JOBS[existing])
-                self.reply(202,json.dumps({"job_id":existing,"state":job["state"]}).encode("ascii"))
-                return
-        if not SLOT.acquire(blocking=False):
-            self.reply(503,b'{"error":"busy"}')
-            return
-        test_id=secrets.token_hex(16)
-        with STUDIO_TEST_LOCK:
-            STUDIO_TEST_REQUESTS[request_id]=test_id
-            STUDIO_TEST_JOBS[test_id]={"state":"queued","stage":"queued"}
-
-        def perform():
-            stage_name="queued"
-            def mark(stage,state="running",**extra):
-                nonlocal stage_name
-                stage_name=stage
-                with STUDIO_TEST_LOCK:
-                    STUDIO_TEST_JOBS[test_id]={"state":state,"stage":stage,**extra}
-                print("studio_synthetic_test state="+state+" stage="+stage,flush=True)
-            try:
-                duration=36.04
-                with tempfile.TemporaryDirectory(prefix="radin-studio-test-") as directory:
-                    root=Path(directory)
-                    mark("original_bed_read")
-                    (root/"voice.wav").write_bytes(raw)
-                    with (root/"original-bed.wav").open("wb") as target:
-                        studio_async.read_into(bed,target,studio_bed_job.BED_CAP)
-                    studio_bed_job._wav(root/"original-bed.wav",duration)
-                    original_hash=hashlib.sha256((root/"original-bed.wav").read_bytes()).digest()
-                    mark("synthetic_video")
-                    studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-f","lavfi","-i",
-                        f"color=c=0x143469:s=720x1280:r=25:d={duration}","-an","-c:v","libx264","-threads","1",
-                        "-preset","ultrafast","-pix_fmt","yuv420p","-t",str(duration),"video.mp4"],root,
-                        studio_bed_job.MEMORY_CAP_MIB,45)
-                    mark("local_voice_encode")
-                    studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-i","voice.wav","-vn",
-                        "-ac","1","-ar","44100","-c:a","libmp3lame","-b:a","64k","voice.mp3"],root,
-                        studio_bed_job.MEMORY_CAP_MIB,35)
-                    meta={"topic":("general" if "general" in studio_words.TOPICS else sorted(studio_words.TOPICS)[0]),
-                        "groups":[[["تست",0,600]]]}
-                    (root/"meta.json").write_text(json.dumps(meta,ensure_ascii=False),encoding="utf-8")
-                    mark("renderer_start")
-                    output=studio_words.render(root,meta,encode_timeout=250,original_bed_file=root/"original-bed.wav",
-                        progress=lambda name:mark("render_"+name))
-                    if hashlib.sha256((root/"original-bed.wav").read_bytes()).digest()!=original_hash:
-                        raise ValueError("bed changed")
-                    mark("music_preservation_check")
-                    studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-ss","8","-t","20",
-                        "-i","original-bed.wav","-ac","1","-ar","48000","-c:a","pcm_s16le","bed-tail.wav"],root,
-                        studio_bed_job.MEMORY_CAP_MIB,35)
-                    studio_bed_canary.bounded(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-ss","8","-t","20",
-                        "-i","output.mp4","-vn","-ac","1","-ar","48000","-c:a","pcm_s16le","render-tail.wav"],root,
-                        studio_bed_job.MEMORY_CAP_MIB,35)
-                    def pcm(path):
-                        with wave.open(str(path),"rb") as f:
-                            if f.getnchannels()!=1 or f.getsampwidth()!=2: raise ValueError("pcm format")
-                            values=array("h"); values.frombytes(f.readframes(f.getnframes()))
-                            return values
-                    bed_samples=pcm(root/"bed-tail.wav"); out_samples=pcm(root/"render-tail.wav")
-                    count=min(len(bed_samples),len(out_samples))
-                    if count<480000: raise ValueError("music sample too short")
-                    bed_mean=sum(bed_samples[:count])/count; out_mean=sum(out_samples[:count])/count
-                    bed_var=sum((x-bed_mean)**2 for x in bed_samples[:count]); out_var=sum((x-out_mean)**2 for x in out_samples[:count])
-                    covariance=sum((x-bed_mean)*(y-out_mean) for x,y in zip(bed_samples[:count],out_samples[:count]))
-                    correlation=covariance/math.sqrt(bed_var*out_var) if bed_var>0 and out_var>0 else 0.0
-                    rms_ratio=math.sqrt(out_var/bed_var) if bed_var>0 and out_var>0 else 0.0
-                    if correlation<0.60 or not 0.12<rms_ratio<1.6:
-                        raise ValueError("music preservation check")
-                    report=studio_words.probe(root,"output.mp4","mov")
-                    videos=[s for s in report["streams"] if s.get("codec_type")=="video"]
-                    audios=[s for s in report["streams"] if s.get("codec_type")=="audio"]
-                    actual=float(report["format"]["duration"])
-                    if (len(videos)!=1 or videos[0].get("width")!=720 or videos[0].get("height")!=1280
-                        or abs(actual-duration)>.045 or len(audios)!=1 or audios[0].get("codec_name")!="aac"
-                        or not 0<output.stat().st_size<=39*studio_words.MIB
-                        or not (root/"captions.ass").is_file() or "\u062a\u0633\u062a" not in (root/"captions.ass").read_text(encoding="utf-8")):
-                        raise ValueError("render contract")
-                    result={"ok":True,"width":720,"height":1280,"duration_seconds":round(actual,3),
-                        "video_codec":videos[0].get("codec_name"),"audio_codec":audios[0].get("codec_name"),
-                        "bytes":output.stat().st_size,"caption":"burned","local_voice":"mixed",
-                        "saved_original_bed_unchanged":True,"music_tail_correlation":round(correlation,3),
-                        "music_tail_rms_ratio":round(rms_ratio,3),"stored_or_sent":False}
-                    mark("complete","complete",result=result)
-            except subprocess.TimeoutExpired:
-                code="render_timeout" if stage_name.startswith("render_") else "synthetic_tool_timeout"
-                mark(stage_name,"failed",error=code)
-            except studio_bed_canary.CanaryError as exc:
-                code=str(exc) if str(exc) in {"canary_timeout","canary_memory_budget","canary_stage_failed"} else "synthetic_tool_failed"
-                mark(stage_name,"failed",error=code)
-            except Exception:
-                code="music_preservation_check_failed" if stage_name=="music_preservation_check" else (
-                    "render_failed" if stage_name.startswith("render_") or stage_name=="renderer_start" else "render_contract_failed")
-                mark(stage_name,"failed",error=code)
-            finally:
-                SLOT.release()
-        try:
-            threading.Thread(target=perform,daemon=True).start()
-        except RuntimeError:
-            with STUDIO_TEST_LOCK:
-                STUDIO_TEST_JOBS.pop(test_id,None)
-                STUDIO_TEST_REQUESTS.pop(request_id,None)
-            SLOT.release()
-            self.reply(503,b'{"error":"worker_unavailable"}')
-            return
-        self.reply(202,json.dumps({"job_id":test_id,"state":"queued"}).encode("ascii"))
 
     def prepare_studio_bed(self):
         import json
@@ -472,13 +313,10 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def do_POST(self):
-        if self.path == "/v1/studio-test-render" and os.environ.get("RADIN_STUDIO_BED_ONLY") != "1":
+        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async"}:
             self.reply(404, b'{"error":"not_found"}')
             return
-        if os.environ.get("RADIN_STUDIO_BED_ONLY") == "1" and self.path not in {"/v1/studio-bed", "/v1/studio-async", "/v1/studio-test-render"}:
-            self.reply(404, b'{"error":"not_found"}')
-            return
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed", "/v1/studio-test-render"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/studio-bed"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
@@ -494,9 +332,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/studio-async":
             self.render_studio_async()
-            return
-        if self.path == "/v1/studio-test-render":
-            self.render_studio_test()
             return
         engines = {"/v1/subtitles":subtitle_pilot,"/v1/studio-words":studio_words,"/v1/studio-subtitles":studio_subtitle_preview}
         if self.path in engines:
