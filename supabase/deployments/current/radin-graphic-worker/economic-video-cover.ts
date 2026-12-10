@@ -16,16 +16,12 @@ export function renderEconomicVideoCover({lines,imageData,channel,date}:{lines:s
  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
  <defs>
  <clipPath id="frame"><rect width="1080" height="1250"/></clipPath>
- <filter id="soft"><feGaussianBlur stdDeviation="13"/></filter>
  <linearGradient id="top" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#06162d" stop-opacity=".85"/><stop offset="1" stop-color="#06162d" stop-opacity="0"/></linearGradient>
  <linearGradient id="base" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#06162d" stop-opacity="0"/><stop offset=".68" stop-color="#06162d" stop-opacity=".92"/><stop offset="1" stop-color="#06162d"/></linearGradient>
- <linearGradient id="photoFade" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="white" stop-opacity="0"/><stop offset=".12" stop-color="white"/><stop offset=".82" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
- <mask id="blend" mask-type="alpha" x="0" y="0" width="1080" height="1060" maskUnits="userSpaceOnUse"><rect width="1080" height="1060" fill="url(#photoFade)"/></mask>
  </defs>
  <rect width="1080" height="1350" fill="#06162d"/>
  <g clip-path="url(#frame)">
-   <image href="${imageData}" x="-34" y="-34" width="1148" height="1294" preserveAspectRatio="xMidYMid slice" filter="url(#soft)" opacity=".64"/>
-   <image href="${imageData}" width="1080" height="1060" preserveAspectRatio="xMidYMid meet" mask="url(#blend)"/>
+   <image href="${imageData}" y="150" width="1080" height="880" preserveAspectRatio="xMidYMin meet"/>
    <rect width="1080" height="248" fill="url(#top)"/>
    <rect y="715" width="1080" height="535" fill="url(#base)"/>
  </g>
