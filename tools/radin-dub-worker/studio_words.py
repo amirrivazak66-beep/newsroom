@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 from studio_original_bed import prepare_original_bed, _wav
 """Private studio renderer: accept timing data, never ASS or commands."""
 import json, math, re, struct, subprocess

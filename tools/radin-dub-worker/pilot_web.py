@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 """Authenticated, bounded smoke-test endpoint. Never invokes paid APIs."""
 import hmac
 import json
