@@ -92,12 +92,16 @@ function economicHeadlineLines(title){
  candidates.sort((a,b)=>(Math.max(...a.map(x=>x.length))-Math.min(...a.map(x=>x.length)))-(Math.max(...b.map(x=>x.length))-Math.min(...b.map(x=>x.length))));
  return candidates[0];
 }
+// The approved Radin format is the default for photos and videos. Explicit branding and shared photo templates keep their own layout.
+function usesRadinEconomicCover({brand=null,template=null,isVideoCover=false}={}){
+ return !brand&&(isVideoCover||!template);
+}
 function buildEconomicPosterSvg({title,imageData,brand=null,template=null,isVideoCover=false,coverDate=""}){
  const chromeWeight=isVideoCover?700:800;
  if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(imageData||'')))throw new Error('economic_source_image_required');
  const lines=economicHeadlineLines(title),color=brand?.primary_color||'#071426',channel=brand?.channel_tag||'@RadinNews';
  if(!/^#[a-f0-9]{6}$/i.test(color)||!/^@[A-Za-z0-9_]{5,32}$/.test(channel))throw new Error('economic_brand_invalid');
- if(isVideoCover&&!brand)return renderEconomicVideoCover({lines,imageData,channel,date:coverDate});
+ if(usesRadinEconomicCover({brand,template,isVideoCover}))return renderEconomicVideoCover({lines,imageData,channel,date:coverDate});
  if(template&&!brand){
   const t=normalizeEconomicTemplate(template),height=1130-t.photo_height,photoY=t.photo_position==='top'?120:120+height,titleY=t.photo_position==='top'?120+t.photo_height:120;
   const fontSize=lines.length===1?86:lines.length===2?78:68,step=fontSize+22,y=titleY+height/2-(lines.length-1)*step/2+fontSize*.32;
@@ -611,9 +615,11 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      if(!graphicHeadline)throw new PipelineError(aiStatus==="service_busy"?"economic_gemini_busy":aiStatus==="timeout"?"economic_gemini_timeout":"economic_gemini_unavailable",503);
      if(graphicEditPrompt)throw new PipelineError("economic_graphic_edit_requires_creative",422);
      const sharedTemplate=trialBrand||isVideoCover?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
-     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec,isVideoCover,coverDate:isVideoCover?economicCoverDate(item.scheduled_at):""});
-     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:isVideoCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
-     if((!isVideoCover&&png.length<50000)||png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
+     const coverOptions={brand:trialBrand,template:sharedTemplate?.spec,isVideoCover};
+     const useRadinCover=usesRadinEconomicCover(coverOptions);
+     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,...coverOptions,coverDate:useRadinCover?economicCoverDate(item.scheduled_at):""});
+     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:useRadinCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
+     if((!useRadinCover&&!isVideoCover&&png.length<50000)||png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";
      const {error:uploadError}=await db.storage.from("radin-graphics").upload(path,png,{contentType:"image/png",upsert:false});if(uploadError)throw uploadError;
      const url=db.storage.from("radin-graphics").getPublicUrl(path).data.publicUrl;
