@@ -15,6 +15,6 @@ RUN if [ "$STUDIO_ORIGINAL_BED_BUILD" = "1" ]; then \
     /app/mdx/bin/python bench_original_bed_mdx.py prepare /tmp/uvr.onnx /app/models/mdx64.onnx && \
     rm /tmp/uvr.onnx && /app/mdx/bin/pip uninstall -y onnx; \
     fi
-COPY original_bed_render_canary.py ./
+ENV RADIN_STUDIO_BED_ONLY=1 RADIN_STUDIO_ORIGINAL_BED=1
 USER 65534:65534
-CMD ["/app/mdx/bin/python", "/app/original_bed_render_canary.py"]
+CMD ["python", "/app/pilot_web.py"]
