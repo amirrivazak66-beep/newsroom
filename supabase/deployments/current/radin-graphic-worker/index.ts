@@ -1,3 +1,4 @@
+import { coverHeadlineFont } from "./economic-cover-font.ts";
 const WATERMARK_VERSION='radin-v1';
 const WATERMARK_LOGO='newsroom/radin-watermark-v1';
 function watermarkTransform(type){
@@ -37,7 +38,7 @@ async function instagramSignedImage(db,item){
  if(error||!job)throw Error('instagram_source_unavailable');
  const m=job.media?.[Number(item.instagram_selected_index||0)],path=m?.type==='photo'?m.storage_path:m?.thumbnail_path;
  if(!path||!String(path).startsWith('ig/'+job.actor_id+'/'+job.id+'/'))throw Error('instagram_poster_image_required');
- const signed=await db.storage.from('instagram-imports').createSignedUrl(path,3600);if(signed.error||!signed.data?.signedUrl)throw Error('instagram_source_unavailable');return signed.data.signedUrl;
+ const signed=await db.storage.from('instagram-imports').createSignedUrl(path,3600);if(signed.error||!signed.data?.signedUrl)throw Error('instagram_source_unavailable');return { url:signed.data.signedUrl, isVideo:m?.type==='video' };
 }
 
 // One slot per paid poster image request. Monetary controls remain in the supplied request function.
@@ -90,7 +91,8 @@ function economicHeadlineLines(title){
  candidates.sort((a,b)=>(Math.max(...a.map(x=>x.length))-Math.min(...a.map(x=>x.length)))-(Math.max(...b.map(x=>x.length))-Math.min(...b.map(x=>x.length))));
  return candidates[0];
 }
-function buildEconomicPosterSvg({title,imageData,brand=null,template=null}){
+function buildEconomicPosterSvg({title,imageData,brand=null,template=null,isVideoCover=false}){
+ const chromeWeight=isVideoCover?700:800;
  if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(imageData||'')))throw new Error('economic_source_image_required');
  const lines=economicHeadlineLines(title),color=brand?.primary_color||'#071426',channel=brand?.channel_tag||'@RadinNews';
  if(!/^#[a-f0-9]{6}$/i.test(color)||!/^@[A-Za-z0-9_]{5,32}$/.test(channel))throw new Error('economic_brand_invalid');
@@ -99,12 +101,12 @@ function buildEconomicPosterSvg({title,imageData,brand=null,template=null}){
   const fontSize=lines.length===1?86:lines.length===2?78:68,step=fontSize+22,y=titleY+height/2-(lines.length-1)*step/2+fontSize*.32;
   const x=t.headline_align==='center'?540:1000,anchor=t.headline_align==='center'?'middle':'end';
   const headerText=parseInt(t.primary.slice(1,3),16)*.299+parseInt(t.primary.slice(3,5),16)*.587+parseInt(t.primary.slice(5,7),16)*.114>150?'#071426':'#FFFFFF';
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><clipPath id="news-photo"><rect x="24" y="'+(photoY+16)+'" width="1032" height="'+(t.photo_height-32)+'" rx="'+t.photo_radius+'"/></clipPath></defs><rect width="1080" height="1350" fill="'+t.background+'"/><rect width="1080" height="120" fill="'+t.primary+'"/><text x="1000" y="80" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="54" font-weight="800" fill="'+headerText+'">خبر امروز</text><rect y="115" width="1080" height="5" fill="'+t.accent+'"/><image href="'+imageData+'" x="24" y="'+(photoY+16)+'" width="1032" height="'+(t.photo_height-32)+'" preserveAspectRatio="xMidYMid meet" clip-path="url(#news-photo)"/>'+lines.map((line,i)=>'<text x="'+x+'" y="'+(y+i*step)+'" direction="rtl" text-anchor="'+anchor+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="900" fill="'+t.text+'">'+economicEscape(line)+'</text>').join('')+'<rect y="1245" width="1080" height="5" fill="'+t.accent+'"/><rect y="1250" width="1080" height="100" fill="'+t.primary+'"/><text x="50" y="1316" font-family="Vazirmatn" font-size="42" font-weight="800" fill="'+headerText+'">'+economicEscape(channel)+'</text></svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><clipPath id="news-photo"><rect x="24" y="'+(photoY+16)+'" width="1032" height="'+(t.photo_height-32)+'" rx="'+t.photo_radius+'"/></clipPath></defs><rect width="1080" height="1350" fill="'+t.background+'"/><rect width="1080" height="120" fill="'+t.primary+'"/><text x="1000" y="80" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="54" font-weight="'+chromeWeight+'" fill="'+headerText+'">خبر امروز</text><rect y="115" width="1080" height="5" fill="'+t.accent+'"/><image href="'+imageData+'" x="24" y="'+(photoY+16)+'" width="1032" height="'+(t.photo_height-32)+'" preserveAspectRatio="xMidYMid meet" clip-path="url(#news-photo)"/>'+lines.map((line,i)=>'<text x="'+x+'" y="'+(y+i*step)+'" direction="rtl" text-anchor="'+anchor+'" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="900" fill="'+t.text+'">'+economicEscape(line)+'</text>').join('')+'<rect y="1245" width="1080" height="5" fill="'+t.accent+'"/><rect y="1250" width="1080" height="100" fill="'+t.primary+'"/><text x="50" y="1316" font-family="Vazirmatn" font-size="42" font-weight="'+chromeWeight+'" fill="'+headerText+'">'+economicEscape(channel)+'</text></svg>';
  }
  const fontSize=lines.length===1?88:lines.length===2?80:70,step=fontSize+24;
  const startY=1064-(lines.length-1)*step/2;
  const headline=lines.map((line,i)=>'<text x="1005" y="'+(startY+i*step)+'" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="'+fontSize+'" font-weight="900" fill="#071426">'+economicEscape(line)+'</text>').join('');
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#fff"/><rect width="1080" height="130" fill="'+color+'"/><text x="1000" y="87" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="58" font-weight="800" fill="#fff">خبر امروز</text><rect y="125" width="1080" height="5" fill="#D6AA4B"/><rect y="130" width="1080" height="740" fill="#F4F7FC"/><image href="'+imageData+'" x="0" y="130" width="1080" height="740" preserveAspectRatio="xMidYMid meet"/><rect y="870" width="1080" height="380" fill="#fff"/>'+headline+'<rect y="1245" width="1080" height="5" fill="#D6AA4B"/><rect y="1250" width="1080" height="100" fill="'+color+'"/><text x="50" y="1316" font-family="Vazirmatn" font-size="42" font-weight="800" fill="#fff">'+economicEscape(channel)+'</text></svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#fff"/><rect width="1080" height="130" fill="'+color+'"/><text x="1000" y="87" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="58" font-weight="'+chromeWeight+'" fill="#fff">خبر امروز</text><rect y="125" width="1080" height="5" fill="#D6AA4B"/><rect y="130" width="1080" height="740" fill="#F4F7FC"/><image href="'+imageData+'" x="0" y="130" width="1080" height="740" preserveAspectRatio="xMidYMid meet"/><rect y="870" width="1080" height="380" fill="#fff"/>'+headline+'<rect y="1245" width="1080" height="5" fill="#D6AA4B"/><rect y="1250" width="1080" height="100" fill="'+color+'"/><text x="50" y="1316" font-family="Vazirmatn" font-size="42" font-weight="'+chromeWeight+'" fill="#fff">'+economicEscape(channel)+'</text></svg>';
 }
 
 async function guardedAiRequest(db,itemId,url,options,{fetcher=fetch,makeError=message=>new Error(message)}={}){
@@ -481,7 +483,8 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
 
    const logoData=economicPoster?"":trialBrand?trialBrand.logoData:await getBrandLogoData();
    let sourceImageUrl=String(item.original_image_url||item.image_url||"").trim();
-   if(item.instagram_import_id)sourceImageUrl=await instagramSignedImage(db,item);
+   let isVideoCover=Boolean(item.video_file_id);
+   if(item.instagram_import_id){const selected=await instagramSignedImage(db,item);sourceImageUrl=selected.url;isVideoCover=isVideoCover||selected.isVideo;}
    const imageCandidates:string[]=[];
    if(sourceImageUrl && /^https?:\/\//i.test(sourceImageUrl)) imageCandidates.push(sourceImageUrl);
    if(item.source_url && /^https?:\/\//i.test(item.source_url)){
@@ -606,8 +609,8 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      if(!graphicHeadline)throw new PipelineError(aiStatus==="service_busy"?"economic_gemini_busy":aiStatus==="timeout"?"economic_gemini_timeout":"economic_gemini_unavailable",503);
      if(graphicEditPrompt)throw new PipelineError("economic_graphic_edit_requires_creative",422);
      const sharedTemplate=trialBrand?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
-     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec});
-     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
+     const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec,isVideoCover});
+     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:isVideoCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
      if(png.length<50000)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";
      const {error:uploadError}=await db.storage.from("radin-graphics").upload(path,png,{contentType:"image/png",upsert:false});if(uploadError)throw uploadError;
