@@ -18,6 +18,6 @@ const custom=functions.buildEconomicPosterSvg({title,imageData,coverDate,templat
 const trial=functions.buildEconomicPosterSvg({title,imageData,coverDate,brand:{channel_tag:"@OtherBrand"}});
 assert(custom.includes("news-photo")&&!custom.includes("khabarradin.ir"));
 assert(trial.includes("@OtherBrand")&&!trial.includes("url(#base)"));
-assert(main.includes("coverDate:useRadinCover?economicCoverDate")&&main.includes("fontBuffers:useRadinCover?"));
+assert(main.includes("coverDate:useRadinCover?economicCoverDate")&&main.includes("fontBuffers:(useRadinCover||isVideoCover)?"));
 console.log("Passed: photo/video default parity, custom and trial isolation, date and font wiring.");
 export { functions };

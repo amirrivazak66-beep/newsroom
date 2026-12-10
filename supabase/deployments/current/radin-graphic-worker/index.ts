@@ -618,7 +618,7 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      const coverOptions={brand:trialBrand,template:sharedTemplate?.spec,isVideoCover};
      const useRadinCover=usesRadinEconomicCover(coverOptions);
      const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,...coverOptions,coverDate:useRadinCover?economicCoverDate(item.scheduled_at):""});
-     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:useRadinCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
+     const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:(useRadinCover||isVideoCover)?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
      if((!useRadinCover&&!isVideoCover&&png.length<50000)||png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";
      const {error:uploadError}=await db.storage.from("radin-graphics").upload(path,png,{contentType:"image/png",upsert:false});if(uploadError)throw uploadError;
