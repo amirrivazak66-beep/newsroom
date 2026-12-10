@@ -44,6 +44,7 @@ Deno.serve(async req=>{
  const asyncUrl="https://newsroom-c9x7.onrender.com/v1/studio-async";
  const bedUrl="https://radin-original-bed-canary-d10.onrender.com/v1/studio-bed";
  const bedToken=env("RADIN_ORIGINAL_BED_WORKER_TOKEN");
+ const isolatedRenderUrl=new URL("/v1/studio-async",bedUrl).href;
  const text=await req.text();if(text.length>200)return J({error:"invalid_request"},400);
  let x;try{x=JSON.parse(text);}catch{return J({error:"invalid_request"},400);}
  const db=createClient(url,service,{auth:{persistSession:false}});
@@ -242,7 +243,7 @@ Deno.serve(async req=>{
    const bed=wantsOriginal?await beds.createSignedUrl(bedPath,900):null;
    if(wantsOriginal&&(bed?.error||!bed?.data?.signedUrl))throw Error("studio_bed_storage_unavailable");
    const payload={video:video.data.signedUrl,destination:output.data.signedUrl,voice_parts:parts.map(z=>z.data.signedUrl),key:base,meta,...(bed?{original_bed:bed.data.signedUrl}:{})};
-   const r=await fetch(asyncUrl,{method:"POST",headers:{authorization:"Bearer "+renderToken,"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(18000)});
+   const r=await fetch(wantsOriginal?isolatedRenderUrl:asyncUrl,{method:"POST",headers:{authorization:"Bearer "+(wantsOriginal?bedToken:renderToken),"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(18000)});
    return r.status;
   };
   const work=async()=>{
