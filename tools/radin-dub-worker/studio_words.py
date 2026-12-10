@@ -91,6 +91,24 @@ def captions(meta,duration,preview=False,*,timing_scale=1.):
     events.append(f"Dialogue: 1,0:00:00.00,{stamp(round(duration*1000))},Studio,,0,0,0,,"+RULE)
     return HEAD+"\n".join(events)+"\n"
 
+def narration_tempo(voice_duration,source_duration):
+    tempo=(voice_duration+.08)/source_duration
+    if not .4<=tempo<=1.55:
+        raise ValueError("narration cannot fit source duration")
+    return tempo
+
+def atempo_chain(tempo):
+    factors=[]
+    value=tempo
+    while value<.5:
+        factors.append(.5)
+        value/=.5
+    while value>2.:
+        factors.append(2.)
+        value/=2.
+    factors.append(value)
+    return ",".join(f"atempo={value:.8f}" for value in factors)
+
 def probe(d,name,fmt):
     result=subprocess.run(["ffprobe","-v","error","-f",fmt,"-protocol_whitelist","file","-show_entries",
                            "stream=codec_type,codec_name,width,height:format=duration","-of","json",name],
@@ -161,8 +179,7 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
         raise ValueError("vertical source")
     # Keep the source picture's original cadence and duration. Fit the narration,
     # not the video, and apply the same time map to the word highlighting.
-    tempo=max(1.,(da+.08)/ds)
-    if tempo>1.55: raise ValueError("narration too long for picture")
+    tempo=narration_tempo(da,ds)
     duration=ds
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
     if original_bed_file is not None:
@@ -185,7 +202,7 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
     graph=(f"[3:v]{CORNER_CROP},scale={logo_width}:{logo_height},format=rgba,colorchannelmixer=aa=0.75[logo];"
            f"[0:v][logo]overlay=x=main_w-overlay_w-{right}:y={top}:format=auto{protection},"
            "ass=captions.ass,format=yuv420p[v];"
-           f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
+           f"[1:a]{atempo_chain(tempo)},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            f"[2:a]aresample=48000,volume={bed_gain}[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
