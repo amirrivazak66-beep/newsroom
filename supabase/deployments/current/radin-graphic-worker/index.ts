@@ -111,32 +111,6 @@ function buildEconomicPosterSvg({title,imageData,brand=null,template=null,isVide
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#fff"/><rect width="1080" height="130" fill="'+color+'"/><text x="1000" y="87" direction="rtl" text-anchor="end" font-family="Vazirmatn" font-size="58" font-weight="'+chromeWeight+'" fill="#fff">خبر امروز</text><rect y="125" width="1080" height="5" fill="#D6AA4B"/><rect y="130" width="1080" height="740" fill="#F4F7FC"/><image href="'+imageData+'" x="0" y="130" width="1080" height="740" preserveAspectRatio="xMidYMid meet"/><rect y="870" width="1080" height="380" fill="#fff"/>'+headline+'<rect y="1245" width="1080" height="5" fill="#D6AA4B"/><rect y="1250" width="1080" height="100" fill="'+color+'"/><text x="50" y="1316" font-family="Vazirmatn" font-size="42" font-weight="'+chromeWeight+'" fill="#fff">'+economicEscape(channel)+'</text></svg>';
 }
 
-function selectEconomicHeadline(candidates,cleanHeadline,incompleteEnding){
- for(const input of candidates){
-  const value=cleanHeadline(String(input||"")).replace(/^[\s\p{P}\p{S}]+|[\s\p{P}\p{S}]+$/gu,"");
-  if(!/[\p{L}]/u.test(value))continue;
-  const variants=[value,...value.split(/[.!؟!؛]|(?:\s[|–—]\s)/u)];
-  for(const candidate of variants){
-   const text=candidate.trim();
-   if(!text||incompleteEnding.test(text))continue;
-   try{economicHeadlineLines(text);return text;}catch{}
-  }
- }
- for(const input of candidates){
-  const words=cleanHeadline(String(input||"")).replace(/^[\s\p{P}\p{S}]+/gu,"").split(" ");
-  let prefix="";
-  for(const word of words){
-   const trial=prefix?prefix+" "+word:word;
-   try{economicHeadlineLines(trial);}catch{break;}
-   prefix=trial;
-  }
-  const short=prefix.replace(/[\s\p{P}\p{S}]+$/gu,"").split(" ");
-  while(short.length&&incompleteEnding.test(short.join(" ")))short.pop();
-  if(short.length>=2&&/[\p{L}]/u.test(short.join(" ")))return short.join(" ");
- }
- return "خبر رادین";
-}
-
 async function guardedAiRequest(db,itemId,url,options,{fetcher=fetch,makeError=message=>new Error(message)}={}){
  const provider=url.includes('generativelanguage.googleapis.com')?'gemini':url.includes('/responses')?'research':'openai';
  const kind=url.includes('/images/')?'image':'text';
@@ -571,13 +545,12 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
    let aiBackgroundData="";
    aiStatus=isTelegram?(openAiKey?"api_error":"missing_key"):"not_applicable";
    const geminiKey=Deno.env.get("GEMINI_API_KEY")||"";
-   if(economicPoster){graphicHeadline=selectEconomicHeadline([item.rewritten_title,rawTitle,...completeClauses,firstSentence],cleanHeadline,incompleteEnding);headlineStatus="extractive";aiStatus="economic_local_headline";}
-   else if(allowTemplate){graphicHeadline=cleanHeadline(rawTitle).slice(0,48);headlineStatus="extractive";aiStatus="approved_template";aiBackgroundData=imageData;}
+   if(allowTemplate){graphicHeadline=cleanHeadline(rawTitle).slice(0,48);headlineStatus="extractive";aiStatus="approved_template";aiBackgroundData=imageData;}
    else if(isTelegram&&(item.telegram_headline_edited||body.preserve_headline===true||!!item.pending_graphic_prompt)&&String(item.rewritten_title||"").trim()){
      graphicHeadline=cleanHeadline(String(item.rewritten_title));headlineStatus="ai";aiStatus="manual_edit";
-   }else if(isTelegram&&geminiKey){
+   }else if((isTelegram||economicPoster)&&geminiKey){
      const prompt="از خبر یک تیتر کوتاه و هوک‌دار، حداکثر ۴۸ نویسه و ۴ تا ۷ واژه بساز. مهم‌ترین کشمکش، پیامد یا نکته غافلگیرکننده خبر را برجسته کن؛ تیتر طبیعی و دقیق باشد، کلیک‌بیت و واقعیت تازه نساز، جمله را ناقص نگذار و لینک/نام کانال نیاور. فقط تیتر فارسی را برگردان.\nعنوان: "+String(item.title||"").slice(0,500)+"\nخلاصه: "+String(item.summary||"").slice(0,1400);
-     const geminiAttempts=2;
+     const geminiAttempts=economicPoster&&body.trigger==="scheduled"?1:2; // The durable queue owns retries for economic jobs.
      for(let attempt=1;attempt<=geminiAttempts&&!graphicHeadline;attempt++){
        try{
          const response=await budgetedAiFetch(db,item.id,"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",{
@@ -635,12 +608,12 @@ if((items||[]).some((item:any)=>item.poster_style==="pending"))return new Respon
      }catch(e){if(e instanceof Error&&/^ai_budget_/.test(e.message))throw e;aiStatus="openai_fallback_failed";console.error("OpenAI fallback headline failed",e instanceof Error?e.message:"unknown");}
    }
    if(economicPoster){
-     if(!graphicHeadline)throw new PipelineError("economic_headline_missing",422);
+     if(!graphicHeadline)throw new PipelineError(aiStatus==="service_busy"?"economic_gemini_busy":aiStatus==="timeout"?"economic_gemini_timeout":"economic_gemini_unavailable",503);
      if(graphicEditPrompt)throw new PipelineError("economic_graphic_edit_requires_creative",422);
      const sharedTemplate=trialBrand||isVideoCover?null:await loadSharedEconomicTemplate(db,item.telegram_chat_id,[...(Deno.env.get("ADMIN_USER_IDS")||"").split(","),"9129058355","269401462"]);
      const economicSvg=buildEconomicPosterSvg({title:graphicHeadline,imageData,brand:trialBrand,template:sharedTemplate?.spec,isVideoCover,coverDate:isVideoCover?economicCoverDate(item.scheduled_at):""});
      const png=new Resvg(economicSvg,{fitTo:{mode:"width",value:1080},font:{fontBuffers:isVideoCover?[...fontBuffers,coverHeadlineFont()]:fontBuffers,defaultFontFamily:"Vazirmatn",sansSerifFamily:"Vazirmatn",loadSystemFonts:false},languages:["fa","en"],textRendering:1}).render().asPng();
-     if(png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
+     if((!isVideoCover&&png.length<50000)||png.length<33||png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw new Error("economic_render_incomplete");
      const path="news/"+item.id+"-economic-"+Date.now()+".png";
      const {error:uploadError}=await db.storage.from("radin-graphics").upload(path,png,{contentType:"image/png",upsert:false});if(uploadError)throw uploadError;
      const url=db.storage.from("radin-graphics").getPublicUrl(path).data.publicUrl;
