@@ -168,6 +168,26 @@ export function canonicalEditorial(item: Record<string, any>): EditorialPayload 
   return {title:editorialText(item.rewritten_title||item.title),body:cleanEditorialBody((item.telegram_caption_edited||translated)?(item.rewritten_text||item.original_summary||item.summary||item.title):(item.original_summary||item.summary||item.rewritten_text||item.title),source),category:editorialText(item.category),source_name:editorialText(item.source_name),source_type:source,pub_date:item.pub_date||null,graphic_url:editorialText(item.graphic_image_url),original_image_url:editorialText(item.original_image_url),video_file_id:item.video_file_id||null};
 }
 export function editorialEscape(value: unknown): string { return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!)); }
+// Compare only leading stand-alone lines, never a body sentence or a later quote.
+function withoutRepeatedCaptionHeading(body: string, title: string): string {
+  const key=(value:string)=>editorialText(value)
+    .replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu,'')
+    .replace(/\u200C/gu,' ').replace(/[\u200D\u0640]/gu,'')
+    .replace(/ي/gu,'ی').replace(/ك/gu,'ک')
+    .replace(/[۰-۹٠-٩]/gu,c=>String(c.charCodeAt(0)-(c<='٩'?0x660:0x6f0)))
+    .replace(/^(?:[🔴🔺🔻🟡🟢🔹🔸◀▶📌🟦✅🚨•▪◾][\uFE0E\uFE0F]?\s*)+/u,'').replace(/[\s.:؛،!?؟»”*]+$/u,'')
+    .replace(/\s*([:؛،])\s*/gu,'$1').replace(/\s+/gu,' ').trim();
+  const heading=key(title);
+  if(!heading)return body;
+  const lines=body.split(/\r?\n/u);
+  let i=0, matched=false;
+  while(i<lines.length){
+    if(!lines[i].trim()){i++;continue;}
+    if(key(lines[i])!==heading)break;
+    matched=true;i++;
+  }
+  return matched?lines.slice(i).join('\n').trimStart():body;
+}
 export function editorialCaption(payload: EditorialPayload, channel: string, preview=false): string {
   const title=payload.title?'<b>'+editorialEscape(payload.title)+'</b>':'';
   const category=payload.category&&!(payload.source_type==='telegram'&&payload.category==='عمومی')?'🏷️ '+editorialEscape(payload.category):'';
@@ -179,7 +199,8 @@ export function editorialCaption(payload: EditorialPayload, channel: string, pre
   // Clip plain text before escaping, so HTML entities can never be split.
   const budget=preview?3900:980;
   const room=Math.max(0,budget-prefix.length-suffix.length-4);
-  const cleanedBody=cleanEditorialBody(payload.body,payload.source_type);
+  const sourceBody=cleanEditorialBody(payload.body,payload.source_type);
+  const cleanedBody=preview?sourceBody:withoutRepeatedCaptionHeading(sourceBody,payload.title);
   const characters=Array.from(cleanedBody);
   let low=0,high=characters.length;
   while(low<high){const mid=Math.ceil((low+high)/2);if(editorialEscape(characters.slice(0,mid).join('')).length<=room)low=mid;else high=mid-1;}
