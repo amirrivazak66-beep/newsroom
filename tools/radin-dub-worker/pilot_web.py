@@ -1,5 +1,7 @@
 """Authenticated, bounded smoke-test endpoint. Never invokes paid APIs."""
 import hmac
+import json
+import time
 import re
 import os
 import shutil
@@ -16,6 +18,7 @@ import subtitle_pilot
 import studio_words
 import studio_async
 import studio_subtitle_preview
+import logo_gate
 
 MIB = 1024 * 1024
 LIMITS = {"video.mp4": 39*MIB, "voice.wav": 9*MIB, "anchors.json": 16384}
@@ -225,14 +228,50 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(202,b'{"queued":true}')
 
+    def scan_logo(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        kind = self.headers.get("X-Radin-Media-Kind")
+        if not (0 < length <= logo_gate.MAX_BYTES) or kind not in {"photo", "video"} or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type") != "application/octet-stream":
+            self.reply(400,b'{"error":"invalid_scan_media"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503,b'{"error":"busy"}')
+            return
+        try:
+            with tempfile.TemporaryDirectory(prefix="radin-logo-scan-") as directory:
+                deadline=time.monotonic()+25
+                path=Path(directory)/("photo" if kind=="photo" else "video")
+                with path.open("wb") as target:
+                    while length:
+                        if time.monotonic()>deadline:
+                            raise TimeoutError("media upload")
+                        chunk=self.rfile.read1(min(length,65536))
+                        if not chunk:
+                            raise ValueError("truncated media")
+                        target.write(chunk)
+                        length-=len(chunk)
+                result=logo_gate.scan(path,kind)
+        except Exception:
+            self.reply(422,b'{"decision":"review"}')
+        else:
+            self.reply(200,json.dumps(result).encode("ascii"))
+        finally:
+            SLOT.release()
+
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
         provided = self.headers.get("Authorization", "")
         if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
             self.reply(401, b'{"error":"unauthorized"}')
+            return
+        if self.path == "/v1/logo-check":
+            self.scan_logo()
             return
         if self.path == "/v1/studio-async":
             self.render_studio_async()

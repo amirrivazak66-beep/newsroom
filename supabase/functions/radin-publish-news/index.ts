@@ -1,3 +1,4 @@
+import {inspectTelegramPublicationLogo,logoGateMessage} from "../_shared/telegram_logo_gate.ts";
 import { watermarkAsset } from '../_shared/media-watermark.mjs';
 import {publishInstagramAlbum,publishInstagramSiteThumbnail} from "../_shared/instagram-album-publication.mjs";
 import {instagramPublicationPlan} from "../_shared/instagram-media.mjs";
@@ -39,6 +40,13 @@ Deno.serve(async(req:Request)=>{
  if(invalid||!token){await finish('blocked',invalid||'bot_token_missing');return publishJson({error:invalid||'bot_token_missing',trace_id:trace,retryable:false},invalid==='caption_too_long'?413:409);}
  if(claim.payload.source_type==='instagram'&&blockedNewsSource({title:claim.payload.source_name,text:claim.payload.body})){await finish('blocked','blocked_source_policy');return publishJson({error:'blocked_source_policy',retryable:false},409);}
  if(claim.payload.instagram_mode==='original'&&claim.payload.instagram_media){try{instagramPublicationPlan(claim.payload,claim.destination);}catch{await finish('blocked','instagram_manifest_invalid');return publishJson({error:'instagram_manifest_invalid',retryable:false},422);}}
+ const logo=await inspectTelegramPublicationLogo(db,body.id,{payload:claim.payload});
+ if(logo.decision!=='clear'){
+  const code=logo.decision==='blocked'?'publication_source_logo_blocked':'publication_source_logo_review';
+  await finish('blocked',code);
+  await db.from('bot_activity').insert({event_type:'publication_logo_guard',item_id:body.id,actor:'system',details:{reason:code,frame:logo.frame||null,media:logo.media||null}});
+  return publishJson({error:code,message:logoGateMessage(logo),retryable:false},409);
+ }
  let watermarkedPublicationPhoto:string|null=null,publicationCover:string|null=null,publicationClaim=claim;
  try{
   if(claim.payload.instagram_mode==='original'&&Array.isArray(claim.payload.instagram_media)){

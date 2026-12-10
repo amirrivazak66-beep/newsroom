@@ -1,3 +1,4 @@
+import {inspectTelegramPublicationLogo,logoGateMessage} from "./telegram_logo_gate.ts";
 const scheduleDigits=s=>String(s).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
 export function parseNewsSchedule(text,now=Date.now()){
  const m=scheduleDigits(text).trim().match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})\s+(\d{1,2}):(\d{2})$/);if(!m)throw Error('format');
@@ -27,7 +28,14 @@ export async function handleManualNewsSchedule({db,telegram,answerCallback,updat
   if(offset>0||r.data?.length===15)rows.push([...(offset>0?[{text:'⬅️ صفحهٔ قبل',callback_data:'ns:list:'+Math.max(0,offset-15)}]:[]),...(r.data?.length===15?[{text:'صفحهٔ بعد ➡️',callback_data:'ns:list:'+(offset+15)}]:[])]);await send('📅 جدول زمان‌بندی خبرها — وقت ایران\n'+(r.data||[]).map((n,i)=>(offset+i+1)+'. '+String(n.rewritten_title||n.title).slice(0,65)+'\n'+(n.scheduled_at?newsScheduleLabel(n.scheduled_at)+(n.manual_schedule?' (دستی)':' (خودکار)'):'بدون زمان')).join('\n\n')+(!rows.length?'خبر دارای پیش‌نمایش آماده پیدا نشد.':'\n\nخبر را برای تنظیم یا تغییر تاریخ و ساعت انتخاب کنید.'),rows);return true;
  }
  if(action==='commit'){
-  if(!uuid(id))throw Error('invalid');const r=await db.rpc('commit_manual_news_schedule',{p_actor:Number(actor),p_owner:owner,p_prompt:id});if(r.error||r.data?.error)throw Error(r.data?.error||'save_failed');const v=r.data;
+  if(!uuid(id))throw Error('invalid');
+  const prompt=await db.from('manual_schedule_prompts').select('item_id,revision,operation').eq('id',id).eq('actor_id',actor).maybeSingle();
+  if(prompt.error||!prompt.data)throw Error('prompt_unavailable');
+  if(prompt.data.operation==='set'){
+    const logo=await inspectTelegramPublicationLogo(db,prompt.data.item_id,{actor:owner?undefined:actor,revision:prompt.data.revision});
+    if(logo.decision!=='clear'){await send(logoGateMessage(logo),[back]);return true;}
+  }
+  const r=await db.rpc('commit_manual_news_schedule',{p_actor:Number(actor),p_owner:owner,p_prompt:id});if(r.error||r.data?.error)throw Error(r.data?.error||'save_failed');const v=r.data;
   await send((v.already?'این تأیید قبلاً ثبت شده است.\n':'')+(v.cancelled?'زمان دستی لغو شد؛ خبر خودکار دوباره وارد صف نمی‌شود.':'✅ زمان انتشار ثبت شد:\n'+(v.title||'')+'\n'+newsScheduleLabel(v.scheduled_at))+(v.enabled===false&&!v.cancelled?'\n⚠️ ارسال زمان‌بندی در تنظیمات مدیر خاموش است؛ تا روشن‌شدن آن ارسال انجام نمی‌شود.':'' )+(v.cancelled?'':'\nپردازشگر در نوبت نزدیک به این دقیقه و پس از کنترل‌های انتشار اقدام می‌کند.'),[back]);return true;
  }
  if(!['open','cancel'].includes(action)||!uuid(id))throw Error('invalid');const r=await db.from('news_items').select('id,title,rewritten_title,telegram_chat_id,editorial_revision,manual_schedule_revision,published,publication_state,review_status,scheduled_at').eq('id',id).maybeSingle(),n=r.data;

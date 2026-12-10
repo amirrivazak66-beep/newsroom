@@ -1,3 +1,4 @@
+import {inspectTelegramPublicationLogo,logoGateMessage} from "../_shared/telegram_logo_gate.ts";
 import {handleInstagramProduction} from '../_shared/instagram-production-bot.mjs';
 import {collectInfographicAlbum,handleInfographicStudio} from '../_shared/infographic-studio-bot.mjs';
 import {handlePlainVideoWatermark} from '../_shared/plain-video-watermark-controls.mjs';
@@ -547,11 +548,17 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     if(posterChoice){
       const chat=callback.message?.chat;
       if(chat?.type!=="private"||String(chat.id)!==userId){await answerCallback(String(callback.id),"انتخاب پوستر فقط در گفت‌وگوی خصوصی خودتان مجاز است.");return json({ok:true});}
+      await answerCallback(String(callback.id),"در حال بررسی لوگوی رسانه...");
+      EdgeRuntime.waitUntil((async()=>{
+      const reply=async(text:string)=>telegram("sendMessage",{chat_id:chat.id,text});
+      const logo=await inspectTelegramPublicationLogo(db,posterChoice.itemId,{actor:userId,includeOutput:false});
+      if(logo.decision!=="clear"){await reply(logoGateMessage(logo));return;}
       const {data:chosen,error:choiceError}=await db.rpc("choose_radin_poster",{p_item_id:posterChoice.itemId,p_actor:Number(userId),p_token:posterChoice.token,p_style:posterChoice.style});
-      if(choiceError||chosen?.selected!==true){await answerCallback(String(callback.id),"این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return json({ok:true});}
-      await answerCallback(String(callback.id),posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
+      if(choiceError||chosen?.selected!==true){await reply("این کارت قدیمی است یا انتخاب قبلاً ثبت شده؛ از کارت تازه استفاده کنید.");return;}
+      await reply(posterChoice.style==='economic'?"پوستر اقتصادی در صف ساخت قرار گرفت.":"طراحی خلاقانهٔ پولی در صف قرار گرفت.");
       await telegram("editMessageReplyMarkup",{chat_id:chat.id,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
       EdgeRuntime.waitUntil(fetch(supabaseUrl+"/functions/v1/radin-preview-queue",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:"{}",signal:AbortSignal.timeout(15000)}).catch(()=>console.error("Selected poster wake-up failed; cron will process it")));
+      })().catch(()=>console.error("poster_logo_check_failed")));
       return json({ok:true});
     }
     const processChoice=data.match(/^processnews:([0-9a-f-]{36}):(ar|en|none)$/i);
@@ -755,7 +762,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
         const itemId=parts[2]||"", expectedRevision=Number(parts[3]||0), chat=callback.message?.chat?.id;
         const response=await fetch(supabaseUrl+"/functions/v1/radin-publish-news",{method:"POST",headers:{"content-type":"application/json",apikey:serviceKey,authorization:"Bearer "+serviceKey,"x-radin-telegram-secret":webhookSecret},body:JSON.stringify({id:itemId,action:"publish",expected_revision:expectedRevision,immediate:true})});
         let result:any={};try{result=await response.json();}catch{}
-        if(!response.ok||!result.ok){await answerCallback(String(callback.id),String(result.error||"انتشار فوری انجام نشد").slice(0,180));await showScheduledQueue(chat,messageId);return json({ok:true});}
+        if(!response.ok||!result.ok){await answerCallback(String(callback.id),String(result.message||result.error||"انتشار فوری انجام نشد").slice(0,180));await showScheduledQueue(chat,messageId);return json({ok:true});}
         await answerCallback(String(callback.id),"خبر بلافاصله منتشر شد.");
         await showScheduledQueue(chat,messageId);return json({ok:true});
       }
@@ -986,6 +993,8 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     const itemId = match[2];
     const expectedRevision=Number(match[3]);
     if(action==="approve"){
+      const logo=await inspectTelegramPublicationLogo(db,itemId,{actor:ownerIds.includes(userId)?undefined:userId,revision:expectedRevision});
+      if(logo.decision!=="clear"){await answerCallback(String(callback.id),logoGateMessage(logo));return json({ok:true});}
       const approved=await db.rpc("approve_editorial_revision",{p_item_id:itemId,p_revision:expectedRevision,p_actor:"telegram:"+userId});
       await answerCallback(String(callback.id),approved.data===true?"این نسخه برای صف تأیید شد.":"نسخه تغییر کرده یا آماده نیست؛ پیش‌نمایش تازه را بررسی کنید.");
       if(approved.data===true)await fillBotQueue(userId);return json({ok:true});
@@ -1020,7 +1029,7 @@ db.from("news_items").select("id,title,rewritten_title,publication_state").eq("p
     let publishResult: any = {};
     try { publishResult = await publishResponse.json(); } catch {}
     if (!publishResponse.ok || !publishResult.ok) {
-      const reason = String(publishResult.error || "انتشار انجام نشد");
+      const reason = String(publishResult.message || publishResult.error || "انتشار انجام نشد");
       await answerCallback(String(callback.id), reason.slice(0, 180));
       return json({ ok: true });
     }
