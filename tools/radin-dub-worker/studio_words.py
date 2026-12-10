@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 from studio_original_bed import prepare_original_bed, _wav
 """Private studio renderer: accept timing data, never ASS or commands."""
 import json, math, re, struct, subprocess
@@ -150,7 +151,10 @@ def corner_protection(d,logo,w,h,placement):
                     break
     return collapse_conflicts(blocked,count)
 
-def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_file=None):
+def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_file=None,progress=None):
+    def stage(name):
+        if progress is not None: progress(name)
+    stage("input_validation")
     end=validate(meta)
     v=probe(d,"video.mp4","mov"); a=probe(d,"voice.mp3","mp3")
     ds=float(v["format"]["duration"]); da=float(a["format"]["duration"])
@@ -164,12 +168,15 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
     tempo=max(1.,(da+.08)/ds)
     if tempo>1.55: raise ValueError("narration too long for picture")
     duration=ds
+    stage("caption_prepare")
     (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
     if original_bed_file is not None:
+        stage("original_bed_validate")
         if original_bed_models is not None or original_bed_file != d/"original-bed.wav":
             raise ValueError("original bed selection")
         _wav(original_bed_file,duration)
         import shutil
+        stage("original_bed_copy")
         shutil.copyfile(original_bed_file,d/"bed.wav")
     elif original_bed_models is not None:
         prepare_original_bed(d,duration,models=original_bed_models)
@@ -179,6 +186,7 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
     logo=Path(__file__).with_name("radin-studio-watermark.png")
     placement=corner_geometry(w,h)
     logo_width,logo_height,right,top=placement
+    stage("logo_preflight")
     protected=corner_protection(d,logo,w,h,placement)
     # Position is fixed; a busy corner temporarily hides the logo rather than covering text.
     protection=":enable='not("+"+".join(f"between(n,{a},{b})" for a,b in protected)+")'" if protected else ""
@@ -188,6 +196,7 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
            f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            f"[2:a]aresample=48000,volume={bed_gain}[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
+    stage("encode")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",
                     "-protocol_whitelist","file","-f","mp3","-i","voice.mp3","-protocol_whitelist","file","-f","wav","-i","bed.wav",
                     "-protocol_whitelist","file","-f","image2","-i",str(logo),
@@ -196,8 +205,10 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
                     "-movflags","+faststart","-t",str(duration),"output.mp4"],cwd=d,check=True,timeout=encode_timeout,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     out=d/"output.mp4"
+    stage("output_validation")
     report=probe(d,"output.mp4","mov")
     if abs(float(report["format"]["duration"])-ds)>.045: raise ValueError("output duration")
     if not 0<out.stat().st_size<=39*MIB or {s.get("codec_name") for s in report["streams"]}!={"h264","aac"}:
         raise ValueError("output contract")
     return out
+
