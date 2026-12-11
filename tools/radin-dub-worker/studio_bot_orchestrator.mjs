@@ -1,4 +1,4 @@
-import {getStudioDraft,studioPacket,toStudioWordGroups} from "./studio_bot_contract.mjs";
+import {getStudioDraft,studioPacket,toStudioNarration} from "./studio_bot_contract.mjs";
 
 // A delivery receipt is independent of audio and output storage. The caller must implement
 // compare-and-set locks durably. A failed render may be resumed from cached audio only.
@@ -23,8 +23,9 @@ export async function makeStudioPreview({
       voice=await generate(d);
       if(await receipts.saveAudio(approved,voice)!==true)throw Error("studio_audio_save_unconfirmed");
     }
-    const groups=toStudioWordGroups(voice.cues);
-    const packet=studioPacket(source,voice.audio,groups,approved.topic);
+    const sourceSegments=job.subtitle_edits?.segments||job.transcript?.segments;
+    const narration=toStudioNarration(voice.cues,sourceSegments,Number(job.duration));
+    const packet=studioPacket(source,voice.audio,narration.groups,approved.topic,narration.speech);
     if(await receipts.claimRender(approved)!==true)throw Error("studio_render_already_pending");
     try{
       output=await render(packet);

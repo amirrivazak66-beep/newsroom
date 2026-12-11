@@ -19,21 +19,40 @@ class StudioWords(unittest.TestCase):
         p["groups"][0][1][1]=160
         with self.assertRaises(ValueError):s.validate(p)
 
-    def test_shorter_narration_stretches_voice_and_caption_timeline(self):
+    def test_narration_keeps_voice_pace_and_follows_source_dialogue_windows(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:
             d=Path(root)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=360x640:duration=2:rate=25","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
-            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=1000:duration=1","-c:a","libmp3lame","voice.mp3"],cwd=d,check=True)
-            tempo=s.narration_tempo(1.,2.)
-            self.assertAlmostEqual(tempo,.54,places=2)
-            self.assertEqual(s.atempo_chain(tempo),"atempo=0.54000000")
-            meta={"topic":"sports","groups":[[["آزمایش",100,900]]]}
-            s.render(d,meta)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=1000:duration=1.5","-c:a","libmp3lame","voice.mp3"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=220:duration=2","-ac","2","-ar","44100","-c:a","pcm_s16le","original-bed.wav"],cwd=d,check=True)
+            meta={"topic":"sports","groups":[[["گفتار",250,650]],[["ادامه",1150,1550]]],
+                  "speech":[[0,500,200,850],[800,1300,1100,1900]]}
+            self.assertEqual(s.narration_tempo(.9,2.),1.)
+            graph,timeline=s.narration_audio_filter(meta,1.5,2.)
+            self.assertEqual(timeline,[(0,500,200,500),(800,1300,1100,500)])
+            self.assertNotIn("atempo",graph)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","anullsrc=r=44100:cl=mono:d=2",
+                "-f","lavfi","-i","sine=frequency=1000:duration=1.5","-filter_complex",graph+";[voice_timeline]apad=whole_dur=2[out]",
+                "-map","[out]","-t","2","-ar","8000","-ac","1","-f","s16le","voice-timeline.raw"],cwd=d,check=True)
+            raw=(d/"voice-timeline.raw").read_bytes()
+            def rms(start,end):
+                samples=struct.unpack("<"+"h"*(len(raw)//2),raw)
+                chunk=samples[round(start*8000):round(end*8000)]
+                return (sum(value*value for value in chunk)/len(chunk))**.5
+            self.assertLess(rms(.05,.15),50)
+            self.assertGreater(rms(.30,.40),500)
+            self.assertLess(rms(.80,.95),50)
+            self.assertGreater(rms(1.20,1.30),500)
+            self.assertLess(rms(1.75,1.85),50)
+            s.render(d,meta,original_bed_file=d/"original-bed.wav")
+            subprocess.run(["ffmpeg","-v","error","-i","output.mp4","-vn","-ac","1","-ar","8000","-f","s16le","rendered-audio.raw"],cwd=d,check=True)
+            rendered=struct.unpack("<"+"h"*((d/"rendered-audio.raw").stat().st_size//2),(d/"rendered-audio.raw").read_bytes())
+            music_gap=rendered[round(.9*8000):round(1.0*8000)]
+            self.assertGreater((sum(value*value for value in music_gap)/len(music_gap))**.5,300)
             captions=(d/"captions.ass").read_text()
-            actual_duration=float(s.probe(d,"voice.mp3","mp3")["format"]["duration"])
-            actual_tempo=s.narration_tempo(actual_duration,2.)
-            self.assertIn(s.stamp(900/actual_tempo),captions)
+            self.assertIn(s.stamp(250),captions)
+            self.assertIn(s.stamp(1150),captions)
             self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
 
     def test_longer_narration_does_not_change_source_duration_rate_or_geometry(self):
@@ -42,11 +61,12 @@ class StudioWords(unittest.TestCase):
             d=Path(root)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=360x640:duration=2:rate=25","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=2.6","voice.mp3"],cwd=d,check=True)
-            meta={"topic":"sports","groups":[[["آزمایش",1800,2200],["آخر",2250,2540]]]}
+            meta={"topic":"sports","groups":[[["آزمایش",0,200],["آخر",1500,1900]]],
+                  "speech":[[1800,2200,0,700],[2200,2540,1500,2000]]}
             s.render(d,meta)
             prob=lambda name:json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,r_frame_rate,nb_frames,duration","-of","json",name],cwd=d))["streams"][0]
             self.assertEqual(prob("output.mp4"),prob("video.mp4"))
-            self.assertNotIn("0:00:02.54",(d/"captions.ass").read_text())
+            self.assertIn("0:00:01.90",(d/"captions.ass").read_text())
 
     def test_logo_is_suppressed_only_when_it_would_cover_foreground(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")

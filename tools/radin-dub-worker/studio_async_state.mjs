@@ -24,7 +24,7 @@ export async function driveStudioAsync({row,now=Date.now(),ready,readManifest,ca
  let code;
  try{code=await dispatch(source);}catch{code=0;}
  if(code===400||code===401||code===403||code===422){
-  await cas(locked,{state:"studio_async_render_rejected",worker_code:code});return "rejected";
+  await cas(locked,{state:"studio_async_render_rejected",worker_code:code});return code===422?"timing_rejected":"rejected";
  }
  if(code===429||code===503)await cas(locked,{state:"studio_async_waiting",not_before:now+BUSY});
  else await cas(locked,{state:"studio_async_waiting"});

@@ -42,3 +42,9 @@ test("cron cannot re-dispatch while a slow legitimate render is still running",a
  const x=fixture();assert.equal(await x.step(),"dispatched");x.tick(251000);
  assert.equal(await x.step(),"waiting");assert.equal(x.stats().posts,1);
 });
+test("renderer rejects a line that cannot fit its source dialogue window without resynthesis",async()=>{
+ const x=fixture({dispatch:async()=>422});
+ assert.equal(await x.step(),"timing_rejected");
+ assert.equal(x.stats().state.state,"studio_async_render_rejected");
+ assert.equal(x.stats().state.worker_code,422);
+});

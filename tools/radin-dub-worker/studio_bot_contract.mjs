@@ -21,32 +21,49 @@ export function getStudioDraft(job,item) {
   if(!lines.some(x=>/[آ-ی]/u.test(x)))err("studio_not_persian");
   return {lines,text,characters:length(text),revision:job.source_revision,style:job.style_revision};
 }
-export function toStudioWordGroups(cues) {
-  const result=[]; let last=0;
-  if(!Array.isArray(cues)||!cues.length)throw Error("studio_missing_timing");
-  for(const cue of cues){
+export function toStudioNarration(cues,sourceSegments,videoDuration) {
+  const result=[],speech=[]; let last=0,lastSourceEnd=0,lastAudioEnd=0;
+  if(!Array.isArray(cues)||!cues.length||!Array.isArray(sourceSegments)||
+     sourceSegments.length!==cues.length||!Number.isFinite(videoDuration)||videoDuration<1||videoDuration>60)
+    throw Error("studio_missing_source_timing");
+  for(let index=0;index<cues.length;index++){
+    const cue=cues[index],segment=sourceSegments[index];
+    const audioStart=cue?.startMs,audioEnd=cue?.endMs;
+    const targetStart=Math.round(Number(segment?.start)*1000),targetEnd=Math.round(Number(segment?.end)*1000);
+    const nextStart=index+1<sourceSegments.length?Math.round(Number(sourceSegments[index+1]?.start)*1000):Math.round(videoDuration*1000);
+    if(!Number.isInteger(audioStart)||!Number.isInteger(audioEnd)||audioStart<lastAudioEnd||audioStart<0||audioEnd<=audioStart||
+       !Number.isInteger(targetStart)||!Number.isInteger(targetEnd)||targetStart<lastSourceEnd||targetStart<0||targetEnd<=targetStart||
+       targetEnd>videoDuration*1000+2||targetStart+(audioEnd-audioStart)>nextStart)
+      throw Error("studio_narration_line_overflow");
+    const offset=targetStart-audioStart;
+    speech.push([audioStart,audioEnd,targetStart,targetEnd]);
     let group=[];
     if(!Array.isArray(cue.words)||!cue.words.length)throw Error("studio_missing_timing");
     for(const word of cue.words){
-      const text=word.text.replace(/\.(?=$)/u,"");
-      const a=word.startMs,b=word.endMs;
+      const text=word.text;
+      const a=word.startMs+offset,b=word.endMs+offset;
       if(!text||forbidden.test(text)||/\s/u.test(text)||length(text)>18||!Number.isInteger(a)||!Number.isInteger(b)||
-         a<last||b-a<20||b>90000)throw Error("studio_timing");
+         a<last||b-a<20||b>60000||word.startMs<audioStart||word.endMs>audioEnd)throw Error("studio_timing");
       if(group.length===2||group.reduce((n,w)=>n+length(w[0]),0)+length(text)>24){
         result.push(group);group=[];
       }
       group.push([text,a,b]);last=b;
     }
     if(group.length)result.push(group);
+    lastAudioEnd=audioEnd;lastSourceEnd=targetEnd;
   }
   if(result.length>100)throw Error("studio_timing");
-  return result;
+  return {groups:result,speech};
 }
-export function studioPacket(video,audio,groups,topic="general") {
+export function toStudioWordGroups(cues) {
+  const normalized=cues?.map(c=>({...c,startMs:c.startMs??c.words?.[0]?.startMs,endMs:c.endMs??c.words?.at(-1)?.endMs}));
+  return toStudioNarration(normalized,normalized?.map(c=>({start:c.startMs/1000,end:c.endMs/1000})),60).groups;
+}
+export function studioPacket(video,audio,groups,topic="general",speech) {
   if(!(video instanceof Uint8Array)||!(audio instanceof Uint8Array)||video.length<32||video.length>20*mib||
      audio.length<1000||audio.length>2*mib||String.fromCharCode(...video.subarray(4,8))!=="ftyp")
     throw Error("studio_media");
-  const meta=new TextEncoder().encode(JSON.stringify({groups,topic}));
+  const meta=new TextEncoder().encode(JSON.stringify({groups,topic,...(speech?{speech}:{})}));
   if(meta.length>48*1024)throw Error("studio_metadata");
   const header=new Uint8Array(8), dv=new DataView(header.buffer);
   dv.setUint32(0,meta.length);dv.setUint32(4,audio.length);
