@@ -131,6 +131,33 @@ Deno.serve(async req=>{
    try{if(await getLock("synthesis")&&!await getLock(deliveryLock))state="studio_render_waiting";}
    catch{return J({error:"studio_status_unavailable"},503);}
   }
+  if(state==="studio_narration_line_overflow"){
+   try{
+    const voiceStore=db.storage.from(audioBucket), videoStore=db.storage.from(videoBucket);
+    const manifestBlob=await studioReadObject(voiceStore,base+"/voice.json");
+    let cachedVoiceReady=false;
+    if(manifestBlob){
+     const manifest=JSON.parse(await manifestBlob.text());
+     if(Number.isInteger(manifest.parts)&&manifest.parts>=1&&manifest.parts<=6&&Array.isArray(manifest.cues)){
+      cachedVoiceReady=true;
+      for(let i=0;i<manifest.parts;i++){
+       const part=await studioReadObject(voiceStore,base+"/voice-"+i+".json");
+       if(!part){cachedVoiceReady=false;break;}
+       const chunk=JSON.parse(await part.text());
+       if(typeof chunk.data!=="string"||!chunk.data.length||chunk.data.length>600000){cachedVoiceReady=false;break;}
+      }
+     }
+    }
+    const [bed,outputs,synthesis,render,delivery]=await Promise.all([
+     bedReady(),videoStore.list(base,{search:artifact,limit:5}),
+     getLock("synthesis"),getLock(renderLock),getLock(deliveryLock)
+    ]);
+    if(outputs.error)return J({error:"studio_status_unavailable"},503);
+    const currentOutput=outputs.data?.some(entry=>entry.name===artifact&&entry.id);
+    if(cachedVoiceReady&&bed&&!currentOutput&&synthesis&&!render&&!delivery)
+     state="studio_render_waiting";
+   }catch{return J({error:"studio_status_unavailable"},503);}
+  }
   if(state==="delivered"){
    try{
     const outputs=await db.storage.from(videoBucket).list(base,{search:artifact,limit:5});
