@@ -135,7 +135,7 @@ Deno.serve(async req=>{
    try{
     const voiceStore=db.storage.from(audioBucket), videoStore=db.storage.from(videoBucket);
     const manifestBlob=await studioReadObject(voiceStore,base+"/voice.json");
-    let cachedVoiceReady=false;
+    let cachedVoiceReady=false,cachedVoiceTimingReady=false;
     if(manifestBlob){
      const manifest=JSON.parse(await manifestBlob.text());
      if(Number.isInteger(manifest.parts)&&manifest.parts>=1&&manifest.parts<=6&&Array.isArray(manifest.cues)){
@@ -146,6 +146,15 @@ Deno.serve(async req=>{
        const chunk=JSON.parse(await part.text());
        if(typeof chunk.data!=="string"||!chunk.data.length||chunk.data.length>600000){cachedVoiceReady=false;break;}
       }
+      if(cachedVoiceReady){
+       try{
+        const sourceSegments=live.job.subtitle_edits?.segments||live.job.transcript?.segments;
+        toStudioNarration(manifest.cues,sourceSegments,Number(live.job.duration));
+        cachedVoiceTimingReady=true;
+       }catch(e){
+        if(lockable(String(e?.message||""))!=="studio_narration_line_overflow")throw e;
+       }
+      }
      }
     }
     const [bed,outputs,synthesis,render,delivery]=await Promise.all([
@@ -154,8 +163,10 @@ Deno.serve(async req=>{
     ]);
     if(outputs.error)return J({error:"studio_status_unavailable"},503);
     const currentOutput=outputs.data?.some(entry=>entry.name===artifact&&entry.id);
-    if(cachedVoiceReady&&bed&&!currentOutput&&synthesis&&!render&&!delivery)
-     state="studio_render_waiting";
+    if(cachedVoiceReady&&bed&&!currentOutput&&synthesis&&!render&&!delivery){
+     if(cachedVoiceTimingReady)state="studio_render_waiting";
+     else return J({error:"studio_text_too_long"},409);
+    }
    }catch{return J({error:"studio_status_unavailable"},503);}
   }
   if(state==="delivered"){
@@ -173,6 +184,18 @@ Deno.serve(async req=>{
  const {job,item,d}=live;
  const aud=db.storage.from(audioBucket), vid=db.storage.from(videoBucket), beds=db.storage.from(bedBucket);
  const bedPath=base+"/"+bedName;
+ if(x.action==="run"&&lastResult.data?.details?.state==="studio_narration_line_overflow"){
+  try{
+   const cached=await studioReadObject(aud,base+"/voice.json");
+   if(!cached)return J({error:"studio_audio_incomplete"},409);
+   const manifest=parseCachedStudioManifest(cached);
+   const sourceSegments=job.subtitle_edits?.segments||job.transcript?.segments;
+   toStudioNarration(manifest.cues,sourceSegments,Number(job.duration));
+  }catch(e){
+   const code=lockable(String(e?.message||""));
+   return J({error:code==="studio_narration_line_overflow"?"studio_text_too_long":"studio_audio_incomplete"},409);
+  }
+ }
  if(x.action==="resume"){
   const result=await db.from("bot_activity").select("details").eq("id",stateId).maybeSingle();
   if(result.error||!result.data||![...ASYNC_STATES,...bedStates].includes(result.data.details?.state)||result.data.details?.job_id!==id||
