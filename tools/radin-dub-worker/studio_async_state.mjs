@@ -34,6 +34,7 @@ export async function driveStudioAsync({row,now=Date.now(),ready,readManifest,ca
 export async function parseCachedStudioManifest(file){
  let m;
  try{m=JSON.parse(await file.text());}catch{throw Error("studio_audio_manifest");}
- if(!Number.isInteger(m?.parts)||m.parts<1||m.parts>6||!Array.isArray(m.cues))throw Error("studio_audio_manifest");
+ if(!Number.isInteger(m?.parts)||m.parts<1||m.parts>6||!Array.isArray(m.cues)||m.cues.length<1||m.cues.length>70||
+   (m.alignmentMode!==undefined&&!['line-v0','speech-unit-v1'].includes(m.alignmentMode)))throw Error("studio_audio_manifest");
  return m;
 }

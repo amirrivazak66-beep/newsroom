@@ -14,7 +14,10 @@ function harness(workerStatus,workerError,override={}){
  async maybeSingle(){if(table==='video_persian_jobs')return {data:{actor_id:actor,source_path:sourcePath,duration:37,item_id:'n'}};if(table==='news_items')return {data:{id:'n'}};const row=rows.get(key);if(!patch)return {data:row};if(JSON.stringify(row?.details)!==details)return {data:null};rows.set(key,{...row,...patch});return {data:{id:key}};},
  async insert(row){if(rows.has(row.id))return {error:true};rows.set(row.id,row);return {};},async upsert(row){rows.set(row.id,row);return {};}
  };}};
- runInNewContext(source,{Deno:{serve:f=>handler=f,env:{get:k=>({...cfg,...override})[k]}},EdgeRuntime:{waitUntil:p=>pending.push(p)},createClient:()=>client,getStudioDraft:()=>({revision:1,style:'studio',text:'تست',characters:3}),ASYNC_STATES:[],Response,URL,TextEncoder,AbortSignal,crypto:webcrypto,console,fetch:async(url,params)=>{fetches.push({url,...params});return new Response(JSON.stringify({error:workerError}),{status:workerStatus});}});
+ runInNewContext(source,{Deno:{serve:f=>handler=f,env:{get:k=>({...cfg,...override})[k]}},EdgeRuntime:{waitUntil:p=>pending.push(p)},createClient:()=>client,
+  getStudioDraft:()=>({revision:1,style:'studio',text:'تست',characters:3,lines:['تست']}),
+  buildStudioSpeechPlan:()=>override._speechPlan||({durationMs:37000,sourceLineCount:1,units:[{index:0,lineIndexes:[0],firstLine:1,lastLine:1,startMs:0,endMs:1000,windowEndMs:37000,windowMs:37000,text:'تست',sourceText:'test',estimatedDurationMs:500}],issues:[]}),
+  toStudioNarration:()=>({groups:[],speech:[]}),ASYNC_STATES:[],Response,URL,TextEncoder,AbortSignal,crypto:webcrypto,console,fetch:async(url,params)=>{fetches.push({url,...params});return new Response(JSON.stringify({error:workerError}),{status:workerStatus});}});
  async function call(action,extra={}){const r=await handler(new Request('https://test.invalid',{method:'POST',headers:{authorization:'Bearer '+service,'x-radin-telegram-secret':secret},body:JSON.stringify({action,id,actor,music:'original',...extra})}));return {status:r.status,...await r.json()};}
  return {call,fetches,ready:()=>bedReady=true,flush:()=>Promise.all(pending.splice(0)),state:()=>[...rows.values()].find(r=>r.event_type==='radin_studio_private_result')?.details};
 }
@@ -36,4 +39,13 @@ test('definite rejection stops before synthesis; shared worker credential is ref
  assert.equal(h.state().state,'studio_original_bed_failed');
  assert.equal(h.fetches.length,2);
  assert.equal((await harness(202,null,{RADIN_ORIGINAL_BED_WORKER_TOKEN:render}).call('offer')).status,503);
+});
+test('narration preflight stops before bed extraction or provider work',async()=>{
+ const plan={durationMs:37000,sourceLineCount:1,units:[{index:0,lineIndexes:[0],firstLine:1,lastLine:1,startMs:0,endMs:400,windowEndMs:400,windowMs:400,text:'جمله بلند',sourceText:'short',estimatedDurationMs:1800}],
+  issues:[{firstLine:1,lastLine:1,estimatedDurationMs:1800,availableMs:400}]};
+ const h=harness(202,null,{_speechPlan:plan}),offer=await h.call('offer');
+ assert.equal(offer.state,'studio_narration_review_required');assert.deepEqual(offer.review_lines,[1]);
+ const run=await h.call('run',{token:offer.token});
+ assert.equal(run.status,409);assert.equal(run.error,'studio_narration_review_required');
+ assert.equal(h.fetches.length,0);assert.notEqual(h.state()?.state,'studio_bed_queued');
 });

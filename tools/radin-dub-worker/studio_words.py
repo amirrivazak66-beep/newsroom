@@ -26,7 +26,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 RULE=r"{\an7\pos(286,1195)\p1\bord0\shad0\1c&H0038CFFF&\alpha&H20&\fad(100,160)}m 3 0 l 145 0 b 149 0 149 5 145 5 l 3 5 b -1 5 -1 0 3 0"
 BAD=re.compile(r"[{}\\<>\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069\s]")
 def validate(meta, preview=False):
-    if not isinstance(meta,dict) or set(meta)!={"topic","groups"} or not isinstance(meta["topic"],str) or meta["topic"] not in TOPICS:
+    if not isinstance(meta,dict) or set(meta) not in ({"topic","groups"},{"topic","groups","speech"}) or not isinstance(meta["topic"],str) or meta["topic"] not in TOPICS:
         raise ValueError("metadata")
     prior=0; count=0
     groups=meta["groups"]
@@ -41,6 +41,19 @@ def validate(meta, preview=False):
                 raise ValueError("timing")
             prior=end
     if count>(1200 if preview else 300): raise ValueError("words")
+    speech=meta.get("speech")
+    if speech is not None:
+        if not isinstance(speech,list) or not 1<=len(speech)<=70: raise ValueError("speech")
+        last_audio_end=last_target_end=-1
+        for cue in speech:
+            if not isinstance(cue,list) or len(cue)!=4 or any(type(value)!=int for value in cue):
+                raise ValueError("speech cue")
+            audio_start,audio_end,target_start,target_end=cue
+            if (not 0<=audio_start<audio_end<=90000 or audio_end-audio_start<20 or
+                not 0<=target_start<target_end<=60000 or target_start<last_target_end or
+                audio_start<last_audio_end):
+                raise ValueError("speech timing")
+            last_audio_end,last_target_end=audio_end,target_end
     return prior
 
 def read_exact(reader,n):
@@ -90,6 +103,45 @@ def captions(meta,duration,preview=False,*,timing_scale=1.):
             events.append(f"Dialogue: 0,{stamp(a*timing_scale)},{stamp(b*timing_scale)},Studio,,0,0,0,,{{\\an2\\pos(360,1167)\\xshad0\\yshad10}}"+msg)
     events.append(f"Dialogue: 1,0:00:00.00,{stamp(round(duration*1000))},Studio,,0,0,0,,"+RULE)
     return HEAD+"\n".join(events)+"\n"
+
+def narration_tempo(voice_duration,source_duration):
+    if (not math.isfinite(voice_duration) or not math.isfinite(source_duration) or
+        voice_duration<=0 or source_duration<=0 or voice_duration>90 or source_duration>60):
+        raise ValueError("narration cannot fit source duration")
+    return 1.0
+
+def narration_audio_filter(meta,voice_duration,source_duration):
+    validate(meta)
+    narration_tempo(voice_duration,source_duration)
+    speech=meta.get("speech")
+    if not speech:
+        if voice_duration>source_duration+.12:
+            raise ValueError("narration cannot fit source duration")
+        return "[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[voice_timeline]",[]
+    if speech[-1][3]>round(source_duration*1000)+2:
+        raise ValueError("source speech timing exceeds video")
+    timeline=[];cursor=0
+    for index,(audio_start,audio_end,target_start,target_end) in enumerate(speech):
+        next_start=speech[index+1][2] if index+1<len(speech) else round(source_duration*1000)
+        duration=audio_end-audio_start
+        if audio_end>voice_duration*1000+120 or target_start<cursor or target_start+duration>next_start:
+            raise ValueError("narration line does not fit source dialogue window")
+        timeline.append((audio_start,audio_end,target_start,duration))
+        cursor=target_start+duration
+    outputs=len(timeline)
+    labels="".join(f"[voice_src{i}]" for i in range(outputs))
+    filters=[f"[1:a]asplit={outputs}{labels}"]
+    parts=[];cursor=0
+    for index,(audio_start,audio_end,target_start,duration) in enumerate(timeline):
+        gap=target_start-cursor
+        if gap:
+            filters.append(f"anullsrc=r=48000:cl=stereo:d={gap/1000:.3f}[voice_gap{index}]")
+            parts.append(f"[voice_gap{index}]")
+        filters.append(f"[voice_src{index}]atrim=start={audio_start/1000:.3f}:end={audio_end/1000:.3f},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[voice_seg{index}]")
+        parts.append(f"[voice_seg{index}]")
+        cursor=target_start+duration
+    filters.append("".join(parts)+f"concat=n={len(parts)}:v=0:a=1[voice_timeline]")
+    return ";".join(filters),timeline
 
 def probe(d,name,fmt):
     result=subprocess.run(["ffprobe","-v","error","-f",fmt,"-protocol_whitelist","file","-show_entries",
@@ -159,12 +211,11 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
     w,h=videos[0]["width"],videos[0]["height"]
     if not (2<=w<=1920 and 2<=h<=1920 and w*h<=2073600 and w%2==h%2==0 and 0.45<=w/h<=0.9):
         raise ValueError("vertical source")
-    # Keep the source picture's original cadence and duration. Fit the narration,
-    # not the video, and apply the same time map to the word highlighting.
-    tempo=max(1.,(da+.08)/ds)
-    if tempo>1.55: raise ValueError("narration too long for picture")
+    # Keep the source picture and approved TTS pace. Place each cue only inside
+    # its original dialogue window; never stretch the voice or change video time.
+    voice_filter,_=narration_audio_filter(meta,da,ds)
     duration=ds
-    (d/"captions.ass").write_text(captions(meta,duration,timing_scale=1/tempo),encoding="utf-8")
+    (d/"captions.ass").write_text(captions(meta,duration),encoding="utf-8")
     if original_bed_file is not None:
         if original_bed_models is not None or original_bed_file != d/"original-bed.wav":
             raise ValueError("original bed selection")
@@ -185,7 +236,7 @@ def render(d,meta,*,encode_timeout=100,original_bed_models=None,original_bed_fil
     graph=(f"[3:v]{CORNER_CROP},scale={logo_width}:{logo_height},format=rgba,colorchannelmixer=aa=0.75[logo];"
            f"[0:v][logo]overlay=x=main_w-overlay_w-{right}:y={top}:format=auto{protection},"
            "ass=captions.ass,format=yuv420p[v];"
-           f"[1:a]atempo={tempo:.8f},aresample=48000,volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
+           f"{voice_filter};[voice_timeline]volume=1.28,alimiter=limit=0.85:level=false:latency=true,apad=whole_dur={duration},asplit=2[voice][side];"
            f"[2:a]aresample=48000,volume={bed_gain}[bed];[bed][side]sidechaincompress=threshold=0.04:ratio=4:attack=24:release=280[duck];"
            "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.86:level=false:latency=true[a]")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-threads","1","-protocol_whitelist","file","-f","mov","-i","video.mp4",

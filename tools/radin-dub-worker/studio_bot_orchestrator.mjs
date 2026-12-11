@@ -1,4 +1,4 @@
-import {getStudioDraft,studioPacket,toStudioWordGroups} from "./studio_bot_contract.mjs";
+import {buildStudioSpeechPlan,getStudioDraft,studioPacket,toStudioNarration} from "./studio_bot_contract.mjs";
 
 // A delivery receipt is independent of audio and output storage. The caller must implement
 // compare-and-set locks durably. A failed render may be resumed from cached audio only.
@@ -6,6 +6,7 @@ export async function makeStudioPreview({
   job,item,approved,voiceId,readSource,receipts,generate,render,send
 }){
   const d=getStudioDraft(job,item);
+  const plan=buildStudioSpeechPlan(d.lines,job.transcript?.segments,job.subtitle_edits?.segments,Number(job.duration));
   if(!approved||approved.text!==d.text||approved.revision!==d.revision||approved.style!==d.style||
     approved.voiceId!==voiceId||approved.free!==true||approved.private!==true||
     !Number.isInteger(approved.maxCharacters)||approved.maxCharacters<d.characters)
@@ -19,12 +20,20 @@ export async function makeStudioPreview({
   if(!output){
     let voice=await receipts.getAudio(approved);
     if(!voice){
+      if(plan.issues.length){
+        const error=Error("studio_narration_review_required");
+        error.reviewLines=plan.issues.flatMap(issue=>Array.from({length:issue.lastLine-issue.firstLine+1},(_,i)=>issue.firstLine+i));
+        throw error;
+      }
       if(await receipts.claimSynthesis(approved)!==true)throw Error("studio_synthesis_unconfirmed");
-      voice=await generate(d);
+      const narrationLines=plan.units.map(unit=>unit.text);
+      const narrationText=narrationLines.join("\n");
+      voice=await generate({...d,lines:narrationLines,text:narrationText,characters:Array.from(narrationText).length,
+        alignmentMode:"speech-unit-v1"});
       if(await receipts.saveAudio(approved,voice)!==true)throw Error("studio_audio_save_unconfirmed");
     }
-    const groups=toStudioWordGroups(voice.cues);
-    const packet=studioPacket(source,voice.audio,groups,approved.topic);
+    const narration=toStudioNarration(voice.cues,plan,Number(job.duration));
+    const packet=studioPacket(source,voice.audio,narration.groups,approved.topic,narration.speech);
     if(await receipts.claimRender(approved)!==true)throw Error("studio_render_already_pending");
     try{
       output=await render(packet);

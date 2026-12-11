@@ -1,8 +1,7 @@
 import {readStudioVideoMetadata,guardStudioFrame,studioVideoMatchesReceipt} from "./studio_video_info.mjs";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import {getStudioDraft} from "./studio_bot_contract.mjs";
+import {buildStudioSpeechPlan,getStudioDraft,toStudioNarration} from "./studio_bot_contract.mjs";
 import {makeStudioPreview} from "./studio_bot_orchestrator.mjs";
-import {toStudioWordGroups} from "./studio_bot_contract.mjs";
 import {ASYNC_STATES,driveStudioAsync,parseCachedStudioManifest} from "./studio_async_state.mjs";
 import {MARD_MODEL,synthesizeApprovedFreeVoice} from "./radin-mard-provider.mjs";
 const J=(b,n=200)=>Response.json(b,{status:n,headers:{"cache-control":"no-store"}});
@@ -48,6 +47,7 @@ Deno.serve(async req=>{
  const text=await req.text();if(text.length>200)return J({error:"invalid_request"},400);
  let x;try{x=JSON.parse(text);}catch{return J({error:"invalid_request"},400);}
  const db=createClient(url,service,{auth:{persistSession:false}});
+ const aud=db.storage.from(audioBucket);
  if(!key||!bot||renderToken.length<32||!/^[a-z0-9]{12,32}$/i.test(voiceId))return J({error:"studio_not_configured"},503);
  if(x.action==="readiness"){
   try{
@@ -74,11 +74,13 @@ Deno.serve(async req=>{
  const verifiedActor=await db.from("video_persian_jobs").select("actor_id").eq("id",env("RADIN_STUDIO_OWNER_REFERENCE_JOB")||"b1523518-da33-4750-9232-6f58f6c2954c").maybeSingle();
  if(verifiedActor.error||String(verifiedActor.data?.actor_id||"")!==actor)return J({error:"studio_private_owner_only"},403);
  const load=async()=>{
-  const j=await db.from("video_persian_jobs").select("id,actor_id,item_id,duration,state,source_path,source_kind,source_revision,style_revision,rendered_style_revision,translation,subtitle_edits").eq("id",id).eq("actor_id",actor).maybeSingle();
+  const j=await db.from("video_persian_jobs").select("id,actor_id,item_id,duration,state,source_path,source_kind,source_revision,style_revision,rendered_style_revision,translation,transcript,subtitle_edits").eq("id",id).eq("actor_id",actor).maybeSingle();
   if(j.error||!j.data)throw Error("studio_job_unavailable");
   const i=await db.from("news_items").select("id,telegram_chat_id,editorial_revision,publication_state,scheduled_at,published,review_status").eq("id",j.data.item_id).eq("telegram_chat_id",actor).maybeSingle();
   if(i.error||!i.data)throw Error("studio_job_unavailable");
-  return {job:j.data,item:i.data,d:getStudioDraft(j.data,i.data)};
+  const d=getStudioDraft(j.data,i.data);
+  const plan=buildStudioSpeechPlan(d.lines,j.data.transcript?.segments,j.data.subtitle_edits?.segments,Number(j.data.duration));
+  return {job:j.data,item:i.data,d,plan};
  };
  let live,quote,base;
  try{
@@ -89,6 +91,11 @@ Deno.serve(async req=>{
   base="private-studio/"+actor+"/"+id+"/"+revisionHash.slice(0,24);
  }catch(e){return J({error:lockable(String(e?.message||""))},409);}
  const idFor=async(s)=>toID(await sha(base+"/"+s));
+ const hasSavedAudio=async()=>{
+  const result=await aud.list(base,{search:"voice.json",limit:5});
+  if(result.error||!Array.isArray(result.data))throw Error("studio_storage_read_unavailable");
+  return result.data.some(entry=>entry.name==="voice.json"&&entry.id);
+ };
  const stateId=await idFor("result");
  const audit=async(state,data={})=>db.from("bot_activity").upsert({
    id:stateId,event_type:"radin_studio_private_result",actor,details:{state,job_id:id,checked_at:new Date().toISOString(),...(wantsOriginal?{music:"original"}:{}),...data},item_id:live.item.id
@@ -119,10 +126,18 @@ Deno.serve(async req=>{
    try{if(await getLock("synthesis")&&!await getLock("delivery"))state="studio_render_waiting";}
    catch{return J({error:"studio_status_unavailable"},503);}
   }
-  return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state});
+  let cachedAudio;try{cachedAudio=await hasSavedAudio();}catch{return J({error:"studio_storage_read_unavailable"},503);}
+  let reviewLines=Array.isArray(res.data?.details?.review_lines)?res.data.details.review_lines:[];
+  if(state.startsWith("studio_narration_review_required"))state="studio_narration_review_required";
+  if(state==="ready"&&live.plan.issues.length&&!cachedAudio){
+   state="studio_narration_review_required";
+   reviewLines=[...new Set(live.plan.issues.flatMap(issue=>Array.from({length:issue.lastLine-issue.firstLine+1},(_,i)=>issue.firstLine+i)))];
+  }else if(state==="ready"&&cachedAudio)state="studio_saved_audio_check";
+  return J({text:live.d.text,characters:live.d.characters,duration:Number(live.job.duration),token:quote,state,
+    ...(reviewLines.length?{review_lines:reviewLines}:{}),...(cachedAudio?{cached_audio:true}:{})});
  }
- const {job,item,d}=live;
- const aud=db.storage.from(audioBucket), vid=db.storage.from(videoBucket), beds=db.storage.from(bedBucket);
+ const {job,item,d,plan}=live;
+ const vid=db.storage.from(videoBucket), beds=db.storage.from(bedBucket);
  const bedPath=base+"/"+bedName;
  const bedReady=async()=>{
   const result=await beds.list(base,{search:bedName,limit:5});
@@ -239,7 +254,8 @@ Deno.serve(async req=>{
     Promise.all(Array.from({length:manifest.parts},(_,i)=>aud.createSignedUrl(base+"/voice-"+i+".json",900)))
    ]);
    if(video.error||output.error||parts.some(v=>v.error))throw Error("studio_signed_assets_unavailable");
-   const meta={topic:String(result.data.details?.topic||"general"),groups:toStudioWordGroups(manifest.cues)};
+   const narration=toStudioNarration(manifest.cues,plan,Number(job.duration));
+   const meta={topic:String(result.data.details?.topic||"general"),groups:narration.groups,speech:narration.speech};
    const bed=wantsOriginal?await beds.createSignedUrl(bedPath,900):null;
    if(wantsOriginal&&(bed?.error||!bed?.data?.signedUrl))throw Error("studio_bed_storage_unavailable");
    const payload={video:video.data.signedUrl,destination:output.data.signedUrl,voice_parts:parts.map(z=>z.data.signedUrl),key:base,meta,...(bed?{original_bed:bed.data.signedUrl}:{})};
@@ -249,12 +265,29 @@ Deno.serve(async req=>{
   const work=async()=>{
    try{const outcome=await driveStudioAsync({row:result.data,ready:async()=>!!(output=await existing()),readManifest:async()=>{
      const f=await studioReadObject(aud,base+"/voice.json");if(!f)return null;
-     return parseCachedStudioManifest(f);},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
+     const manifest=await parseCachedStudioManifest(f);
+     const narration=toStudioNarration(manifest.cues,plan,Number(job.duration));
+     if(manifest.alignmentMode==="speech-unit-v1"&&manifest.cues.length!==plan.units.length)throw Error("studio_audio_manifest");
+     if(manifest.alignmentMode==="line-v0"&&manifest.cues.length!==plan.sourceLineCount)throw Error("studio_audio_manifest");
+     return {...manifest,validatedNarration:narration};},cas,hasSynthesis:()=>getLock("synthesis"),sendOnce:delivery,dispatch});
     if(['exhausted','rejected','missing_audio','no_synthesis','delivery_unconfirmed','frame_check_failed','delivery_frame_unconfirmed'].includes(outcome)){
-     const text=outcome==='frame_check_failed'?'ابعاد فایل دوبله با ورودی تأیید نشد؛ برای جلوگیری از نمایش اشتباه آن را نفرستادم. صدای ذخیره‌شده دوباره ساخته نمی‌شود.':outcome==='delivery_frame_unconfirmed'?'ویدیو ارسال شد اما تلگرام ابعاد و زمان را دقیق تأیید نکرد. ارسال دوباره خودکار نیست.':outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
-     await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text,reply_markup:{inline_keyboard:[[{text:'وضعیت دوبله',callback_data:musicButton(id)}]]}}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
+     const review=outcome==='studio_narration_review_required';
+     const text=review?'زمان صدای ذخیره‌شده در جمله‌های '+(result.data.details?.review_lines||[]).join('، ')+' با مکث تا جملهٔ بعد جور نیست. دوبلهٔ تازه ساخته نشد؛ همان خط‌ها را کوتاه و بازبینی کن.':outcome==='frame_check_failed'?'ابعاد فایل دوبله با ورودی تأیید نشد؛ برای جلوگیری از نمایش اشتباه آن را نفرستادم. صدای ذخیره‌شده دوباره ساخته نمی‌شود.':outcome==='delivery_frame_unconfirmed'?'ویدیو ارسال شد اما تلگرام ابعاد و زمان را دقیق تأیید نکرد. ارسال دوباره خودکار نیست.':outcome==='delivery_unconfirmed'?'ارسال نسخهٔ دوبله نامشخص است؛ برای جلوگیری از ارسال دوباره، خودکار تکرار نمی‌شود.':'ساخت نسخهٔ دوبله پس از پیگیری خودکار کامل نشد. نریشن ذخیره‌شده دوباره ساخته نمی‌شود.';
+     const rows=review?[[{text:'✏️ بازبینی متن دوبله',callback_data:'ig:ss:open:'+id}],[{text:'وضعیت دوبله',callback_data:musicButton(id)}]]:[[{text:'وضعیت دوبله',callback_data:musicButton(id)}]];
+     await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chat_id:actor,text,reply_markup:{inline_keyboard:rows}}),signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>{});
     }}
-   catch(e){console.error("studio queue: "+lockable(String(e?.message||"")));}
+   catch(e){
+    const raw=String(e?.message||""),unitMatch=raw.match(/^studio_narration_review_required_(\d+(?:_\d+)*)$/);
+    if(unitMatch){
+     const bounds=unitMatch[1].split("_").map(Number),lines=[];
+     for(let i=0;i<bounds.length;i+=2){const first=bounds[i],last=bounds[i+1]||first;for(let n=first;n<=last&&n-first<70;n++)lines.push(n);}
+     try{await audit("studio_narration_review_required",{review_lines:lines});}catch{}
+     await fetch("https://api.telegram.org/bot"+bot+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({chat_id:actor,text:"صدای ذخیره‌شده در جمله‌های "+lines.join("، ")+" در بازهٔ اصلی جا نمی‌شود. دوبلهٔ تازه ساخته نشد؛ همان خط‌ها را کوتاه و بازبینی کن.",reply_markup:{inline_keyboard:[[{text:"✏️ بازبینی متن دوبله",callback_data:"ig:ss:open:"+id}],[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]]}}),
+      signal:AbortSignal.timeout(8000),redirect:"error"}).catch(()=>{});
+    }
+    console.error("studio queue: "+lockable(raw));
+   }
   };
   EdgeRuntime.waitUntil(work());return J({accepted:true},202);
  }
@@ -262,6 +295,13 @@ Deno.serve(async req=>{
  const selected=await readMode();
  if(selected.error)return J({error:"studio_status_unavailable"},503);
  if(selected.data&&selected.data.details?.music!==mode)return J({error:"studio_music_mode_locked"},409);
+ if(x.action==="run"){
+  let cachedAudio;try{cachedAudio=await hasSavedAudio();}catch{return J({error:"studio_storage_read_unavailable"},503);}
+  if(live.plan.issues.length&&!cachedAudio){
+   const reviewLines=[...new Set(live.plan.issues.flatMap(issue=>Array.from({length:issue.lastLine-issue.firstLine+1},(_,i)=>issue.firstLine+i)))];
+   return J({error:"studio_narration_review_required",review_lines:reviewLines},409);
+  }
+ }
  if(!selected.data){
   if(wantsOriginal&&(await getLock("synthesis")||await getLock("render")||await getLock("delivery")))return J({error:"studio_music_mode_locked"},409);
   const claim=await db.from("bot_activity").insert({id:modeId,event_type:"radin_studio_private_claim",actor,details:{kind:"music-mode",job_id:id,music:mode},item_id:item.id});
@@ -316,13 +356,13 @@ Deno.serve(async req=>{
       const manifest=JSON.parse(await f.text());
       if(!Number.isInteger(manifest.parts)||manifest.parts<1||manifest.parts>6)throw Error("studio_audio_manifest");
       const chunks=[];for(let i=0;i<manifest.parts;i++){const f=await get(aud,base+"/voice-"+i+".json");if(!f)throw Error("studio_audio_incomplete");chunks.push(JSON.parse(await f.text()).data);}
-      return {audio:decoder(chunks.join("")),cues:manifest.cues};
+      return {audio:decoder(chunks.join("")),cues:manifest.cues,alignmentMode:manifest.alignmentMode};
      },
      saveAudio:async(_,v)=>{
       const b=v.audioBase64;const parts=Math.ceil(b.length/600000);
       if(parts<1||parts>6)return false;
       for(let i=0;i<parts;i++)if(!await put(aud,base+"/voice-"+i+".json",new Blob([JSON.stringify({data:b.slice(i*600000,(i+1)*600000)})],{type:"application/json"}),"application/json"))return false;
-      return put(aud,base+"/voice.json",new Blob([JSON.stringify({parts,cues:v.cues})],{type:"application/json"}),"application/json");
+      return put(aud,base+"/voice.json",new Blob([JSON.stringify({parts,cues:v.cues,alignmentMode:v.alignmentMode||"line-v0"})],{type:"application/json"}),"application/json");
      },
      getVideo:async()=>{const f=await get(vid,base+"/"+artifact);return f?new Uint8Array(await f.arrayBuffer()):null;},
      saveVideo:async(_,v)=>put(vid,base+"/"+artifact,new Blob([v],{type:"video/mp4"}),"video/mp4"),
@@ -338,7 +378,7 @@ Deno.serve(async req=>{
      await synthesizeApprovedFreeVoice({config:{enabled:true,mode:"private_free_pilot",maxCharacters:1000,voiceId},apiKey:key,
       approval:{state:"queued",private:true,voice:voiceId,model:MARD_MODEL,approvedText:q.text,kind:"free_preview",maxToman:0,approvedCharacters:1000},
       lines:q.lines,claim:async()=>true,save:async(_,result)=>{saved=result;return true;}});
-     return {audio:decoder(saved.audioBase64),audioBase64:saved.audioBase64,cues:saved.cues};
+     return {audio:decoder(saved.audioBase64),audioBase64:saved.audioBase64,cues:saved.cues,alignmentMode:q.alignmentMode};
     },
     render:async()=>{
      const a=await audit("studio_async_queued",{topic,attempts:0,expires_at:Date.now()+600000});
@@ -353,12 +393,21 @@ Deno.serve(async req=>{
     }});
    return result;
   }catch(e){
-   const code=lockable(String(e?.message||""));
+   const raw=String(e?.message||"");
+   const code=lockable(raw);
    if(["studio_synthesis_unconfirmed","studio_render_already_pending","studio_delivery_unconfirmed","studio_async_enqueued"].includes(code))return;
-   await audit(code);
+   const unitMatch=raw.match(/^studio_narration_review_required_(\d+(?:_\d+)*)$/);
+   let reviewLines=Array.isArray(e?.reviewLines)?e.reviewLines:null;
+   if(!reviewLines&&unitMatch){
+    const bounds=unitMatch[1].split("_").map(Number);reviewLines=[];
+    for(let i=0;i<bounds.length;i+=2){const first=bounds[i],last=bounds[i+1]||first;for(let n=first;n<=last&&n-first<70;n++)reviewLines.push(n);}
+   }
+   const review=code==="studio_narration_review_required"||Boolean(unitMatch);
+   await audit(review?"studio_narration_review_required":code,review?{review_lines:reviewLines||[]}:{});
    const resumable=code==="studio_render_waiting"||code==="studio_renderer_not_ready";
-   const message=code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
-   await notify(message,{reply_markup:{inline_keyboard:[[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]]}}).catch(()=>{});
+   const message=review?"زمان پیش‌بینی‌شدهٔ جمله‌های "+(reviewLines||[]).join("، ")+" در بازهٔ اصلی جا نمی‌شود. صدای تازه نساختم؛ همین خط‌ها را بازبینی و کوتاه کن.":code==="free_voice_plan_or_quota_blocked"?"سهمیهٔ رایگان این درخواست کافی نبود؛ دوباره درخواست ندادم.":resumable?"رندر آماده نشد. از «وضعیت دوبله» مرحلهٔ بعد را ببینید؛ صدای ذخیره‌شده دوباره ساخته نمی‌شود.":"پیش‌نمایش دوبله آماده نشد. تولید خودکار تکرار نمی‌شود.";
+   const rows=review?[[{text:"✏️ بازبینی متن دوبله",callback_data:"ig:ss:open:"+id}],[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]]:[[{text:"🔄 وضعیت دوبله",callback_data:musicButton(id)}]];
+   await notify(message,{reply_markup:{inline_keyboard:rows}}).catch(()=>{});
   }
  };
  EdgeRuntime.waitUntil(pilot());return J({accepted:true},202);

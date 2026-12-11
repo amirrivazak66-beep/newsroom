@@ -390,6 +390,10 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
        redirect:'error',signal:AbortSignal.timeout(8000)});
      const r=await res.json();
      if(!res.ok){
+       if(r.error==='studio_narration_review_required'){
+         const lines=Array.isArray(r.review_lines)?r.review_lines.filter((n:number)=>Number.isInteger(n)&&n>0&&n<=70):[];
+         await say('جمله‌های '+(lines.join('، ')||'مشخص‌شده')+' برای بازهٔ صدای منبع طولانی‌اند. صدای تازه‌ای ساخته نشده و اعتباری مصرف نشده؛ همین خط‌ها را کوتاه و بازبینی کن.',[[{text:'✏️ بازبینی متن دوبله',callback_data:'ig:ss:open:'+jobId}],...back]);return true;
+       }
        const note={studio_duration:'تست خصوصی فعلاً برای ویدیوهای حداکثر ۶۰ ثانیه است.',
           studio_text_too_long:'متن برای حد آزمایشی بلند است. زیرنویس کوتاه‌تر را ذخیره و بازبینی کن؛ هیچ اعتباری برای دوبله مصرف نشد.',
           studio_stale_or_unreviewed:'اول پیش‌نمایش زیرنویس همین نسخه را آماده کن.',
@@ -404,7 +408,15 @@ async function handleVideoPersian({db,telegram,answerCallback,update,actor,chat,
      if(r.state==='delivered'){await say('پیش‌نمایش دوبله قبلاً در همین چت تحویل شد. دوباره ساخته نمی‌شود.',back);return true;}
      if(['studio_bed_queued','studio_bed_waiting','studio_bed_verified'].includes(r.state)){await say('جداسازی موسیقی اصلی در صف یا در حال پردازش است. درخواست دیگری لازم نیست.',back);return true;}
      if(r.state==='studio_original_bed_failed'){await say('جداسازی موسیقی اصلی کامل نشد؛ دوبله و موسیقی جایگزین انجام نشد.',back);return true;}
+     if(r.state==='studio_narration_review_required'){
+       const lines=Array.isArray(r.review_lines)?r.review_lines.filter((n:number)=>Number.isInteger(n)&&n>0&&n<=70):[];
+       await say('جمله‌های '+(lines.join('، ')||'مشخص‌شده')+' برای بازهٔ صدای منبع طولانی‌اند. دوبله را شروع نکردم و اعتباری مصرف نشد؛ متن را بازبینی کن.',[[{text:'✏️ بازبینی متن دوبله',callback_data:'ig:ss:open:'+jobId}],...back]);return true;
+     }
      if(['synthesizing','rendering','studio_async_queued','studio_async_waiting','studio_async_dispatching'].includes(r.state)){await say('همین دوبله در حال ساخت است. درخواست دیگری لازم نیست.',back);return true;}
+     if(r.state==='studio_saved_audio_check'){
+       await say('صدای همین درخواست از قبل ذخیره شده است. ادامه فقط همان صدا را بررسی و رندر می‌کند؛ دوبلهٔ تازه ساخته یا اعتباری دوباره مصرف نمی‌شود.\n\n'+r.text,
+        [[{text:'⏩ بررسی صدای ذخیره‌شده',callback_data:'ig:fa:'+confirmOp+':'+jobId+':'+r.token}],...back]);return true;
+     }
      if(!['ready','studio_render_waiting','studio_renderer_not_ready'].includes(r.state)){
        await say(r.state==='free_voice_plan_or_quota_blocked'?'اعتبار یا سقف رایگان کافی نبود؛ دوباره تولید نمی‌شود.':'پیش‌نمایش کامل نشد. برای جلوگیری از تولید یا ارسال تکراری، این تلاش خودکار تکرار نمی‌شود.',back);return true;
      }

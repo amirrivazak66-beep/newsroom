@@ -33,7 +33,7 @@ test("no synthesis receipt means no rendering, never regenerate",async()=>{
  const x=fixture({hasSynthesis:async()=>false});assert.equal(await x.step(),"no_synthesis");assert.equal(x.stats().posts,0);
 });
 test("cached manifest is parsed from actual storage Blob, without a json method",async()=>{
- const p={parts:3,cues:[]};
+ const p={parts:3,cues:[{startMs:0,endMs:500,words:[{text:"آزمایش",startMs:0,endMs:500}]}],alignmentMode:"speech-unit-v1"};
  assert.deepEqual(await parseCachedStudioManifest(new Blob([JSON.stringify(p)])),p);
  await assert.rejects(parseCachedStudioManifest(new Blob(["not json"])),/studio_audio_manifest/);
 });

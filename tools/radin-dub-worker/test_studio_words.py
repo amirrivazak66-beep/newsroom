@@ -1,4 +1,4 @@
-import io, json, shutil, struct, subprocess, tempfile, unittest
+import io, json, math, shutil, struct, subprocess, tempfile, unittest
 from pathlib import Path
 import studio_words as s
 
@@ -19,13 +19,28 @@ class StudioWords(unittest.TestCase):
         p["groups"][0][1][1]=160
         with self.assertRaises(ValueError):s.validate(p)
 
+    def test_speech_windows_reject_overlap_and_long_cues_without_slowing_voice(self):
+        meta={"topic":"science","groups":[[["آزمایش",200,500]]],
+              "speech":[[0,800,200,1000],[850,1300,1200,1700]]}
+        s.validate(meta)
+        graph,timeline=s.narration_audio_filter(meta,1.5,2.)
+        self.assertIn("atrim=start=0.000:end=0.800",graph)
+        self.assertIn("anullsrc",graph)
+        self.assertEqual(timeline,[(0,800,200,800),(850,1300,1200,450)])
+        self.assertEqual(s.narration_tempo(1.5,2.),1.)
+        with self.assertRaisesRegex(ValueError,"does not fit"):
+            s.narration_audio_filter({**meta,"speech":[[0,1900,200,1000]]},2.2,2.)
+        with self.assertRaisesRegex(ValueError,"speech timing"):
+            s.validate({**meta,"speech":[[0,800,1200,900]]})
+
     def test_longer_narration_does_not_change_source_duration_rate_or_geometry(self):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:
             d=Path(root)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=360x640:duration=2:rate=25","-c:v","libx264","-threads","1","video.mp4"],cwd=d,check=True)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=2.6","voice.mp3"],cwd=d,check=True)
-            meta={"topic":"sports","groups":[[["آزمایش",1800,2200],["آخر",2250,2540]]]}
+            meta={"topic":"sports","groups":[[["آزمایش",0,400],["آخر",450,740]]],
+                  "speech":[[1800,2540,0,740]]}
             s.render(d,meta)
             prob=lambda name:json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,r_frame_rate,nb_frames,duration","-of","json",name],cwd=d))["streams"][0]
             self.assertEqual(prob("output.mp4"),prob("video.mp4"))
@@ -55,13 +70,16 @@ class StudioWords(unittest.TestCase):
         if not shutil.which("ffmpeg"):self.skipTest("ffmpeg absent")
         with tempfile.TemporaryDirectory() as root:
             d=Path(root)
-            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=size=360x640:duration=2:rate=30","-an","-c:v","libx264","input.mp4"],cwd=d,check=True)
-            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=190:duration=1.5","input.mp3"],cwd=d,check=True)
-            m=json.dumps(self.config()).encode(); a=(d/"input.mp3").read_bytes()
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=size=360x640:duration=2:rate=30","-f","lavfi","-i","sine=frequency=330:duration=2","-c:v","libx264","-threads","1","-c:a","aac","input.mp4"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=220:duration=1.5","input.mp3"],cwd=d,check=True)
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=700:duration=2","-ac","2","-ar","44100","-c:a","pcm_s16le","original-bed.wav"],cwd=d,check=True)
+            config={"topic":"science","groups":[[["صدای",200,450],["فارسی",460,800]],[["همراه",1200,1450],["موسیقی",1460,1700]]],
+                    "speech":[[0,800,200,1000],[800,1300,1200,1700]]}
+            m=json.dumps(config).encode(); a=(d/"input.mp3").read_bytes()
             p=struct.pack(">II",len(m),len(a))+m+a+(d/"input.mp4").read_bytes()
             with self.assertRaises(ValueError):s.receive(io.BytesIO(p[:-1]),len(p),d)
             meta=s.receive(io.BytesIO(p),len(p),d)
-            self.assertTrue(s.render(d,meta).is_file())
+            self.assertTrue(s.render(d,meta,original_bed_file=d/"original-bed.wav").is_file())
             frame=subprocess.check_output(["ffmpeg","-v","error","-i","output.mp4","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","-"],cwd=d)
             def bright(x,y):
                 return max(frame[(y*360+x)*3:(y*360+x)*3+3])>60
@@ -69,3 +87,10 @@ class StudioWords(unittest.TestCase):
             self.assertFalse(any(bright(x,y) for y in range(4,86) for x in range(0,200)))
 
             self.assertAlmostEqual(float(s.probe(d,"output.mp4","mov")["format"]["duration"]),2.,places=1)
+            raw=subprocess.check_output(["ffmpeg","-v","error","-ss","0.4","-t","0.15","-i","output.mp4","-vn","-ac","1","-ar","48000","-f","s16le","-"],cwd=d)
+            samples=struct.unpack("<"+"h"*(len(raw)//2),raw)
+            def amplitude(freq):
+                return 2/len(samples)*sum(value*math.cos(2*math.pi*freq*i/48000) for i,value in enumerate(samples))
+            self.assertGreater(abs(amplitude(220)),100)
+            self.assertGreater(abs(amplitude(700)),100)
+            self.assertLess(abs(amplitude(330)),100)
