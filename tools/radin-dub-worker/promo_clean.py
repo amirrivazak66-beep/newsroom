@@ -108,6 +108,40 @@ def overlaps(a,b):
  x0,y0,x1,y1=a;u0,v0,u1,v1=b
  return max(0,min(x1,u1)-max(x0,u0))*max(0,min(y1,v1)-max(y0,v0))>0
 
+# A single isolated footer account is sometimes printed without @ and framed by
+# symmetrical horizontal rules. This is a generic visual signature, not a list
+# of specific accounts. Never use it on body text or ordinary editorial labels.
+FOOTER_WORDS={'summary','conclusion','references','reference','sources','source','disclaimer','copyright','warning','note','notes','information','infographic','editorial','analysis','article','health','vitamin','vitamins','nutrition','medicine','medical','table','chart','figure','results','method','methods','about','contact','website','news','page','footer','continued','thanks'}
+def paired_footer_label(a,text,box):
+ h,w=a.shape[:2];x0,y0,x1,y1=box;th=y1-y0;tw=x1-x0
+ # Only a single account-shaped token, in bottom 15% and centered.
+ if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.]{4,37}',text) or text.lower() in FOOTER_WORDS:return None
+ if not (y0>=.84*h and y1<=.98*h and .018*h<=th<=.055*h and .08*w<=tw<=.46*w and abs((x0+x1)/2-w/2)<.065*w):return None
+ # No body content after the footer. Do not delete arbitrary short labels or
+ # a caption within a table; require two long rules at the text midline.
+ t=min(h,y1+max(5,int(.25*th)));b=min(h,y1+max(20,int(1.3*th)));l=int(w*.08);r=int(w*.92)
+ if b-t<8:return None
+ tail=a[t:b,l:r].astype(float);bg=np.median(tail.reshape(-1,3),axis=0)
+ if np.mean(np.max(np.abs(tail-bg),axis=-1)<18)<.985:return None
+ mid=(y0+y1)/2;sy=max(0,int(mid-.32*th));ey=min(h,int(mid+.32*th)+1)
+ hits=[]
+ for y in range(sy,ey):
+  fg=np.max(np.abs(a[y].astype(float)-bg),axis=1)>45
+  ix=np.flatnonzero(np.diff(np.r_[False,fg,False].astype(np.int8)))
+  runs=[(int(beg),int(end)) for beg,end in zip(ix[::2],ix[1::2]) if end-beg>=.12*w]
+  left=[(beg,end) for beg,end in runs if end<x0 and 0<x0-end<=min(2*th,.08*w)]
+  right=[(beg,end) for beg,end in runs if beg>x1 and 0<beg-x1<=min(2*th,.08*w)]
+  for lb,le in left:
+   for rb,re_ in right:
+    if not .65<=(le-lb)/(re_-rb)<=1.55 or abs((lb+re_)/2-w/2)>.10*w:continue
+    if abs((x0-le)-(rb-x1))>.65*th:continue
+    hits.append((y,lb,le,rb,re_))
+ if len({k[0] for k in hits})<2:return None
+ pad=max(4,round(w*.004))
+ merged=(max(0,min(k[1] for k in hits)-pad),max(0,min(y0,min(k[0] for k in hits))-pad),min(w,max(k[4] for k in hits)+pad),min(h,max(y1,max(k[0] for k in hits)+1)+pad))
+ if safe_fill(a,merged) is None:return None
+ return merged
+
 def clean(im,extra_ocr=False):
  im=ImageOps.exif_transpose(im).convert('RGB');a=np.array(im);h,w=a.shape[:2]
  band=int(h*.24);top=ocr_lines(im.crop((0,0,w,band)));bottom=ocr_lines(im.crop((0,h-band,w,h)),h-band)
@@ -124,7 +158,7 @@ def clean(im,extra_ocr=False):
     merged=handle_icon(a,candidate)
     if merged:candidate=merged;kind='explicit_handle_and_adjacent_icon'
   else:
-   candidate=paired_logo(a,text,box) if (text,box) in top else None;kind='isolated_graphic_with_label'
+   candidate=paired_logo(a,text,box) if (text,box) in top else paired_footer_label(a,text,box);kind='isolated_graphic_with_label' if (text,box) in top else 'isolated_footer_account'
   if candidate and safe_fill(a,candidate) is not None and not any(overlaps(candidate,r['box']) for r in planned):
    planned.append({'kind':kind,'text':text,'box':candidate})
   elif promotional_text(text):review.append({'kind':'unsafe_background','text':text,'box':box})
