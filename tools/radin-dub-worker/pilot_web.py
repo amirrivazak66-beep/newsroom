@@ -507,14 +507,67 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             SLOT.release()
 
+    def economic_promo_clean(self):
+        try:
+            lengths=self.headers.get_all("Content-Length",[])
+            length=int(lengths[0]) if len(lengths)==1 else 0
+        except ValueError:
+            length=0
+        if not (30<=length<=8*MIB) or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/octet-stream":
+            self.reply(400,b'{"error":"invalid_promo_image"}')
+            return
+        if not SLOT.acquire(blocking=False):
+            self.reply(503,b'{"error":"busy"}')
+            return
+        try:
+            self.connection.settimeout(4)
+            deadline=time.monotonic()+12
+            raw=bytearray()
+            while length:
+                if time.monotonic()>deadline:raise TimeoutError("upload timeout")
+                data=self.rfile.read1(min(length,65536))
+                if not data:raise ValueError("truncated")
+                raw.extend(data);length-=len(data)
+            # Isolated short-lived process releases OCR/image memory after each request.
+            with tempfile.TemporaryDirectory(prefix="radin-promo-") as directory:
+                paths=[Path(directory)/name for name in ("source.bin","result.bin","meta.json")]
+                paths[0].write_bytes(raw)
+                subprocess.run([sys.executable,str(Path(__file__).with_name("promo_clean.py")),*map(str,paths)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=34,check=True,env={**os.environ,"OMP_THREAD_LIMIT":"1","OPENBLAS_NUM_THREADS":"1"})
+                if not 30<=paths[1].stat().st_size<=8*MIB or paths[2].stat().st_size>1000:raise ValueError("invalid output")
+                result=paths[1].read_bytes();meta=json.loads(paths[2].read_text())
+            self.connection.settimeout(10)
+            self.send_response(200)
+            self.send_header("Content-Type",{"JPEG":"image/jpeg","PNG":"image/png","WEBP":"image/webp"}[meta["format"]])
+            self.send_header("Content-Length",str(len(result)))
+            self.send_header("Cache-Control","private, no-store")
+            self.send_header("X-Radin-Promo-Version","v1")
+            self.send_header("X-Radin-Promo-Removed",str(meta["removed"]))
+            self.send_header("X-Radin-Promo-Review",str(meta["review"]))
+            self.send_header("X-Radin-Promo-Source-SHA256",meta["source_sha"])
+            self.end_headers();self.wfile.write(result)
+        except (BrokenPipeError,ConnectionResetError):
+            pass
+        except (subprocess.TimeoutExpired,TimeoutError):
+            try:self.reply(504,b'{"error":"promo_scan_timeout"}')
+            except OSError:pass
+        except Exception:
+            # Never log OCR text or user media.
+            try:self.reply(422,b'{"error":"promo_scan_rejected"}')
+            except OSError:pass
+        finally:
+            SLOT.release()
+
     def do_POST(self):
-        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/economic-cover-frame"}:
+        if self.path not in {"/v1/render", "/v1/subtitles", "/v1/studio-preview", "/v1/studio-words", "/v1/studio-subtitles", "/v1/studio-async", "/v1/logo-check", "/v1/economic-cover-frame", "/v1/economic-promo-clean"}:
             self.reply(404, b'{"error":"not_found"}')
             return
         expected = "Bearer " + self.server.render_token
         provided = self.headers.get("Authorization", "")
         if not hmac.compare_digest(provided.encode("latin-1"), expected.encode("ascii")):
             self.reply(401, b'{"error":"unauthorized"}')
+            return
+        if self.path == "/v1/economic-promo-clean":
+            self.economic_promo_clean()
             return
         if self.path == "/v1/economic-cover-frame":
             self.economic_cover_frame()
