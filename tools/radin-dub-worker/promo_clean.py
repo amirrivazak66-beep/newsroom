@@ -275,8 +275,13 @@ def image_category(lines,h):
  return None
 
 def clean(im,extra_ocr=False,source_author=None,category_meta=None):
- started=time.monotonic();full_lines=[]
+ started=time.monotonic();full_lines=[];category_title_lines=[]
  im=ImageOps.exif_transpose(im).convert('RGB');a=np.array(im);h,w=a.shape[:2]
+ # Prioritize the small title crop before heavier full-image OCR on free CPU.
+ # This preserves category detection even when a longer promo scan times out.
+ if category_meta is not None:
+  try:category_title_lines=ocr_lines(ImageOps.autocontrast(im.crop((0,0,w,int(h*.34))).convert('L')),lang='fas',timeout=6,psm='6')
+  except (subprocess.TimeoutExpired,subprocess.CalledProcessError):pass
  band=int(h*.24);top=ocr_lines(im.crop((0,0,w,band)));bottom=ocr_lines(im.crop((0,h-band,w,h)),h-band)
  planned=[];review=[]
  for text,box in top+bottom:
@@ -316,14 +321,9 @@ def clean(im,extra_ocr=False,source_author=None,category_meta=None):
   except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
    review.append({'kind':'additional_scan_incomplete','text':'','box':(0,0,0,0)})
  if category_meta is not None:
+  title_lines=[(t,b) for t,b in category_title_lines if not any(overlaps(b,r['box']) for r in planned+review)]
   lines=[(t,b) for t,b in full_lines if not any(overlaps(b,r['box']) for r in planned+review)]
-  hint=image_category(lines,h)
-  # Tight title OCR only when the already-completed scan was inconclusive.
-  if not hint and time.monotonic()-started<22:
-   try:
-    more=ocr_lines(ImageOps.autocontrast(im.crop((0,0,w,int(h*.34))).convert('L')),lang='fas',timeout=4,psm='6')
-    hint=image_category([(t,b) for t,b in more if not any(overlaps(b,r['box']) for r in planned+review)],h)
-   except (subprocess.TimeoutExpired,subprocess.CalledProcessError):pass
+  hint=image_category(title_lines,h) or image_category(lines,h)
   if hint:category_meta['category_hint']=hint
  out=a.copy()
  mask=np.zeros((h,w),bool)
