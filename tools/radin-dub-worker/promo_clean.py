@@ -235,7 +235,7 @@ def matched_source_footer(im,a,author):
   # Crop and enlarge ONLY for OCR. Require exact author after normalization;
   # one stray OCR icon-prefix character is allowed.
   recognized=False
-  for scale in (2,1):
+  for scale in (2,1,3):
    q=crop.resize((crop.width*scale,crop.height*scale),Image.Resampling.LANCZOS)
    buf=BytesIO();q.save(buf,format='PNG')
    try:
