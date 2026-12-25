@@ -534,7 +534,7 @@ class Handler(BaseHTTPRequestHandler):
                 paths[0].write_bytes(raw)
                 author=self.headers.get("X-Radin-Promo-Author","")
                 if author and not re.fullmatch(r"[A-Za-z0-9_.]{3,30}",author):raise ValueError("invalid author")
-                subprocess.run([sys.executable,str(Path(__file__).with_name("promo_clean.py")),*map(str,paths)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=34,check=True,env={**os.environ,"OMP_THREAD_LIMIT":"1","OPENBLAS_NUM_THREADS":"1","RADIN_PROMO_SOURCE_AUTHOR":author})
+                subprocess.run([sys.executable,str(Path(__file__).with_name("promo_clean.py")),*map(str,paths)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=34,check=True,env={**os.environ,"OMP_THREAD_LIMIT":"1","OPENBLAS_NUM_THREADS":"1","RADIN_PROMO_SOURCE_AUTHOR":author,"RADIN_CATEGORY_NEEDED":"1" if self.headers.get("X-Radin-Category-Needed")=="1" else "0"})
                 if not 30<=paths[1].stat().st_size<=8*MIB or paths[2].stat().st_size>1000:raise ValueError("invalid output")
                 result=paths[1].read_bytes();meta=json.loads(paths[2].read_text())
             self.connection.settimeout(10)
@@ -546,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Radin-Promo-Removed",str(meta["removed"]))
             self.send_header("X-Radin-Promo-Review",str(meta["review"]))
             self.send_header("X-Radin-Promo-Source-SHA256",meta["source_sha"])
+            if meta.get("category_hint") in {"medical","lifestyle","economic","political","social","technology","international","culture","sports"}:self.send_header("X-Radin-Category-Hint",meta["category_hint"])
             self.end_headers();self.wfile.write(result)
         except (BrokenPipeError,ConnectionResetError):
             pass

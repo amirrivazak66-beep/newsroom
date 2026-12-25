@@ -10,8 +10,8 @@ CTA=r'(?:فالو کنید|دنبال کنید|کامنت کنید|لایک کن
 def promotional_text(s):
  s=s.strip()
  return bool(re.search(CRED,s,re.I) or re.search(CTA,s,re.I) or re.search(r'(?:تماس|تلفن|whatsapp|واتساپ|call)\s*[:：]?\s*[+۰-۹0-9][۰-۹0-9\s-]{8,}',s,re.I))
-def ocr_lines(im,offset=0,lang='eng',tessdir=None,timeout=8):
- f=BytesIO();im.save(f,format='PNG');args=['tesseract','stdin','stdout','-l',lang,'--psm','11','tsv']
+def ocr_lines(im,offset=0,lang='eng',tessdir=None,timeout=8,psm='11'):
+ f=BytesIO();im.save(f,format='PNG');args=['tesseract','stdin','stdout','-l',lang,'--psm',str(psm),'tsv']
  if tessdir:args[3:3]=['--tessdata-dir',str(tessdir)]
  r=subprocess.run(args,input=f.getvalue(),capture_output=True,timeout=timeout,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
  groups=collections.defaultdict(list)
@@ -244,7 +244,38 @@ def footer_cta_regions(im,a):
   else:reviews.append({'kind':'cta_unsafe_background','text':text,'box':candidate})
  return plans,reviews
 
-def clean(im,extra_ocr=False,source_author=None):
+# Classify text actually read in the image. Only bounded ASCII category IDs
+# leave the user's server; never send raw OCR text or invent facts.
+CATEGORY_KEYS={
+ 'medical':['فشار خون','فشارخون','قند خون','دیابت','ویتامین','دارو','درمان','پزشکی','آزمایش خون','بیماری','کلسترول','کورتیزول','منیزیم','کلسیم','سکته قلبی','عفونت'],
+ 'lifestyle':['ترفندهای زمستانی خودرو','ترفند خودرو','راهکارهای ساده','نکات زندگی','سبک زندگی','آشپزی','طرز تهیه','تغذیه سالم','قهوه','خواب بهتر','مراقبت از پوست','نگهداری خودرو'],
+ 'economic':['درآمد ارزی','درآمد دلاری','مهارت های دلاری','مهارتهای دلاری','کسب و کار','قیمت دلار','قیمت خودرو','تورم','بورس','بازار ارز','اقتصاد','تجارت'],
+ 'political':['انتخابات','مجلس شورای اسلامی','استیضاح','کابینه','هیئت دولت','سیاست داخلی','سخنگوی دولت','شورای نگهبان'],
+ 'social':['زلزله','سیل','آلودگی هوا','آموزش و پرورش','شهرداری','ترافیک','حوادث','جامعه','دانش آموز'],
+ 'technology':['هوش مصنوعی','نوشته های پشت خودرو','هیوندای','موتور توربو','خودرو هیبریدی','فناوری','نرم افزار','طراحی سایت','امنیت سایبری','ماهواره','گوشی هوشمند','تکنولوژی'],
+ 'international':['روابط دیپلماتیک','سیاست خارجی','وزیر امور خارجه','وزیر خارجه','سازمان ملل','شورای امنیت','اتحادیه اروپا','آتش بس','سفارت','غزه','ناتو','اوکراین'],
+ 'culture':['سینما','فیلم سینمایی','تئاتر','موسیقی','جشنواره فیلم','کتاب','ادبیات','نقاشی','هنر','فرهنگ'],
+ 'sports':['فوتبال','بسکتبال','والیبال','کشتی آزاد','تیم ملی','لیگ برتر','جام جهانی','المپیک','قهرمان','ورزشگاه','سرمربی']
+}
+def category_norm(s):
+ import unicodedata
+ s=unicodedata.normalize('NFKC',str(s)).lower().translate(str.maketrans({'ي':'ی','ى':'ی','ك':'ک','‌':' ','‏':' '}))
+ return ' '.join(re.sub(r'[^\w؀-ۿ]+',' ',s).split())
+def image_category(lines,h):
+ title=category_norm(' '.join(t for t,b in lines if b[1]<.35*h and not fa_cta(t)))
+ body=category_norm(' '.join(t for t,b in lines if not fa_cta(t)))
+ rank=[]
+ for key,terms in CATEGORY_KEYS.items():
+  th=sum((' '+category_norm(term)+' ') in (' '+title+' ') for term in terms)
+  bh=sum((' '+category_norm(term)+' ') in (' '+body+' ') for term in terms)
+  rank.append((min(th,4)*10+min(bh,4)*2,key,th))
+ rank.sort(reverse=True);top,second=rank[:2]
+ if top[0]>=10 and top[0]-second[0]>=4:return top[1]
+ if top[0]>=16 and top[2]>second[2]:return top[1]
+ return None
+
+def clean(im,extra_ocr=False,source_author=None,category_meta=None):
+ started=time.monotonic();full_lines=[]
  im=ImageOps.exif_transpose(im).convert('RGB');a=np.array(im);h,w=a.shape[:2]
  band=int(h*.24);top=ocr_lines(im.crop((0,0,w,band)));bottom=ocr_lines(im.crop((0,h-band,w,h)),h-band)
  planned=[];review=[]
@@ -278,11 +309,22 @@ def clean(im,extra_ocr=False,source_author=None):
  # candidates; never erase an integrated or ambiguous region automatically.
  if extra_ocr:
   try:
-   for text,box in ocr_lines(im,lang='eng+fas',timeout=10):
+   full_lines=ocr_lines(im,lang='eng+fas',timeout=10)
+   for text,box in full_lines:
     if promotional_text(text) and not any(overlaps(box,r['box']) for r in planned+review):
      review.append({'kind':'additional_candidate','text':text,'box':box})
   except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
    review.append({'kind':'additional_scan_incomplete','text':'','box':(0,0,0,0)})
+ if category_meta is not None:
+  lines=[(t,b) for t,b in full_lines if not any(overlaps(b,r['box']) for r in planned+review)]
+  hint=image_category(lines,h)
+  # Tight title OCR only when the already-completed scan was inconclusive.
+  if not hint and time.monotonic()-started<22:
+   try:
+    more=ocr_lines(ImageOps.autocontrast(im.crop((0,0,w,int(h*.34))).convert('L')),lang='fas',timeout=4,psm='6')
+    hint=image_category([(t,b) for t,b in more if not any(overlaps(b,r['box']) for r in planned+review)],h)
+   except (subprocess.TimeoutExpired,subprocess.CalledProcessError):pass
+  if hint:category_meta['category_hint']=hint
  out=a.copy()
  mask=np.zeros((h,w),bool)
  for r in planned:
@@ -292,7 +334,7 @@ def clean(im,extra_ocr=False,source_author=None):
  if not np.array_equal(a[~mask],out[~mask]):raise ValueError('outside region changed')
  return Image.fromarray(out),planned,review
 
-def process_bytes(raw,extra_ocr=True,source_author=None):
+def process_bytes(raw,extra_ocr=True,source_author=None,category_needed=False):
  import hashlib
  if len(raw)<30 or len(raw)>8*1024*1024:raise ValueError('image size')
  with Image.open(BytesIO(raw)) as im:
@@ -303,17 +345,18 @@ def process_bytes(raw,extra_ocr=True,source_author=None):
   if 'A' in im.getbands() or 'transparency' in im.info:
    return raw,{'removed':0,'review':1,'source_sha':hashlib.sha256(raw).hexdigest(),'format':im.format}
   fmt=im.format
-  out,plans,reviews=clean(im,extra_ocr,source_author)
+  category_meta={} if category_needed else None
+  out,plans,reviews=clean(im,extra_ocr,source_author,category_meta)
  if len(plans)>12:raise ValueError('too many regions')
  result=raw
  if plans:
   buf=BytesIO();out.save(buf,format='PNG',compress_level=4);result=buf.getvalue();fmt='PNG'
   if len(result)>8*1024*1024:raise ValueError('output size')
- return result,{'removed':len(plans),'review':min(len(reviews),99),'source_sha':hashlib.sha256(raw).hexdigest(),'format':fmt}
+ return result,{'removed':len(plans),'review':min(len(reviews),99),'source_sha':hashlib.sha256(raw).hexdigest(),'format':fmt,**(category_meta or {})}
 
 if __name__=='__main__':
  import sys,json
  source,output,meta=sys.argv[1:]
- data,info=process_bytes(Path(source).read_bytes(),source_author=os.environ.get("RADIN_PROMO_SOURCE_AUTHOR"))
+ data,info=process_bytes(Path(source).read_bytes(),source_author=os.environ.get("RADIN_PROMO_SOURCE_AUTHOR"),category_needed=os.environ.get("RADIN_CATEGORY_NEEDED")=="1")
  Path(output).write_bytes(data)
  Path(meta).write_text(json.dumps(info),encoding='ascii')
