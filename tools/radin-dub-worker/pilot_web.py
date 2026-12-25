@@ -532,7 +532,9 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory(prefix="radin-promo-") as directory:
                 paths=[Path(directory)/name for name in ("source.bin","result.bin","meta.json")]
                 paths[0].write_bytes(raw)
-                subprocess.run([sys.executable,str(Path(__file__).with_name("promo_clean.py")),*map(str,paths)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=34,check=True,env={**os.environ,"OMP_THREAD_LIMIT":"1","OPENBLAS_NUM_THREADS":"1"})
+                author=self.headers.get("X-Radin-Promo-Author","")
+                if author and not re.fullmatch(r"[A-Za-z0-9_.]{3,30}",author):raise ValueError("invalid author")
+                subprocess.run([sys.executable,str(Path(__file__).with_name("promo_clean.py")),*map(str,paths)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=34,check=True,env={**os.environ,"OMP_THREAD_LIMIT":"1","OPENBLAS_NUM_THREADS":"1","RADIN_PROMO_SOURCE_AUTHOR":author})
                 if not 30<=paths[1].stat().st_size<=8*MIB or paths[2].stat().st_size>1000:raise ValueError("invalid output")
                 result=paths[1].read_bytes();meta=json.loads(paths[2].read_text())
             self.connection.settimeout(10)

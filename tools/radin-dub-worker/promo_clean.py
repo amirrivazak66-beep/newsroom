@@ -15,7 +15,7 @@ def ocr_lines(im,offset=0,lang='eng',tessdir=None,timeout=8):
  if tessdir:args[3:3]=['--tessdata-dir',str(tessdir)]
  r=subprocess.run(args,input=f.getvalue(),capture_output=True,timeout=timeout,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
  groups=collections.defaultdict(list)
- for row in csv.DictReader(r.stdout.decode().splitlines(),delimiter='\t'):
+ for row in csv.DictReader(r.stdout.decode().splitlines(),delimiter='\t',quoting=csv.QUOTE_NONE):
   try:
    if row['level']!='5' or not row['text'].strip():continue
    confidence=float(row['conf'])
@@ -142,7 +142,109 @@ def paired_footer_label(a,text,box):
  if safe_fill(a,merged) is None:return None
  return merged
 
-def clean(im,extra_ocr=False):
+def isolated_corner_logos(a):
+ h,w=a.shape[:2];found=[];rh=round(h*.15);rw=round(w*.25)
+ for side in ('left','right'):
+  off=0 if side=='left' else w-rw;roi=a[:rh,off:off+rw];bg=np.median(roi.reshape(-1,3),0)
+  fg=np.max(np.abs(roi.astype(float)-bg),axis=-1)>50
+  labels,n=ndimage.label(fg);marks=[]
+  for k,sl in enumerate(ndimage.find_objects(labels),1):
+   if sl is None:continue
+   yy,xx=sl;ct=np.count_nonzero(labels[sl]==k)
+   if ct<max(20,.000025*w*h):continue
+   marks.append((xx.start,yy.start,xx.stop,yy.stop,ct))
+  roots=[m for m in marks if m[4]>=.00065*w*h and m[1]<.09*h and m[3]<.13*h]
+  for x0,y0,x1,y1,ct in roots:
+   joined=set()
+   for _ in range(4):
+    new=0
+    for m in marks:
+     if m in joined:continue
+     a0,b0,a1,b1,c=m
+     if max(x0-a1,a0-x1,0)>.012*w or max(y0-b1,b0-y1,0)>.012*h:continue
+     x0,y0,x1,y1=min(x0,a0),min(y0,b0),max(x1,a1),max(y1,b1);joined.add(m);new+=1
+    if not new:break
+   bw,bh=x1-x0,y1-y0
+   if x0<.009*w or x1>rw-.009*w or y0<.006*h or y1>.13*h or not (.04*w<=bw<=.19*w and .026*h<=bh<=.095*h and .5<=bw/bh<=3.5):continue
+   count=sum(m[4] for m in joined)
+   if not .13<=count/(bw*bh)<=.68:continue
+   pad=max(5,round(.006*w));box=(off+x0-pad,y0-pad,off+x1+pad,y1+pad)
+   if box[0]<0 or box[1]<0 or box[2]>w or box[3]>h or safe_fill(a,box) is None:continue
+   if not any(overlaps(box,r) for r in found):found.append(box)
+ return found
+
+def matched_source_header(im,a,author):
+ # Match only an exact trusted imported account token, using a tight top band.
+ if not isinstance(author,str) or not re.fullmatch(r'[A-Za-z0-9_.]{3,30}',author):return None
+ h,w=a.shape[:2];band=round(h*.11)
+ for text,(x0,y0,x1,y1) in ocr_lines(im.crop((0,0,w,band))):
+  if text.lower().lstrip('@')!=author.lower() or not (y1<=.10*h and .012*h<=y1-y0<=.045*h and .04*w<=x1-x0<=.45*w):continue
+  # The exact token anchors closely connected emblem and ornament fragments,
+  # including a logo on the left and underline, but not editorial text below.
+  th=y1-y0;left=max(0,x0-round(3*th));right=min(w,x1+round(1.2*th));top=max(0,y0-round(.7*th));bottom=min(band,y1+round(.85*th))
+  roi=a[top:bottom,left:right];bg=np.median(roi.reshape(-1,3),0);fg=np.max(np.abs(roi.astype(float)-bg),axis=-1)>45
+  yy,xx=np.where(fg)
+  if not len(xx):continue
+  if xx.min()==0 or xx.max()==roi.shape[1]-1 or yy.min()==0 or yy.max()==roi.shape[0]-1:continue
+  pad=max(6,round(.006*w));box=(max(0,left+int(xx.min())-pad),max(0,top+int(yy.min())-pad),min(w,right-(roi.shape[1]-1-int(xx.max()))+pad),min(h,top+int(yy.max())+1+pad))
+  if safe_fill(a,box) is not None:return box
+ return None
+
+CTA_DIRECT=r"(?:ذخیره|سیو|لایک|کامنت|فالو|اشتراک(?:[‌ ]*گذاری)?|شیر|سابسکرایب|بازنشر)[‌ ]+(?:ب?کن(?:ید|ین|ی)?|بزن(?:ید|ین)?|بگذار(?:ید|ین)?|بزار(?:ید|ین)?)"
+def fa_cta(text):
+ text=text.translate(str.maketrans({'ي':'ی','ك':'ک','‌':' ','‏':' '}))
+ text=re.sub(r'\s+',' ',text)
+ return bool(re.search(CTA_DIRECT,text) or re.search(r'(?:save this|like this|leave a comment|comment below|follow us|share this)',text,re.I))
+
+def footer_persian_lines(im):
+ # OCR in a bounded footer band; preserve line boxes including low-confidence
+ # characters when an imperative is independently recognized with confidence.
+ w,h=im.size;y0=round(.76*h);scale=2 if w<1000 else 1
+ crop=im.crop((0,y0,w,h));crop=crop.resize((crop.width*scale,crop.height*scale),Image.Resampling.LANCZOS) if scale>1 else crop
+ f=BytesIO();crop.save(f,format='PNG');args=['tesseract','stdin','stdout','-l','fas','--psm','11','tsv']
+ r=subprocess.run(args,input=f.getvalue(),capture_output=True,timeout=8,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
+ groups=collections.defaultdict(list)
+ for row in csv.DictReader(r.stdout.decode().splitlines(),delimiter='	',quoting=csv.QUOTE_NONE):
+  try:
+   if row['level']!='5' or not row['text'].strip():continue
+   x,y,bw,bh=(int(row[k]) for k in ('left','top','width','height'));confidence=float(row['conf'])
+   groups[tuple(row[k] for k in ('block_num','par_num','line_num'))].append((row['text'],confidence,x/scale,y/scale+y0,(x+bw)/scale,(y+bh)/scale+y0))
+  except (ValueError,TypeError,KeyError):continue
+ out=[]
+ for words in groups.values():
+  box=(int(min(k[2] for k in words)),int(min(k[3] for k in words)),int(np.ceil(max(k[4] for k in words))),int(np.ceil(max(k[5] for k in words))))
+  confident=' '.join(k[0] for k in words if k[1]>=70)
+  if not confident:continue
+  # The model's recognition pipeline returns logical right-to-left word order.
+  out.append((confident,box))
+ return sorted(out,key=lambda x:x[1][1])
+
+def footer_cta_regions(im,a):
+ h,w=a.shape[:2];plans=[];reviews=[]
+ try:lines=footer_persian_lines(im)
+ except (subprocess.TimeoutExpired,subprocess.CalledProcessError):return [],[{'kind':'cta_scan_incomplete','text':'','box':(0,0,0,0)}]
+ for i,(text,box) in enumerate(lines):
+  if not fa_cta(text):continue
+  x0,y0,x1,y1=box;th=y1-y0
+  if y0<.81*h or not (th<=.075*h and x1-x0<=.92*w):reviews.append({'kind':'cta_mixed','text':text,'box':box});continue
+  # Join a preceding conditional or lead-in only when nearby and aligned;
+  # otherwise preserve it instead of deleting a factual sentence.
+  if i and not fa_cta(lines[i-1][0]):
+   prev,b=lines[i-1];gap=y0-b[3]
+   if b[1]>=.80*h and -.20*th<=gap<=.9*th and abs((b[0]+b[2]-x0-x1)/2)<.16*w and re.match(r'^(?:اگه|اگر|برای|واسه|چنانچه|اگ)',prev):
+    x0,y0,x1,y1=min(x0,b[0]),min(y0,b[1]),max(x1,b[2]),max(y1,b[3])
+  pad=max(5,round(.008*w));candidate=(max(0,x0-pad),max(0,y0-pad),min(w,x1+pad),min(h,y1+pad))
+  # A tighter margin still contains all OCR glyph boxes, while avoiding a
+  # nearby separate footer logo. Keep the same strict background test.
+  accepted=None
+  for p in (pad,max(3,round(pad*.67)),max(3,round(pad*.5))):
+   q=(max(0,x0-p),max(0,y0-p),min(w,x1+p),min(h,y1+p))
+   if safe_fill(a,q) is not None:accepted=q;break
+  if accepted:plans.append({'kind':'footer_engagement_sentence','text':text,'box':accepted})
+  else:reviews.append({'kind':'cta_unsafe_background','text':text,'box':candidate})
+ return plans,reviews
+
+def clean(im,extra_ocr=False,source_author=None):
  im=ImageOps.exif_transpose(im).convert('RGB');a=np.array(im);h,w=a.shape[:2]
  band=int(h*.24);top=ocr_lines(im.crop((0,0,w,band)));bottom=ocr_lines(im.crop((0,h-band,w,h)),h-band)
  planned=[];review=[]
@@ -162,6 +264,16 @@ def clean(im,extra_ocr=False):
   if candidate and safe_fill(a,candidate) is not None and not any(overlaps(candidate,r['box']) for r in planned):
    planned.append({'kind':kind,'text':text,'box':candidate})
   elif promotional_text(text):review.append({'kind':'unsafe_background','text':text,'box':box})
+ if source_author:
+  box=matched_source_header(im,a,source_author)
+  if box and not any(overlaps(box,r['box']) for r in planned):planned.append({'kind':'matched_source_header','text':source_author,'box':box})
+ for box in isolated_corner_logos(a):
+  if not any(overlaps(box,r['box']) for r in planned):planned.append({'kind':'isolated_corner_mark','text':'','box':box})
+ if extra_ocr:
+  cp,cr=footer_cta_regions(im,a)
+  for r in cp:
+   if not any(overlaps(r['box'],k['box']) for k in planned):planned.append(r)
+  review.extend(cr)
  # Additional whole-image local OCR for Persian/side elements. Only identify unhandled
  # candidates; never erase an integrated or ambiguous region automatically.
  if extra_ocr:
@@ -180,7 +292,7 @@ def clean(im,extra_ocr=False):
  if not np.array_equal(a[~mask],out[~mask]):raise ValueError('outside region changed')
  return Image.fromarray(out),planned,review
 
-def process_bytes(raw,extra_ocr=True):
+def process_bytes(raw,extra_ocr=True,source_author=None):
  import hashlib
  if len(raw)<30 or len(raw)>8*1024*1024:raise ValueError('image size')
  with Image.open(BytesIO(raw)) as im:
@@ -191,7 +303,7 @@ def process_bytes(raw,extra_ocr=True):
   if 'A' in im.getbands() or 'transparency' in im.info:
    return raw,{'removed':0,'review':1,'source_sha':hashlib.sha256(raw).hexdigest(),'format':im.format}
   fmt=im.format
-  out,plans,reviews=clean(im,extra_ocr)
+  out,plans,reviews=clean(im,extra_ocr,source_author)
  if len(plans)>12:raise ValueError('too many regions')
  result=raw
  if plans:
@@ -202,6 +314,6 @@ def process_bytes(raw,extra_ocr=True):
 if __name__=='__main__':
  import sys,json
  source,output,meta=sys.argv[1:]
- data,info=process_bytes(Path(source).read_bytes())
+ data,info=process_bytes(Path(source).read_bytes(),source_author=os.environ.get("RADIN_PROMO_SOURCE_AUTHOR"))
  Path(output).write_bytes(data)
  Path(meta).write_text(json.dumps(info),encoding='ascii')
