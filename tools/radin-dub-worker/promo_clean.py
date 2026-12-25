@@ -142,6 +142,24 @@ def paired_footer_label(a,text,box):
  if safe_fill(a,merged) is None:return None
  return merged
 
+def nearby_same_line_content(a,box):
+ # A corner component can be the first word of a large RTL headline.
+ # Reject if a meaningful detached foreground component runs along the
+ # same baseline just inside the image. Never guess based on shape alone.
+ h,w=a.shape[:2];x0,y0,x1,y1=box;bh=y1-y0
+ l=max(0,x0-round(.30*w));r=min(w,x1+round(.30*w))
+ t=max(0,y0);b=min(h,y1)
+ roi=a[t:b,l:r];bg=np.median(roi.reshape(-1,3),0)
+ fg=np.max(np.abs(roi.astype(float)-bg),axis=-1)>48
+ fg[:,max(0,x0-l-3):min(r-l,x1-l+3)]=False
+ lab,n=ndimage.label(fg)
+ for k,sl in enumerate(ndimage.find_objects(lab),1):
+  if sl is None:continue
+  yy,xx=sl;bw=xx.stop-xx.start;hh=yy.stop-yy.start
+  if bw>=.018*w and hh>=.21*bh and np.count_nonzero(lab[sl]==k)>=max(35,.00016*w*h):
+   return True
+ return False
+
 def isolated_corner_logos(a):
  h,w=a.shape[:2];found=[];rh=round(h*.15);rw=round(w*.25)
  for side in ('left','right'):
@@ -169,9 +187,72 @@ def isolated_corner_logos(a):
    count=sum(m[4] for m in joined)
    if not .13<=count/(bw*bh)<=.68:continue
    pad=max(5,round(.006*w));box=(off+x0-pad,y0-pad,off+x1+pad,y1+pad)
-   if box[0]<0 or box[1]<0 or box[2]>w or box[3]>h or safe_fill(a,box) is None:continue
+   if box[0]<0 or box[1]<0 or box[2]>w or box[3]>h or safe_fill(a,box) is None or nearby_same_line_content(a,box):continue
    if not any(overlaps(box,r) for r in found):found.append(box)
  return found
+
+def footer_fill(a,box):
+ # The preceding panel can cast a shadow just above an isolated footer.
+ # Fit only the surrounding sides and base, never sample that panel.
+ h,w=a.shape[:2];x0,y0,x1,y1=box
+ if not (.94*h<=y0<y1<=h and x1-x0<=.55*w and (x1-x0)*(y1-y0)<.025*w*h):return None
+ pad=max(10,round(w*.012));l=max(0,x0-pad);r=min(w,x1+pad);b=min(h,y1+pad)
+ yy,xx=np.mgrid[y0:b,l:r];mask=(xx<x0)|(xx>=x1)|(yy>=y1)
+ vals=a[y0:b,l:r][mask].astype(float);xs=xx[mask];ys=yy[mask]
+ if len(vals)<200:return None
+ med=np.median(vals,axis=0);good=np.max(np.abs(vals-med),axis=1)<18
+ if good.mean()<.985 or np.max(np.std(vals[good],axis=0))>6:return None
+ X=np.stack([np.ones(good.sum()),(xs[good]-x0)/max(1,x1-x0),(ys[good]-y0)/max(1,y1-y0)],axis=1)
+ coef=np.linalg.lstsq(X,vals[good],rcond=None)[0];Y,Xs=np.mgrid[y0:y1,x0:x1]
+ grid=np.stack([np.ones_like(Y),(Xs-x0)/max(1,x1-x0),(Y-y0)/max(1,y1-y0)],axis=-1)
+ return np.clip(grid@coef,0,255).astype(np.uint8)
+
+def matched_source_footer(im,a,author):
+ # Verified account match on a detached, small bottom signature row.
+ # Accept OCR confusion of the adjacent Instagram icon, not guessed identities.
+ if not isinstance(author,str) or not re.fullmatch(r'[A-Za-z0-9_.]{3,30}',author):return None
+ canonical=lambda v: re.sub(r'[^a-z0-9]','',v.lower())
+ key=canonical(author)
+ if len(key)<5:return None
+ h,w=a.shape[:2]
+ for fraction in (.042,.055,.075):
+  t=round(h*(1-fraction));l=round(w*.15);r=round(w*.85)
+  roi=a[t:,l:r];bg=np.median(roi.reshape(-1,3),0)
+  fg=np.max(np.abs(roi.astype(float)-bg),axis=-1)>42
+  lab,n=ndimage.label(fg);marks=[]
+  for k,sl in enumerate(ndimage.find_objects(lab),1):
+   if sl is None:continue
+   yy,xx=sl;ct=np.count_nonzero(lab[sl]==k)
+   if ct>=max(7,.000005*w*h):marks.append((l+xx.start,t+yy.start,l+xx.stop,t+yy.stop,ct))
+  if len(marks)<5:continue
+  x0=min(m[0] for m in marks);x1=max(m[2] for m in marks)
+  y0=min(m[1] for m in marks);y1=max(m[3] for m in marks);ht=y1-y0
+  if not (.94*h<=y0<y1<=.997*h and .013*h<=ht<=.055*h and .12*w<=x1-x0<=.55*w and abs((x0+x1)/2-w/2)<.18*w):continue
+  if x0<=l+4 or x1>=r-4 or y0<=t+2:continue
+  pad=max(4,round(w*.004));box=(x0-pad,y0-pad,x1+pad,min(h,y1+pad))
+  if footer_fill(a,box) is None:continue
+  crop=ImageOps.autocontrast(im.crop(box).convert('L'))
+  # Crop and enlarge ONLY for OCR. Require exact author after normalization;
+  # one stray OCR icon-prefix character is allowed.
+  recognized=False
+  for scale in (2,1):
+   q=crop.resize((crop.width*scale,crop.height*scale),Image.Resampling.LANCZOS)
+   buf=BytesIO();q.save(buf,format='PNG')
+   try:
+    proc=subprocess.run(['tesseract','stdin','stdout','-l','eng','--psm','7'],input=buf.getvalue(),capture_output=True,timeout=4,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
+   except (subprocess.TimeoutExpired,subprocess.CalledProcessError):continue
+   for word in proc.stdout.decode().split():
+    normalized=canonical(word)
+    if normalized==key or (normalized.endswith(key) and len(normalized)==len(key)+1 and normalized[0] in 'oa0'):
+     recognized=True;break
+   if recognized:break
+  if not recognized:continue
+  # The left-hand group must contain multiple icon-sized components,
+  # otherwise a plain editorial label/credit is not automatically removed.
+  icons=[m for m in marks if m[0]<x0+(x1-x0)*.62 and .40*ht<=m[2]-m[0]<=1.5*ht and .65*ht<=m[3]-m[1]<=1.2*ht]
+  if len(icons)<2:continue
+  return box
+ return None
 
 def matched_source_header(im,a,author):
  # Match only an exact trusted imported account token, using a tight top band.
@@ -249,7 +330,7 @@ def footer_cta_regions(im,a):
 CATEGORY_KEYS={
  'medical':['فشار خون','فشارخون','قند خون','دیابت','ویتامین','دارو','درمان','پزشکی','آزمایش خون','بیماری','کلسترول','کورتیزول','منیزیم','کلسیم','سکته قلبی','عفونت'],
  'lifestyle':['ترفندهای زمستانی خودرو','ترفند خودرو','راهکارهای ساده','نکات زندگی','سبک زندگی','آشپزی','طرز تهیه','تغذیه سالم','قهوه','خواب بهتر','مراقبت از پوست','نگهداری خودرو'],
- 'economic':['درآمد ارزی','درآمد دلاری','مهارت های دلاری','مهارتهای دلاری','کسب و کار','قیمت دلار','قیمت خودرو','تورم','بورس','بازار ارز','اقتصاد','تجارت'],
+ 'economic':['درآمد ارزی','درآمد دلاری','مهارت های دلاری','مهارتهای دلاری','کسب و کار','قیمت دلار','قیمت خودرو','تورم','بورس','بازار ارز','اقتصاد','تجارت','سرمایه گذاری','سرمایه‌گذاری','مدیریت ریسک مالی','بازار سرمایه','مهارت های مالی'],
  'political':['انتخابات','مجلس شورای اسلامی','استیضاح','کابینه','هیئت دولت','سیاست داخلی','سخنگوی دولت','شورای نگهبان'],
  'social':['زلزله','سیل','آلودگی هوا','آموزش و پرورش','شهرداری','ترافیک','حوادث','جامعه','دانش آموز'],
  'technology':['هوش مصنوعی','نوشته های پشت خودرو','هیوندای','موتور توربو','خودرو هیبریدی','فناوری','نرم افزار','طراحی سایت','امنیت سایبری','ماهواره','گوشی هوشمند','تکنولوژی'],
@@ -301,6 +382,8 @@ def clean(im,extra_ocr=False,source_author=None,category_meta=None):
    planned.append({'kind':kind,'text':text,'box':candidate})
   elif promotional_text(text):review.append({'kind':'unsafe_background','text':text,'box':box})
  if source_author:
+  box=matched_source_footer(im,a,source_author)
+  if box and not any(overlaps(box,r['box']) for r in planned):planned.append({'kind':'matched_source_footer_icons','text':source_author,'box':box})
   box=matched_source_header(im,a,source_author)
   if box and not any(overlaps(box,r['box']) for r in planned):planned.append({'kind':'matched_source_header','text':source_author,'box':box})
  for box in isolated_corner_logos(a):
@@ -328,7 +411,7 @@ def clean(im,extra_ocr=False,source_author=None,category_meta=None):
  out=a.copy()
  mask=np.zeros((h,w),bool)
  for r in planned:
-  x0,y0,x1,y1=r['box'];patch=safe_fill(a,r['box'])
+  x0,y0,x1,y1=r['box'];patch=footer_fill(a,r['box']) if r['kind']=='matched_source_footer_icons' else safe_fill(a,r['box'])
   if patch is None:raise ValueError('unsafe planned region')
   out[y0:y1,x0:x1]=patch;mask[y0:y1,x0:x1]=True
  if not np.array_equal(a[~mask],out[~mask]):raise ValueError('outside region changed')
